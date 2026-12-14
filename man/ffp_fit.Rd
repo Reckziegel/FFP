@@ -8,15 +8,16 @@ ffp_fit(model, control = entropy_solver_control())
 }
 \arguments{
 \item{model}{An \link{ffp_model} object containing scenario data, a prior
-probability distribution, and optionally one or more views.}
+probability distribution and (optionally) one or more views.}
 
 \item{control}{Numerical solver controls created by
-\code{\link[=entropy_solver_control]{entropy_solver_control()}}.}
+\code{\link[=entropy_solver_control]{entropy_solver_control()}}. Defaults to the package's standard solver
+configuration.}
 }
 \value{
 An object of class \code{ffp_fit} containing:
 \itemize{
-\item \code{posterior}: the fitted posterior scenario probabilities;
+\item \code{posterior}: the fitted full-confidence posterior scenario probabilities;
 \item \code{prior}: the prior scenario probabilities;
 \item \code{constraints}: the mathematical constraints compiled from the views;
 \item \code{solver}: numerical solver results, diagnostics, and the numerical
@@ -40,17 +41,17 @@ of joint scenarios and a probability associated with each scenario.
 to incorporate the user's views.
 
 For prior probabilities \eqn{q_t} and posterior probabilities \eqn{p_t},
-the full-confidence Entropy Pooling problem minimizes the relative entropy
+the full-confidence Entropy Pooling problem minimizes the relative entropy:
 
 \deqn{
 \sum_t p_t \log\left(\frac{p_t}{q_t}\right)
 }
 
 subject to the equality and inequality constraints implied by the views,
-together with the probability normalization condition
+together with the probability normalization condition:
 
 \deqn{
-\sum_t p_t = 1.
+\sum_t p_t = 1
 }
 
 The resulting posterior is therefore the distribution satisfying the views
@@ -71,7 +72,7 @@ minimum-distortion solution and is returned exactly as the posterior.
 If the model contains no views, the posterior is also identical to the
 prior.
 }
-\section{Full confidence}{
+\section{Full confidence and opinion pooling}{
 
 
 The current implementation solves the \strong{full-confidence} Entropy Pooling
@@ -80,6 +81,15 @@ constraint on the posterior distribution.
 
 Partial-confidence opinion pooling is conceptually distinct from numerical
 solver tolerances and is not performed by \code{ffp_fit()} at this stage.
+
+When the analyst wants to assign less than full confidence to the collection
+of views, the full-confidence solution should first be obtained with
+\code{ffp_fit()} and then combined with the prior using
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+
+Partial confidence is an economic modelling choice and is distinct from
+numerical solver tolerances. Changing numerical tolerances does not relax
+the views or change the confidence assigned to them.
 }
 
 \section{Numerical controls}{
@@ -93,10 +103,21 @@ Solver tolerances govern numerical convergence and posterior verification;
 they do not alter view targets or otherwise relax the specified views.
 }
 
+\section{Inspecting the fitted model}{
+
+
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}} can be used after fitting to inspect how each semantic
+view was translated into mathematical constraints and how closely those
+constraints are satisfied by the fitted posterior.
+
+Functions such as \code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ffp_risk]{ffp_risk()}}, and \code{\link[=ffp_moments]{ffp_moments()}} provide
+complementary economic summaries of the probability-weighted distribution.
+}
+
 \examples{
 # A simple set of joint scenarios
 scenarios <- data.frame(
-  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+  equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
 )
 
@@ -117,10 +138,7 @@ model <- ffp_model(scenarios) |>
     prior_uniform()
   ) |>
   ffp_view(
-    view_mean(
-      equity,
-      target = 0.02
-    )
+    view_mean(equity, target = 0.02)
   )
 
 fit <- ffp_fit(model)
@@ -130,7 +148,7 @@ sum(fit$posterior * scenarios$equity)
 
 # Several views can be processed jointly
 scenarios <- data.frame(
-  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+  equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05),
   recession = c(TRUE, TRUE, FALSE, FALSE, FALSE)
 )
@@ -140,14 +158,8 @@ model <- ffp_model(scenarios) |>
     prior_uniform()
   ) |>
   ffp_view(
-    view_mean(
-      equity,
-      target = 0.02
-    ),
-    view_probability(
-      recession,
-      target = 0.30
-    )
+    view_mean(equity, target = 0.02),
+    view_probability(recession, target = 0.30)
   )
 
 fit <- ffp_fit(model)
@@ -161,13 +173,14 @@ control <- entropy_solver_control(
   constraint_tolerance = 1e-9
 )
 
-fit <- ffp_fit(
-  model,
-  control = control
-)
-
+fit <- ffp_fit(model, control = control)
+fit
+}
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
 \code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=ffp_view]{ffp_view()}},
-\code{\link[=entropy_solver_control]{entropy_solver_control()}}
+\code{\link[=entropy_solver_control]{entropy_solver_control()}}, \code{\link[=ffp_diagnostics]{ffp_diagnostics()}},
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}
 }

@@ -8,7 +8,7 @@
 \alias{view_on_copula.ts}
 \alias{view_on_copula.mts}
 \alias{view_on_copula.tbl_df}
-\title{Views on Copulas}
+\title{Copula View}
 \usage{
 view_on_copula(x, simul, p)
 
@@ -25,41 +25,131 @@ view_on_copula(x, simul, p)
 \method{view_on_copula}{tbl_df}(x, simul, p)
 }
 \arguments{
-\item{x}{A multivariate copula.}
+\item{x}{Numeric scenario data representing copula-scale features in
+columns. The legacy implementation does not enforce the \verb{[0, 1]} range.}
 
-\item{simul}{A simulated target copula.}
+\item{simul}{Numeric target sample representing the desired dependence
+structure, with one column for each feature in \code{x}.}
 
-\item{p}{An object of the \code{ffp} class.}
+\item{p}{A numeric probability vector, or an \code{ffp} object, assigning
+probabilities to the rows of \code{simul}.}
 }
 \value{
-A \code{list} of the \code{view} class.
+An object of class \code{ffp_views} containing the legacy equality
+constraints \code{Aeq} and \code{beq}.
 }
 \description{
-Helper to construct constraints on copulas for entropy programming.
+Constructs moment constraints intended to approximate a target copula.
 }
+\details{
+The function operates on copula-scale features. For every marginal feature
+\code{k}, it first imposes
+
+\deqn{
+E_{\tilde p}[U_k] = \frac{1}{2}.
+}
+
+It then matches all unique raw second moments to probability-weighted
+moments of the target sample \code{simul}:
+
+\deqn{
+E_{\tilde p}[U_k U_l]
+=
+\sum_j w_j S_{j,k} S_{j,l}.
+}
+
+When more than two copula features are supplied, the legacy implementation
+additionally matches all unique raw moments of total degree three using the
+same weighted target sample.
+
+When exactly two features are supplied, third-order moments are not added.
+
+The argument \code{p} weights the rows of \code{simul}. It is not the Entropy Pooling
+prior associated with the scenarios in \code{x}.
+
+Despite its name, \code{view_on_copula()} does not impose an entire copula
+distribution. It approximates dependence through a finite collection of raw
+moments.
+
+The function was designed for copula observations, but the legacy
+implementation does not validate that \code{x} and \code{simul} lie in \verb{[0, 1]}.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}. This function is retained for backward compatibility.
+New code should use \code{\link[=view_copula]{view_copula()}} together with \code{\link[=ffp_view]{ffp_view()}}.
+
+The closest modern specification is \code{\link[=view_copula]{view_copula()}}, with the desired
+moment order stated explicitly:
+
+\code{view_copula(x = x, target = target, order = 2L)}
+
+or, when third-order dependence information is desired,
+
+\code{view_copula(x = x, target = target, order = 3L)}.
+
+The modern implementation is not a drop-in mathematical replacement for the
+legacy function.
+
+First, \code{\link[=view_copula]{view_copula()}} treats target observations as equally likely, whereas
+the legacy function allows \code{p} to assign arbitrary probabilities to the
+target observations.
+
+Second, the modern implementation uses the theoretical marginal moments of a
+Uniform(0, 1) variable,
+
+\deqn{
+E[U^d] = \frac{1}{d + 1},
+}
+
+for pure marginal moments. Mixed moments are estimated from the empirical
+target copula. By contrast, the legacy implementation fixes only the first
+marginal moment at \code{1 / 2}; its second- and, when present, third-order pure
+marginal moments are taken from the weighted target sample.
+
+Third, the modern \code{order} argument behaves consistently for any supported
+number of features and supports orders \code{2L}, \code{3L}, and \code{4L}. The legacy
+implementation adds third-order moments only when more than two features
+are present.
+
+The modern function also validates that both the model features and the
+target observations lie in \verb{[0, 1]}.
+}
+
 \examples{
-\donttest{
-  set.seed(1)
-  library(ggplot2)
+returns <- diff(log(EuStockMarkets))
 
-  # Invariants
-  ret <- diff(log(EuStockMarkets))
-  u <- apply(ret, 2, stats::pnorm) # assuming normal copula
-  n <- nrow(u)
+# Construct pseudo-observations on the copula scale
+u <- apply(returns, 2, \(x) rank(x) / (length(x) + 1))
 
-  #' Prior probability distribution
-  prior <- rep(1 / n, n)
+target <- u[seq(1, NROW(u), by = 2), , drop = FALSE]
+target_probabilities <- rep(1 / NROW(target), NROW(target))
 
-  # Simulated marginals
-  simul_marg <- bootstrap_scenarios(ret, as_ffp(prior), as.double(n))
+# Legacy API
+legacy_view <- view_on_copula(
+  x = u,
+  simul = target,
+  p = target_probabilities
+)
 
-  # Copulas derived from the simulated margins
-  simul_cop <- apply(simul_marg, 2, stats::pnorm) # assuming normal copula
-
-  views <- view_on_copula(x = u, simul = simul_cop, p = prior)
-  views
-
-  ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq)
-  autoplot(ep)
+# Modern API
+model <- ffp_model(u) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_copula(
+      x = u,
+      target = target,
+      order = 2L
+    )
+  )
 }
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+}
+\seealso{
+\code{\link[=view_copula]{view_copula()}}, \code{\link[=view_joint_distribution]{view_joint_distribution()}},
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}
 }

@@ -18,8 +18,8 @@ for every feature in \code{x}.}
 An object of class \code{ffp_view_covariance_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates an equality view on a posterior covariance matrix using the linear
-Fully Flexible Views formulation of Meucci (2008).
+Creates a covariance-matrix view using the linear Fully Flexible Views
+formulation of Meucci (2008).
 }
 \details{
 \code{x} must resolve to a numeric scenario panel with at least two features.
@@ -37,12 +37,12 @@ Let \code{x} resolve to \code{K} scenario features and let \eqn{C^{target}} be t
 \code{K} by \code{K} covariance matrix supplied in \code{target}.
 
 For each pair \eqn{1 \le k \le l \le K}, the Fully Flexible Views
-formulation represents the covariance view through
+formulation represents the covariance view through:
 
 \deqn{
   \sum_{t=1}^{T} \tilde p_t X_{t,k} X_{t,l}
   =
-  \hat m_k \hat m_l + C^{target}_{k,l},
+  \hat m_k \hat m_l + C^{target}_{k,l}
 }
 
 where \eqn{\hat m_k} is the reference mean of feature \code{k} under the model
@@ -50,6 +50,9 @@ prior.
 
 The reference means are internal quantities used when the view is later
 compiled for Entropy Pooling. They are not additional user parameters.
+
+The supplied covariance matrix therefore parameterizes a set of linear
+second-moment constraints.
 
 Because the covariance matrix is symmetric, only one triangular portion
 needs to be compiled. For \code{K} features, one covariance view therefore

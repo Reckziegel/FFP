@@ -21,7 +21,7 @@ either one common level for all targets or exactly one level per target.}
 An object of class \code{ffp_view_quantile_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates an equality view on posterior quantiles.
+Creates a view specification on posterior quantiles.
 }
 \details{
 \code{x} identifies the scenario feature, \code{target} gives the desired quantile
@@ -121,13 +121,11 @@ view_quantile(
 # Bind the specification to a model. The expression is evaluated only at
 # this stage and the realized feature values are stored in the model.
 model <- ffp_model(scenarios) |>
-  ffp_prior(prior_uniform()) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
   ffp_view(
-    view_quantile(
-      x = equity,
-      target = -0.08,
-      level = 0.05
-    )
+    view_quantile(x = equity, target = -0.08, level = 0.05)
   )
 }
 \references{

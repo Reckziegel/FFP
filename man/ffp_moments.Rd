@@ -5,10 +5,11 @@
 \alias{ffp_moments.default}
 \alias{ffp_moments.numeric}
 \alias{ffp_moments.matrix}
+\alias{ffp_moments.ts}
 \alias{ffp_moments.xts}
 \alias{ffp_moments.data.frame}
 \alias{ffp_moments.tbl_df}
-\title{Moments with Flexible Probabilities}
+\title{Moments Under Flexible Probabilities}
 \usage{
 ffp_moments(x, p = NULL)
 
@@ -18,6 +19,8 @@ ffp_moments(x, p = NULL)
 
 \method{ffp_moments}{matrix}(x, p = NULL)
 
+\method{ffp_moments}{ts}(x, p = NULL)
+
 \method{ffp_moments}{xts}(x, p = NULL)
 
 \method{ffp_moments}{data.frame}(x, p = NULL)
@@ -25,25 +28,98 @@ ffp_moments(x, p = NULL)
 \method{ffp_moments}{tbl_df}(x, p = NULL)
 }
 \arguments{
-\item{x}{A tabular (non-tidy) data structure.}
+\item{x}{Scenario data, an \link{ffp_fit} or \link{ffp_opinion_pooling}. Supported
+scenario inputs include numeric vectors, matrices, data frames, tibbles,
+ts, mts, and xts objects.}
 
-\item{p}{An object of the \code{ffp} class.}
+\item{p}{An optional probability vector. It may be an \code{ffp} object or a
+numeric vector that can be converted to \code{ffp}. If \code{NULL}, equal
+probabilities are used for scenario data. Do not supply \code{p} when \code{x} is
+an \link{ffp_fit} or \link{ffp_opinion_pooling}.}
 }
 \value{
-A \code{list} with 2 elements: \code{mu} and \code{sigma}.
+A list with two elements:
+\itemize{
+\item \code{mu}: the probability-weighted mean vector;
+\item \code{sigma}: the probability-weighted covariance matrix.
+}
+
+Variable names are preserved in \code{mu} and \code{sigma} when available.
 }
 \description{
-Computes the location and dispersion statistics under flexible probabilities.
+Computes the probability-weighted mean vector and covariance matrix of a
+scenario distribution.
 }
+\details{
+\code{ffp_moments()} can be used directly with scenario data and flexible
+probabilities, or with fitted FFP objects. When an \link{ffp_fit} is supplied,
+the fitted posterior probabilities are used automatically. For
+\link{ffp_opinion_pooling} the confidence-weighted posterior is used.
+
+Let \eqn{x_t} denote the vector of variables in scenario \eqn{t} and
+\eqn{p_t} its probability. The weighted mean is:
+
+\deqn{
+\mu = \sum_t p_t x_t
+}
+
+The covariance matrix is:
+
+\deqn{
+\Sigma =
+\sum_t
+p_t
+(x_t - \mu)
+(x_t - \mu)^\top
+}
+
+This is the covariance matrix of the probability distribution itself. No
+degrees-of-freedom correction is applied, so the calculation corresponds to
+the maximum-likelihood convention used by \code{stats::cov.wt(method = "ML")}
+rather than the usual unbiased sample covariance estimator.
+
+For data frames and tibbles only numeric columns are included.
+}
+\section{Fitted FFP objects}{
+
+
+For an \link{ffp_fit}, \code{ffp_moments()} evaluates the moments using the
+full-confidence posterior probabilities produced by \code{\link[=ffp_fit]{ffp_fit()}}.
+
+For \link{ffp_opinion_pooling}, it instead uses the confidence-weighted posterior
+produced by \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+
+In both cases the scenario support is taken directly from the underlying
+fitted model, so an external probability vector must not be supplied.
+}
+
 \examples{
-x <- matrix(diff(log(EuStockMarkets)), ncol = 4)
-colnames(x) <- colnames(EuStockMarkets)
-p <- stats::runif(nrow(x))
-p <- p / sum(p)
+scenarios <- data.frame(
+  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+  bonds = c(0.03, 0.02, 0.01, 0.00, -0.01)
+)
 
-ffp_moments(x = x, p = p)
+# Equal-probability moments
+ffp_moments(scenarios)
 
-# compare with the standard approach
-colMeans(x)
-cov(x)
+# Flexible-probability moments
+p <- c(0.10, 0.15, 0.20, 0.25, 0.30)
+
+ffp_moments(scenarios, p = p)
+
+# Posterior moments from a fitted model
+fit <- scenarios |>
+  ffp_model() |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_mean(equity, target = 0.02)
+  ) |>
+  ffp_fit()
+
+ffp_moments(fit)
+}
+\seealso{
+\code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}
 }

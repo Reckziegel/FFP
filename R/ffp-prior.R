@@ -18,13 +18,18 @@ new_prior_spec <- function(method, parameters = list(), class) {
 #'
 #' @return An object of class `ffp_prior_uniform` and `ffp_prior_spec`.
 #'
+#' @seealso [ffp_prior()]
+#'
 #' @export
 #'
 #' @examples
 #' prior_uniform()
 #'
 #' model <- ffp_model(c(-0.02, 0.01, 0.03))
+#' model
+#'
 #' model <- ffp_prior(model, prior_uniform())
+#' model
 prior_uniform <- function() {
   new_prior_spec(method = "uniform", parameters = list(), class = "ffp_prior_uniform")
 }
@@ -36,12 +41,14 @@ prior_uniform <- function() {
 #' probabilities.
 #'
 #' Probabilities are matched to scenarios strictly by position. Names attached
-#' to `probabilities` are ignored and removed with a warning.
+#' to probabilities are ignored and removed with a warning.
 #'
 #' @param probabilities A numeric vector of non-negative probabilities that
 #'   sums to one.
 #'
 #' @return An object of class `ffp_prior_custom` and `ffp_prior_spec`.
+#'
+#' @seealso [ffp_prior()]
 #'
 #' @export
 #'
@@ -71,8 +78,8 @@ prior_custom <- function(probabilities) {
 #' Creates a prior specification that assigns progressively greater
 #' probability to later scenarios using exponential decay.
 #'
-#' `half_life` is measured in observations. A scenario that is `half_life`
-#' observations older than another receives half of its unnormalized weight.
+#' `half_life` is measured in observations and determines how quickly scenario
+#' weights decay over time. After `half_life` observations, the weight is reduced by half.
 #'
 #' The last scenario is treated as the most recent observation. If the model
 #' contains a temporal scenario index, the index must therefore be ordered
@@ -82,6 +89,8 @@ prior_custom <- function(probabilities) {
 #'   observations.
 #'
 #' @return An object of class `ffp_prior_exp_decay` and `ffp_prior_spec`.
+#'
+#' @seealso [ffp_prior()], [prior_rolling_window()]
 #'
 #' @export
 #'
@@ -93,6 +102,9 @@ prior_custom <- function(probabilities) {
 #'   model,
 #'   prior_exp_decay(half_life = 2)
 #' )
+#' model
+#'
+#' model$prior
 prior_exp_decay <- function(half_life) {
   call <- rlang::caller_env()
   validate_half_life(half_life = half_life, call = call)
@@ -116,6 +128,8 @@ prior_exp_decay <- function(half_life) {
 #'
 #' @return An object of class `ffp_prior_rolling_window` and `ffp_prior_spec`.
 #'
+#' @seealso [ffp_prior()], [prior_exp_decay()]
+#'
 #' @export
 #'
 #' @examples
@@ -124,8 +138,11 @@ prior_exp_decay <- function(half_life) {
 #' model <- ffp_model(c(-0.02, 0.01, 0.03, 0.02))
 #' model <- ffp_prior(
 #'   model,
-#'   prior_rolling_window(window = 2)
+#'   prior_rolling_window(window = 3)
 #' )
+#' model
+#'
+#' model$prior
 prior_rolling_window <- function(window) {
   call <- rlang::caller_env()
   validate_window(window = window, call = call)
@@ -159,6 +176,8 @@ prior_rolling_window <- function(window) {
 #'
 #' @return An object of class `ffp_prior_crisp` and `ffp_prior_spec`.
 #'
+#' @seealso [ffp_prior()], [prior_kernel()]
+#'
 #' @export
 #'
 #' @examples
@@ -176,6 +195,9 @@ prior_rolling_window <- function(window) {
 #'       growth < 0
 #'     )
 #'   )
+#' model
+#'
+#' model$prior
 prior_crisp <- function(...) {
   call       <- rlang::caller_env()
   conditions <- rlang::enquos(..., .ignore_empty = "none")
@@ -191,7 +213,7 @@ prior_crisp <- function(...) {
 #'
 #' `prior_kernel()` currently uses a Gaussian kernel. For a conditioning
 #' variable `y`, target `target`, and bandwidth `bandwidth`, the unnormalized
-#' weight of scenario `t` is
+#' weight of scenario `t` is:
 #'
 #' \deqn{
 #'   w_t =
@@ -200,7 +222,7 @@ prior_crisp <- function(...) {
 #'     \left(
 #'       \frac{y_t - \mathrm{target}}{\mathrm{bandwidth}}
 #'     \right)^2
-#'   \right].
+#'   \right]
 #' }
 #'
 #' The weights are normalized so that the resulting probabilities sum to one.
@@ -254,7 +276,7 @@ prior_crisp <- function(...) {
 #' @references
 #' Meucci, A. (2010). Historical Scenarios with Fully Flexible Probabilities.
 #'
-#' @seealso [prior_crisp()]
+#' @seealso [ffp_prior()], [prior_crisp()]
 #'
 #' @export
 #'
@@ -295,7 +317,7 @@ prior_kernel <- function(variable, target, bandwidth) {
 #' probabilities and normalizing the result.
 #'
 #' If the component priors produce probability vectors
-#' \eqn{p^{(1)}, \ldots, p^{(K)}}, the product prior is
+#' \eqn{p^{(1)}, \ldots, p^{(K)}}, the product prior is:
 #'
 #' \deqn{
 #'   p_t =
@@ -322,6 +344,8 @@ prior_kernel <- function(variable, target, bandwidth) {
 #'
 #' @return An object of class `ffp_prior_product` and `ffp_prior_spec`.
 #'
+#' @seealso [ffp_prior()], [prior_mixture()]
+#'
 #' @export
 #'
 #' @examples
@@ -333,13 +357,12 @@ prior_kernel <- function(variable, target, bandwidth) {
 #'   ffp_prior(
 #'     prior_product(
 #'       prior_exp_decay(half_life = 2),
-#'       prior_kernel(
-#'         inflation,
-#'         target = 0.03,
-#'         bandwidth = 0.01
-#'       )
+#'       prior_kernel(inflation, target = 0.03, bandwidth = 0.01)
 #'     )
 #'   )
+#' model
+#'
+#' model$prior
 prior_product <- function(...) {
   call   <- rlang::caller_env()
   priors <- unname(rlang::list2(...))
@@ -360,10 +383,10 @@ prior_product <- function(...) {
 #'
 #' If the component priors produce probability vectors
 #' \eqn{p^{(1)}, \ldots, p^{(K)}} and the mixture weights are
-#' \eqn{w_1, \ldots, w_K}, the resulting prior is
+#' \eqn{w_1, \ldots, w_K}, the resulting prior is:
 #'
 #' \deqn{
-#'   p_t = \sum_{k=1}^{K} w_k p_t^{(k)}.
+#'   p_t = \sum_{k=1}^{K} w_k p_t^{(k)}
 #' }
 #'
 #' The weights must be non-negative and sum to one. They are matched to the
@@ -384,6 +407,8 @@ prior_product <- function(...) {
 #'
 #' @return An object of class `ffp_prior_mixture` and `ffp_prior_spec`.
 #'
+#' @seealso [ffp_prior()], [prior_product()]
+#'
 #' @export
 #'
 #' @examples
@@ -395,14 +420,12 @@ prior_product <- function(...) {
 #'   ffp_prior(
 #'     prior_mixture(
 #'       prior_exp_decay(half_life = 2),
-#'       prior_kernel(
-#'         inflation,
-#'         target = 0.03,
-#'         bandwidth = 0.01
-#'       ),
+#'       prior_kernel(inflation, target = 0.03, bandwidth = 0.01),
 #'       weights = c(0.7, 0.3)
 #'     )
 #'   )
+#' model
+#' model$prior
 prior_mixture <- function(..., weights) {
   call   <- rlang::caller_env()
   priors <- unname(rlang::list2(...))
@@ -437,31 +460,77 @@ prior_mixture <- function(..., weights) {
 
 #' Set the prior distribution of an FFP model
 #'
-#' Applies a prior specification to the scenario support of an `ffp_model`.
+#' Applies a prior specification to the scenario support of an [ffp_model].
 #'
-#' A prior specification is realized against the model, validated, and stored
-#' together with the resulting probability vector. Applying a new prior
-#' replaces any prior previously attached to the model.
+#' Prior constructors such as [prior_uniform()], [prior_exp_decay()] and
+#' [prior_kernel()] describe how probabilities should be assigned but do not
+#' necessarily contain the final probability vector themselves. `ffp_prior()`
+#' realizes that specification against the current model, validates the
+#' resulting probabilities, and stores both the specification and the realized
+#' prior.
 #'
-#' @param model An `ffp_model`.
+#' The realized probabilities are available in `model$prior`, while the
+#' specification that generated them is retained in `model$prior_spec`.
+#'
+#' Applying `ffp_prior()` again replaces the existing prior rather than
+#' combining it with the previous one. To combine several prior assumptions,
+#' use [prior_product()] or [prior_mixture()] explicitly.
+#'
+#' @section Prior specifications:
+#'
+#' Different prior specifications use the scenario support in different ways.
+#' A uniform or custom prior depends only on the number and order of scenarios,
+#' whereas conditioning priors such as [prior_crisp()] and [prior_kernel()]
+#' evaluate scenario variables when the specification is applied.
+#'
+#' Time-dependent priors such as [prior_exp_decay()] and
+#' [prior_rolling_window()] interpret later scenario rows as more recent
+#' observations. When a temporal scenario index is available, its ordering is
+#' validated; scenarios are never reordered automatically.
+#'
+#' Raw probability vectors are not accepted directly by `ffp_prior()`. Use
+#' [prior_custom()] when the desired prior probabilities are already known.
+#'
+#' @param model An [ffp_model] containing the scenario support.
 #' @param prior An `ffp_prior_spec`, such as one created by [prior_uniform()],
 #'   [prior_custom()], [prior_exp_decay()], [prior_rolling_window()],
-#'   [prior_crisp()], [prior_kernel()], [prior_product()], or
+#'   [prior_crisp()], [prior_kernel()], [prior_product()] or
 #'   [prior_mixture()].
 #'
-#' @return An updated `ffp_model`.
+#' @return The updated [ffp_model] containing the realized prior probabilities
+#'   in `prior` and the corresponding prior specification in `prior_spec`.
+#'
+#' @seealso [ffp_model()], [ffp_view()], [ffp_fit()],
+#'   [prior_uniform()], [prior_custom()], [prior_exp_decay()],
+#'   [prior_rolling_window()], [prior_crisp()], [prior_kernel()],
+#'   [prior_product()], [prior_mixture()]
 #'
 #' @export
 #'
 #' @examples
-#' model <- ffp_model(c(-0.02, 0.01, 0.03))
+#' scenarios <- data.frame(
+#'   equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+#'   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
+#' )
 #'
-#' model <- model |>
+#' model <- ffp_model(scenarios) |>
 #'   ffp_prior(
 #'     prior_uniform()
 #'   )
 #'
 #' model$prior
+#' model$prior_spec
+#'
+#' # Known probabilities are supplied through prior_custom()
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(
+#'     prior_custom(
+#'       c(0.10, 0.15, 0.20, 0.25, 0.30)
+#'     )
+#'   )
+#' model
+#' model$prior
+#' model$prior_spec
 ffp_prior <- function(model, prior) {
   call <- rlang::caller_env()
   validate_ffp_model(model, call = call)

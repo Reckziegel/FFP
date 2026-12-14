@@ -186,12 +186,16 @@ opinion_pool_probabilities <- function(prior, full_confidence_posterior, confide
 #' pooling:
 #'
 #' \deqn{
-#' p_c = (1-c)q + c p_{\mathrm{full}},
+#' p_c = (1-c)q + c p_{\mathrm{full}}
 #' }
 #'
 #' where \eqn{q} is the prior, \eqn{p_{\mathrm{full}}} is the
 #' full-confidence posterior returned by [ffp_fit()], and \eqn{c} is the
 #' confidence level.
+#'
+#' The confidence level is global: the same value is applied jointly to the
+#' complete collection of views represented by the full-confidence posterior.
+#' It is not a separate confidence level for each individual view.
 #'
 #' @param fit An [ffp_fit] object containing the full-confidence Entropy
 #'   Pooling solution.
@@ -202,7 +206,7 @@ opinion_pool_probabilities <- function(prior, full_confidence_posterior, confide
 #'
 #' - `prior`: the prior scenario probabilities;
 #' - `full_confidence_posterior`: the full-confidence posterior from `fit`;
-#' - `posterior`: the confidence-weighted posterior probabilities;
+#' - `posterior`: the final confidence-weighted scenario probabilities;
 #' - `confidence`: the global confidence level;
 #' - `fit`: the original [ffp_fit] object;
 #' - `n_scenarios`: the number of joint scenarios.
@@ -229,6 +233,16 @@ opinion_pool_probabilities <- function(prior, full_confidence_posterior, confide
 #' confidence and must not be interpreted as numerical failure of the
 #' full-confidence Entropy Pooling fit.
 #'
+#' Opinion pooling acts directly on scenario probabilities. Consequently,
+#' probability-weighted quantities that are linear in the probabilities, such
+#' as means, interpolate linearly between their prior and full-confidence
+#' values. Nonlinear distributional statistics such as quantiles, volatility,
+#' Value at Risk, and expected shortfall generally do not.
+#'
+#' @seealso [ffp_fit()], [ffp_stats()], [ffp_risk()], [ffp_moments()]
+#'
+#' @export
+#'
 #' @references
 #' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 #'
@@ -243,27 +257,26 @@ opinion_pool_probabilities <- function(prior, full_confidence_posterior, confide
 #'     prior_uniform()
 #'   ) |>
 #'   ffp_view(
-#'     view_mean(
-#'       equity,
-#'       target = 0.02
-#'     )
+#'     view_mean(equity, target = 0.02)
 #'   )
 #'
 #' fit <- ffp_fit(model)
 #'
-#' pooled <- ffp_opinion_pooling(
-#'   fit,
-#'   confidence = 0.75
-#' )
+#' pooled <- ffp_opinion_pooling(fit, confidence = 0.5)
 #'
 #' pooled
 #' pooled$prior
 #' pooled$full_confidence_posterior
 #' pooled$posterior
 #'
-#' @seealso [ffp_fit()]
+#' # Inspect the effect of partial confidence
+#' summary(pooled)
 #'
-#' @export
+#' # Distribution statistics use the confidence-weighted posterior
+#' ffp_stats(pooled)
+#'
+#' # Moments can also be computed directly
+#' ffp_moments(pooled)
 ffp_opinion_pooling <- function(fit, confidence) {
 
   call <- rlang::caller_env()

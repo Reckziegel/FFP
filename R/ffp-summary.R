@@ -44,8 +44,8 @@ fit_max_residual <- function(fit) {
 #' Summarize a fitted FFP model
 #'
 #' `summary()` provides a compact overview of a fitted Fully Flexible
-#' Probabilities model, including the fit status, relative-entropy distortion,
-#' numerical residuals, and view diagnostics.
+#' Probabilities model, including the solver status, probability distortion,
+#' numerical residuals, and view satisfaction.
 #'
 #' @param object An [ffp_fit] object.
 #' @param ... Additional arguments. Currently unused.
@@ -55,7 +55,8 @@ fit_max_residual <- function(fit) {
 #' - `n_scenarios`: number of scenarios;
 #' - `n_views`: number of semantic views;
 #' - `status`: solver status;
-#' - `kl_divergence`: Kullback-Leibler divergence from prior to posterior;
+#' - `kl_divergence`: Kullback-Leibler divergence of the posterior relative to
+#'   the prior;
 #' - `max_residual`: largest normalization residual, equality residual, or
 #'   inequality violation;
 #' - `n_views_satisfied`: number of views satisfied within the solver
@@ -65,6 +66,24 @@ fit_max_residual <- function(fit) {
 #'   binding.
 #'
 #' @details
+#'
+#' `kl_divergence` measures the probability distortion required to move from
+#' the prior to the fitted posterior and is equal to the Entropy Pooling
+#' objective
+#'
+#' \deqn{
+#' D_{\mathrm{KL}}(p \Vert q)
+#' =
+#' \sum_t p_t \log\left(\frac{p_t}{q_t}\right)
+#' }
+#'
+#' It is zero when the posterior is identical to the prior and increases as
+#' the fitted probability distribution moves farther away from the prior.
+#'
+#' `max_residual` is a numerical diagnostic rather than a measure of economic
+#' disagreement with the views. It is the largest normalization residual,
+#' equality residual, or inequality violation remaining after optimization.
+#'
 #' The summary is intentionally higher level than [ffp_diagnostics()].
 #' It reports whether the fitted views are satisfied and how many inequality
 #' constraints are binding without exposing the complete mathematical

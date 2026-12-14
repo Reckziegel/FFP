@@ -26,15 +26,15 @@ Creates a view specification on posterior event probabilities.
 }
 \details{
 \code{x} must resolve to one or more logical features, with each feature defining
-one event scenario by scenario. Logical expressions can therefore describe
+one event by scenario. Logical expressions can therefore describe
 marginal, joint, union, interval, and other events directly using ordinary R
 operators such as \code{&}, \code{|}, \code{!}, and \code{\%in\%}.
 
-When \code{given} is supplied, the view is interpreted as a conditional
-probability. \code{given} must resolve to exactly one logical event and that same
-conditioning event applies to every event represented by \code{x}. The
-conditioning event must have positive probability under the model prior when
-the view is attached with \code{\link[=ffp_view]{ffp_view()}}.
+When \code{given} is supplied, the view represents a conditional probability.
+\code{given} must resolve to a logical vector with one value per scenario
+in \code{x}. The same conditioning criterion applies to all events defined by
+\code{x} and must have positive probability under the model prior when the view
+is attached with \code{\link[=ffp_view]{ffp_view()}}.
 
 External event features are matched to model scenarios strictly by position.
 The package does not reorder, join, recycle, or otherwise align observations

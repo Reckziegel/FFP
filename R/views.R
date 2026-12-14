@@ -3,40 +3,80 @@
 
 # Views on Means ----------------------------------------------------------
 
-#' Views on Expected Returns
+#' Mean View (Superseded)
 #'
-#' Helper to construct views on expected returns.
+#' Constructs legacy equality constraints on posterior means.
 #'
-#' @param x An univariate or a multivariate distribution.
-#' @param mean A \code{double} for the target location parameter of the series in `x`.
+#' `view_on_mean()` operates directly on a scenario matrix. Each column is
+#' treated as one feature and `mean` supplies exactly one target posterior mean
+#' for each feature.
 #'
-#' @return A \code{list} of the `view` class.
+#' The resulting constraints are:
+#'
+#' \deqn{
+#' \sum_t p_t X_{t,k} = m_k
+#' }
+#'
+#' for each feature `k`.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")` This function is retained for backward compatibility.
+#' New code should use [view_mean()] and attach the resulting view
+#' specification to an [ffp_model] with [ffp_view()].
+#'
+#' The modern API separates the economic specification of the view from its
+#' mathematical compilation. [view_mean()] describes the desired posterior
+#' mean, while [ffp_view()] resolves the scenario features and [ffp_fit()]
+#' constructs and solves the Entropy Pooling problem.
+#'
+#' @section Modern replacement:
+#'
+#' Legacy code constructs the constraint matrices directly:
+#'
+#' `view_on_mean(x = x, mean = target)`
+#'
+#' The corresponding modern specification is:
+#'
+#' `view_mean(x = x, target = target)`
+#'
+#' and is normally used inside the model workflow with [ffp_view()].
+#'
+#' The modern function additionally supports scenario-variable expressions and
+#' performs stricter validation of feature and target dimensions.
+#'
+#' @param x Numeric scenario data with scenarios in rows and features in
+#'   columns.
+#' @param mean A double vector containing exactly one target posterior mean for
+#'   each feature in `x`.
+#'
+#' @return An object of class `ffp_views` containing legacy equality
+#'   constraints `Aeq` and `beq`.
+#'
+#' @references
+#' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+#'
+#' @seealso [view_mean()], [ffp_view()], [ffp_fit()]
+#'
 #' @export
 #'
 #' @examples
-#' library(ggplot2)
+#' returns <- diff(log(EuStockMarkets))
+#' target <- rep(0.02, NCOL(returns))
 #'
-#' # Invariant
-#' ret <- diff(log(EuStockMarkets))
-#' n   <- nrow(ret)
+#' # Legacy API
+#' legacy_view <- view_on_mean(x = returns, mean = target)
+#' legacy_view
 #'
-#' # View on expected returns (here is 2% for each asset)
-#' mean <- rep(0.02, 4)
-#'
-#' # Prior probabilities (usually equal weight scheme)
-#' prior <- rep(1 / n, n)
-#'
-#' # View
-#' views <- view_on_mean(x = ret, mean = mean)
-#' views
-#'
-#' # Optimization
-#' ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-#' autoplot(ep)
-#'
-#' # Probabilities are twisted in such a way that the posterior
-#' # `mu` match's exactly with previously stated beliefs
-#' ffp_moments(x = ret, p = ep)$mu
+#' # Modern API
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_mean(x = returns, target = target)
+#'   )
+#' model
 view_on_mean <- function(x, mean) {
   UseMethod("view_on_mean", x)
 }
@@ -101,47 +141,122 @@ construct_view_on_mean <- function(x, mean) {
 
 # Views on Covariance Matrix ---------------------------------------------------
 
-#' Views on Covariance Matrix
+#' Covariance View
 #'
-#' Helper to construct views on variance-covariance matrix.
+#' Constructs equality constraints for a covariance view using a linear
+#' second-moment representation.
 #'
-#' @param x An univariate or a multivariate distribution.
-#' @param mean A \code{double} for the location parameter of the series in `x`.
-#' @param sigma A \code{matrix} for the target variance-covariance parameter
-#' of the series in `x`.
+#' For features `k` and `l`, `view_on_covariance()` imposes:
 #'
-#' @return A \code{list} of the `view` class.
+#' \deqn{
+#' \sum_t \tilde p_t X_{t,k} X_{t,l}
+#' =
+#' m_k m_l + \Sigma_{k,l}
+#' }
+#'
+#' where \eqn{\tilde p} denotes the posterior scenario probabilities,
+#' \eqn{m} is the vector supplied in `mean`, and \eqn{\Sigma} is the matrix
+#' supplied in `sigma`.
+#'
+#' The `mean` argument is a reference moment used to translate the covariance
+#' target into a raw second-moment constraint. It does not itself impose a
+#' posterior mean view.
+#'
+#' Consequently, `sigma` should not be interpreted as an unconditional promise
+#' that the covariance matrix recomputed from the fitted posterior will equal
+#' `sigma`. Since:
+#'
+#' \deqn{
+#' Cov_{\tilde p}(X_k, X_l)
+#' =
+#' E_{\tilde p}[X_k X_l]
+#' -
+#' E_{\tilde p}[X_k] E_{\tilde p}[X_l],
+#' }
+#'
+#' the conventional posterior covariance coincides with `sigma` when the
+#' posterior means coincide with the reference means supplied in `mean`.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`. This function is retained for backward compatibility.
+#' New code should use [view_covariance()] together with [ffp_view()].
+#'
+#' Legacy code supplies both a reference mean and a covariance target:
+#'
+#' `view_on_covariance(x = x, mean = reference_mean, sigma = target)`
+#'
+#' The modern covariance view is:
+#'
+#' `view_covariance(x = x, target = target)`
+#'
+#' [view_covariance()] does not require a separate `mean` argument. Its
+#' reference means are obtained directly from the prior distribution stored in
+#' the [ffp_model].
+#'
+#' If the modern model uses [prior_uniform()] and the legacy `mean` is
+#' `colMeans(x)`, both interfaces compile to the same second-moment
+#' constraints.
+#'
+#' If the legacy `mean` differs from the mean implied by the modern model
+#' prior, there is no one-to-one replacement with [view_covariance()]: the two
+#' functions intentionally use different reference moments. Code that must
+#' preserve such a legacy raw-second-moment constraint exactly can instead
+#' express the corresponding products explicitly through [view_mean()].
+#'
+#' For a single feature, modern code should normally use [view_variance()]
+#' rather than [view_covariance()].
+#'
+#' @param x Numeric scenario data with scenarios in rows and features in
+#'   columns.
+#' @param mean A double vector containing one reference mean for each feature
+#'   in `x`. These values are used only to construct the raw second-moment
+#'   targets and are not themselves posterior mean constraints.
+#' @param sigma A numeric square matrix containing the target covariance
+#'   structure.
+#'
+#' @return An object of class `ffp_views` containing the legacy equality
+#'   constraints `Aeq` and `beq`.
+#'
+#' @references
+#' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+#'
+#' @seealso [view_covariance()], [view_variance()], [view_mean()],
+#'   [ffp_view()], [ffp_fit()]
+#'
 #' @export
 #'
 #' @examples
-#' library(ggplot2)
+#' returns <- diff(log(EuStockMarkets))
 #'
-#' # Invariant (stationarity)
-#' ret <- diff(log(EuStockMarkets))
+#' reference_mean <- colMeans(returns)
 #'
-#' # Expectations for location and dispersion parameters
-#' mean <- colMeans(ret) # No active expectations for returns
-#' cor <- matrix(0, ncol = 4, nrow = 4) # diagonal covariance matrix
-#' diag(cor) <- 1                       # diagonal covariance matrix
-#' sds <- apply(ret, 2, sd)             # diagonal covariance matrix
-#' covs <- diag(sds) %*% cor %*% diag(sds) ## diagonal covariance matrix
+#' target_covariance <- matrix(
+#'   c(
+#'     0.0004, 0.0001, 0.0000, 0.0001,
+#'     0.0001, 0.0003, 0.0001, 0.0000,
+#'     0.0000, 0.0001, 0.0005, 0.0002,
+#'     0.0001, 0.0000, 0.0002, 0.0004
+#'   ),
+#'   nrow = 4,
+#'   byrow = TRUE
+#' )
 #'
-#' # prior probabilities (usually equal weight scheme)
-#' prior <- rep(1 / nrow(ret), nrow(ret))
+#' # Legacy API
+#' legacy_view <- view_on_covariance(
+#'   x = returns,
+#'   mean = reference_mean,
+#'   sigma = target_covariance
+#' )
 #'
-#' # Views
-#' views <- view_on_covariance(x = ret, mean = mean, sigma = covs)
-#' views
-#'
-#' # Optimization
-#' ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-#' autoplot(ep)
-#'
-#' # original covariance matrix
-#' stats::cov(ret)
-#'
-#' # Posterior covariance matrix
-#' ffp_moments(x = ret, p = ep)$sigma
+#' # Modern API
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_covariance(x = returns, target = target_covariance)
+#'   )
 view_on_covariance <- function(x, mean, sigma) {
   UseMethod("view_on_covariance", x)
 }
@@ -210,60 +325,102 @@ construct_view_on_covariance <- function(x, mean, sigma) {
 
 # Views on Correlation ----------------------------------------------------
 
-#' Views on Correlation Structure
+#' Correlation View (Superseded)
 #'
-#' Constructs equality constraints on the posterior correlation structure.
+#' Constructs legacy equality constraints for a correlation view using a
+#' linear second-moment representation.
 #'
-#' Reference means and standard deviations are computed from the scenarios
-#' under equal probabilities. The correlation target is then expressed as
-#' linear constraints on posterior second moments.
-#'
-#' For features `X_k` and `X_l`, the constraint is
+#' For features `k` and `l`, `view_on_correlation()` imposes
 #'
 #' \deqn{
-#'   E_{\tilde p}[X_k X_l]
-#'   =
-#'   \hat m_k \hat m_l +
-#'   \hat \sigma_k \hat \sigma_l C_{k,l},
+#' \sum_t \tilde p_t X_{t,k} X_{t,l}
+#' =
+#' \bar m_k \bar m_l
+#' +
+#' \bar s_k \bar s_l C_{k,l},
 #' }
 #'
-#' where the reference moments are computed under the equal-weight scenario
-#' distribution.
+#' where \eqn{\tilde p} denotes the posterior scenario probabilities,
+#' \eqn{\bar m_k} and \eqn{\bar s_k} are reference means and standard
+#' deviations computed from `x` under equal scenario probabilities, and
+#' \eqn{C} is the target matrix supplied in `cor`.
 #'
-#' @param x An univariate or a multivariate distribution.
-#' @param cor A \code{matrix} for the target correlation structure of
-#' the series in `x`.
+#' The diagonal constraints preserve the corresponding reference second
+#' moments, while the off-diagonal constraints determine target raw
+#' cross-moments.
 #'
-#' @return A \code{list} of the `view` class.
+#' This linear formulation should not be interpreted as directly constraining
+#' the conventional correlation matrix recomputed from the posterior. Posterior
+#' correlations depend on posterior means and posterior standard deviations,
+#' which may differ from the fixed reference moments used when the constraints
+#' are constructed.
+#'
+#' The conventional posterior correlation matrix coincides with the supplied
+#' target when the corresponding posterior first and second marginal moments
+#' remain consistent with those reference moments.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`. This function is retained for backward compatibility.
+#' New code should use [view_correlation()] together with [ffp_view()].
+#'
+#' Legacy code constructs the second-moment constraints directly:
+#'
+#' `view_on_correlation(x = x, cor = target)`
+#'
+#' The modern specification is:
+#'
+#' `view_correlation(x = x, target = target)`
+#'
+#' The legacy function always computes its reference means and standard
+#' deviations under equal scenario probabilities. [view_correlation()] instead
+#' derives those reference moments from the prior stored in the [ffp_model].
+#'
+#' Therefore, with [prior_uniform()], the modern function compiles to the same
+#' correlation constraints as `view_on_correlation()`. With a non-uniform
+#' prior, the modern formulation intentionally reflects the probability
+#' distribution actually chosen as the model prior.
+#'
+#' The modern implementation also validates the target correlation matrix and
+#' requires positive reference dispersion for every feature.
+#'
+#' @param x Numeric scenario data with scenarios in rows and features in
+#'   columns.
+#' @param cor A numeric square matrix containing the target correlation
+#'   structure.
+#'
+#' @return An object of class `ffp_views` containing the legacy equality
+#'   constraints `Aeq` and `beq`.
+#'
+#' @references
+#' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+#'
+#' @seealso [view_correlation()], [view_covariance()], [view_volatility()],
+#'   [ffp_view()], [ffp_fit()]
+#'
 #' @export
 #'
 #' @examples
-#' library(ggplot2)
+#' returns <- diff(log(EuStockMarkets))
 #'
-#' # Invariant
-#' ret <- diff(log(EuStockMarkets))
+#' target_correlation <- matrix(
+#'   0.70,
+#'   nrow = 4,
+#'   ncol = 4
+#' )
+#' diag(target_correlation) <- 1
 #'
-#' # Assume that a panic event throws all correlations to the roof!
-#' co <- matrix(0.95, 4, 4)
-#' diag(co) <- 1
-#' co
+#' # Legacy API
+#' legacy_view <- view_on_correlation(x = returns, cor = target_correlation)
 #'
-#' # Prior probability (usually the equal-weight setting)
-#' prior <- rep(1 / nrow(ret), nrow(ret))
-#'
-#' # View
-#' views <- view_on_correlation(x = ret, cor = co)
-#' views
-#'
-#' # Optimization
-#' ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-#' autoplot(ep)
-#'
-#' # prior correlation structure
-#' stats::cor(ret)
-#'
-#' # posterior correlation structure matches the initial view very closely
-#' stats::cov2cor(ffp_moments(x = ret, p = ep)$sigma)
+#' # Modern API
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_correlation(x = returns, target = target_correlation)
+#'   )
 view_on_correlation <- function(x, cor) {
   UseMethod("view_on_correlation", x)
 }
@@ -340,43 +497,91 @@ construct_view_on_correlation <- function(x, cor) {
 
 # Views on the Volatility -------------------------------------------------
 
-#' Views on Volatility
+#' Volatility View
 #'
-#' Helper to construct views on volatility.
+#' Constructs equality constraints for a volatility view using a linear
+#' second-moment representation.
 #'
-#' @param x An univariate or a multivariate distribution.
-#' @param vol A \code{double} for the target volatility structure
-#' of the series in `x`.
+#' For each feature `k`, `view_on_volatility()` imposes
 #'
-#' @return A \code{list} of the `view` class.
+#' \deqn{
+#' \sum_t \tilde p_t X_{t,k}^2
+#' =
+#' \bar X_k^2 + v_k^2,
+#' }
+#'
+#' where \eqn{\tilde p} denotes the posterior scenario probabilities,
+#' \eqn{\bar X_k} is the equal-weight mean of feature `k` in `x`, and
+#' \eqn{v_k} is the volatility supplied in `vol`.
+#'
+#' This formulation keeps the constraint linear in the posterior
+#' probabilities. It should not, however, be interpreted as directly imposing
+#' a conventional posterior standard deviation equal to `vol`. Since
+#'
+#' \deqn{
+#' Var_{\tilde p}(X_k)
+#' =
+#' E_{\tilde p}[X_k^2]
+#' -
+#' E_{\tilde p}[X_k]^2,
+#' }
+#'
+#' the conventional posterior volatility equals the supplied target exactly
+#' only when the posterior mean coincides with the reference mean used in the
+#' second-moment constraint.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`. This function is retained for backward compatibility.
+#' New code should use [view_volatility()] together with [ffp_view()].
+#'
+#' Legacy code constructs the equality constraints directly:
+#'
+#' `view_on_volatility(x = x, vol = target)`
+#'
+#' The modern view specification is:
+#'
+#' `view_volatility(x = x, target = target)`
+#'
+#' The legacy function always uses equal-weight feature means as its reference
+#' moments. [view_volatility()] instead uses the means implied by the prior
+#' stored in the [ffp_model].
+#'
+#' Therefore, when the modern model uses [prior_uniform()], the compiled
+#' volatility constraints are equivalent to those produced by
+#' `view_on_volatility()`. With a non-uniform prior, the modern formulation
+#' intentionally uses prior-weighted reference means.
+#'
+#' @param x Numeric scenario data with scenarios in rows and features in
+#'   columns.
+#' @param vol A double vector containing exactly one non-negative volatility
+#'   target for each feature in `x`.
+#'
+#' @return An object of class `ffp_views` containing the legacy equality
+#'   constraints `Aeq` and `beq`.
+#'
+#' @references
+#' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+#'
+#' @seealso [view_volatility()], [view_variance()], [ffp_view()], [ffp_fit()]
+#'
 #' @export
 #'
 #' @examples
-#' library(ggplot2)
+#' returns <- diff(log(EuStockMarkets))
+#' target <- apply(returns, 2, stats::sd) * 1.30
 #'
-#' # Invariant
-#' ret <- diff(log(EuStockMarkets))
-#' n   <- nrow(ret)
+#' # Legacy API
+#' legacy_view <- view_on_volatility(x = returns, vol = target)
 #'
-#' # Expected a volatility 30% higher than historical average
-#' vol <- apply(ret, 2, stats::sd) * 1.3
-#'
-#' # Prior Probabilities
-#' prior <- rep(1 / n, n)
-#'
-#' # Views
-#' views <- view_on_volatility(x = ret, vol = vol)
-#' views
-#'
-#' # Optimization
-#' ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-#' autoplot(ep)
-#'
-#' # Desired volatility
-#' vol
-#'
-#' # Posterior volatility matches very closely with the desired volatility
-#' sqrt(diag(ffp_moments(x = ret, p = ep)$sigma))
+#' # Modern API
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_volatility(x = returns, target = target)
+#'   )
 view_on_volatility <- function(x, vol) {
   UseMethod("view_on_volatility", x)
 }
@@ -440,61 +645,67 @@ construct_view_on_volatility <- function(x, vol) {
 
 # Views on Ranking --------------------------------------------------------
 
-#' Views on Relative Performance
+#' Ranking View
 #'
-#' Constructs a ranking view on posterior expected returns.
+#' Constructs inequality constraints that order posterior means.
 #'
-#' `rank` specifies the expected performance order using column positions in
-#' `x`. The first asset in `rank` is expected to outperform the second, the
-#' second is expected to outperform the third, and so on.
-#'
-#' For example, `rank = c(1, 3, 2)` imposes
+#' If `rank = c(i, j, k)`, the function imposes
 #'
 #' \deqn{
-#'   E[X_1] \ge E[X_3] \ge E[X_2].
+#' E_p[X_i] \ge E_p[X_j] \ge E_p[X_k].
 #' }
 #'
-#' The ranking is represented through adjacent linear inequalities. Therefore,
-#' a ranking of `K` assets generates `K - 1` constraints. Ties are allowed.
+#' The ordering is represented through adjacent weak inequalities, so `K`
+#' ranked features generate `K - 1` constraints. Ties are allowed.
 #'
-#' @param x A multivariate scenario distribution with assets or features stored
-#'   in columns.
-#' @param rank A numeric vector containing the column positions in expected
-#'   performance order, from highest to lowest posterior mean.
+#' @section Lifecycle:
 #'
-#' @return An object of class `ffp_views` containing the inequality constraints
-#'   `A` and `b`.
+#' `r lifecycle::badge("superseded")` This function is retained for backward compatibility.
+#' New code should use [view_rank()] together with [ffp_view()].
+#'
+#' Legacy code specifies the ranking through numeric column positions:
+#'
+#' `view_on_rank(x = x, rank = c(1, 3, 2))`
+#'
+#' The modern equivalent is:
+#'
+#' `view_rank(x = x, order = c(1, 3, 2))`
+#'
+#' [view_rank()] also supports feature names, validates that at least two
+#' distinct features participate, and integrates directly with the modern
+#' model workflow.
+#'
+#' @param x Numeric scenario data with scenarios in rows and features in
+#'   columns.
+#' @param rank A numeric vector of one-based column positions, ordered from
+#'   highest to lowest desired posterior mean.
+#'
+#' @return An object of class `ffp_views` containing legacy inequality
+#'   constraints `A` and `b`.
+#'
+#' @references
+#' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+#'
+#' @seealso [view_rank()], [ffp_view()], [ffp_fit()]
 #'
 #' @export
 #'
 #' @examples
-#' library(ggplot2)
+#' returns <- diff(log(EuStockMarkets))
 #'
-#' # Invariants
-#' x <- diff(log(EuStockMarkets))
-#' prior <- rep(1 / nrow(x), nrow(x))
+#' # Legacy API
+#' legacy_view <- view_on_rank(x = returns, rank = c(1, 3, 2))
+#' legacy_view
 #'
-#' # Require DAX (column 1) to outperform SMI (column 2)
-#' views <- view_on_rank(
-#'   x = x,
-#'   rank = c(1, 2)
-#' )
-#'
-#' views
-#'
-#' ep <- entropy_pooling(
-#'   p = prior,
-#'   A = views$A,
-#'   b = views$b
-#' )
-#'
-#' autoplot(ep)
-#'
-#' # Prior expected returns
-#' colMeans(x)[1:2]
-#'
-#' # Posterior expected returns satisfy DAX >= SMI
-#' ffp_moments(x, ep)$mu[1:2]
+#' # Modern API
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_rank(x = returns, order = c(1, 3, 2))
+#'   )
+#' model
 view_on_rank <- function(x, rank) {
   UseMethod("view_on_rank", x)
 }
@@ -650,42 +861,129 @@ construct_view_on_rank <- function(x, rank) {
 
 # Views on copula
 
-#' Views on Copulas
+#' Copula View
 #'
-#' Helper to construct constraints on copulas for entropy programming.
+#' Constructs moment constraints intended to approximate a target copula.
 #'
-#' @param x A multivariate copula.
-#' @param simul A simulated target copula.
-#' @param p An object of the `ffp` class.
+#' The function operates on copula-scale features. For every marginal feature
+#' `k`, it first imposes
 #'
-#' @return A \code{list} of the `view` class.
+#' \deqn{
+#' E_{\tilde p}[U_k] = \frac{1}{2}.
+#' }
+#'
+#' It then matches all unique raw second moments to probability-weighted
+#' moments of the target sample `simul`:
+#'
+#' \deqn{
+#' E_{\tilde p}[U_k U_l]
+#' =
+#' \sum_j w_j S_{j,k} S_{j,l}.
+#' }
+#'
+#' When more than two copula features are supplied, the legacy implementation
+#' additionally matches all unique raw moments of total degree three using the
+#' same weighted target sample.
+#'
+#' When exactly two features are supplied, third-order moments are not added.
+#'
+#' The argument `p` weights the rows of `simul`. It is not the Entropy Pooling
+#' prior associated with the scenarios in `x`.
+#'
+#' Despite its name, `view_on_copula()` does not impose an entire copula
+#' distribution. It approximates dependence through a finite collection of raw
+#' moments.
+#'
+#' The function was designed for copula observations, but the legacy
+#' implementation does not validate that `x` and `simul` lie in `[0, 1]`.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`. This function is retained for backward compatibility.
+#' New code should use [view_copula()] together with [ffp_view()].
+#'
+#' The closest modern specification is [view_copula()], with the desired
+#' moment order stated explicitly:
+#'
+#' `view_copula(x = x, target = target, order = 2L)`
+#'
+#' or, when third-order dependence information is desired,
+#'
+#' `view_copula(x = x, target = target, order = 3L)`.
+#'
+#' The modern implementation is not a drop-in mathematical replacement for the
+#' legacy function.
+#'
+#' First, [view_copula()] treats target observations as equally likely, whereas
+#' the legacy function allows `p` to assign arbitrary probabilities to the
+#' target observations.
+#'
+#' Second, the modern implementation uses the theoretical marginal moments of a
+#' Uniform(0, 1) variable,
+#'
+#' \deqn{
+#' E[U^d] = \frac{1}{d + 1},
+#' }
+#'
+#' for pure marginal moments. Mixed moments are estimated from the empirical
+#' target copula. By contrast, the legacy implementation fixes only the first
+#' marginal moment at `1 / 2`; its second- and, when present, third-order pure
+#' marginal moments are taken from the weighted target sample.
+#'
+#' Third, the modern `order` argument behaves consistently for any supported
+#' number of features and supports orders `2L`, `3L`, and `4L`. The legacy
+#' implementation adds third-order moments only when more than two features
+#' are present.
+#'
+#' The modern function also validates that both the model features and the
+#' target observations lie in `[0, 1]`.
+#'
+#' @param x Numeric scenario data representing copula-scale features in
+#'   columns. The legacy implementation does not enforce the `[0, 1]` range.
+#' @param simul Numeric target sample representing the desired dependence
+#'   structure, with one column for each feature in `x`.
+#' @param p A numeric probability vector, or an `ffp` object, assigning
+#'   probabilities to the rows of `simul`.
+#'
+#' @return An object of class `ffp_views` containing the legacy equality
+#'   constraints `Aeq` and `beq`.
+#'
+#' @references
+#' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+#'
+#' @seealso [view_copula()], [view_joint_distribution()],
+#'   [ffp_view()], [ffp_fit()]
+#'
 #' @export
 #'
 #' @examples
-#' \donttest{
-#'   set.seed(1)
-#'   library(ggplot2)
+#' returns <- diff(log(EuStockMarkets))
 #'
-#'   # Invariants
-#'   ret <- diff(log(EuStockMarkets))
-#'   u <- apply(ret, 2, stats::pnorm) # assuming normal copula
-#'   n <- nrow(u)
+#' # Construct pseudo-observations on the copula scale
+#' u <- apply(returns, 2, \(x) rank(x) / (length(x) + 1))
 #'
-#'   #' Prior probability distribution
-#'   prior <- rep(1 / n, n)
+#' target <- u[seq(1, NROW(u), by = 2), , drop = FALSE]
+#' target_probabilities <- rep(1 / NROW(target), NROW(target))
 #'
-#'   # Simulated marginals
-#'   simul_marg <- bootstrap_scenarios(ret, as_ffp(prior), as.double(n))
+#' # Legacy API
+#' legacy_view <- view_on_copula(
+#'   x = u,
+#'   simul = target,
+#'   p = target_probabilities
+#' )
 #'
-#'   # Copulas derived from the simulated margins
-#'   simul_cop <- apply(simul_marg, 2, stats::pnorm) # assuming normal copula
-#'
-#'   views <- view_on_copula(x = u, simul = simul_cop, p = prior)
-#'   views
-#'
-#'   ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq)
-#'   autoplot(ep)
-#' }
+#' # Modern API
+#' model <- ffp_model(u) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_copula(
+#'       x = u,
+#'       target = target,
+#'       order = 2L
+#'     )
+#'   )
 view_on_copula <- function(x, simul, p) {
   UseMethod("view_on_copula", x)
 }
@@ -809,49 +1107,116 @@ third_moment_constraint_matrix <- function(feature_values, indices) {
 
 # Views on Marginal Distributions -----------------------------------------
 
-#' Views on Marginal Distribution
+#' Marginal Distribution View
 #'
-#' Helper to construct constraints on the marginal distribution.
+#' Constructs equality constraints that approximate target marginal
+#' distributions by matching their first two raw moments.
 #'
-#' \itemize{
-#'   \item `simul` must have the same number of columns than `x`
-#'   \item `p` should have the same number of rows that `simul`.
+#' For each feature `k`, `view_on_marginal_distribution()` imposes
+#'
+#' \deqn{
+#' \sum_t \tilde p_t X_{t,k}
+#' =
+#' \sum_j w_j S_{j,k}
 #' }
 #'
-#' @param x An univariate or a multivariate distribution.
-#' @param simul An univariate or multivariate simulated panel.
-#' @param p An object of the `ffp` class.
+#' and
 #'
-#' @return A \code{list} of the `view` class.
+#' \deqn{
+#' \sum_t \tilde p_t X_{t,k}^2
+#' =
+#' \sum_j w_j S_{j,k}^2,
+#' }
+#'
+#' where \eqn{\tilde p} denotes the posterior probabilities assigned to the
+#' scenarios in `x`, \eqn{S} is the target sample supplied in `simul`, and
+#' \eqn{w} is the probability vector supplied in `p`.
+#'
+#' The function therefore matches marginal means and second raw moments. It
+#' does **not** impose complete marginal distributions.
+#'
+#' The argument `p` weights the observations in the target sample `simul`.
+#' It is not the Entropy Pooling prior associated with the scenarios in `x`.
+#' The latter is supplied separately when the resulting constraints are passed
+#' to `entropy_pooling()`.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`. This function is retained for backward compatibility.
+#' New code should use [view_marginal_distribution()] together with
+#' [ffp_view()].
+#'
+#' Legacy code uses
+#'
+#' `view_on_marginal_distribution(x = x, simul = target, p = weights)`
+#'
+#' while the modern interface uses
+#'
+#' `view_marginal_distribution(x = x, target = target, order = 2L)`.
+#'
+#' With uniform `p`, `order = 2L` represents the same first- and second-order
+#' marginal moment targets as the legacy function.
+#'
+#' The modern function treats target observations as equally likely rather than
+#' accepting a separate target-probability vector. It also supports
+#' `order = 3L` and `order = 4L`, allowing third and fourth raw marginal
+#' moments to be included explicitly.
+#'
+#' Consequently, a legacy call with non-uniform `p` does not have a direct
+#' one-to-one replacement through [view_marginal_distribution()]. When exact
+#' preservation of such weighted target moments is required, the corresponding
+#' weighted targets can be computed explicitly and represented with
+#' [view_mean()] applied to the appropriate powers of the scenario features.
+#'
+#' @param x Numeric scenario data with scenarios in rows and features in
+#'   columns.
+#' @param simul Numeric target sample with one column for each feature in `x`.
+#'   The number of target observations may differ from the number of scenarios
+#'   in `x`.
+#' @param p A numeric probability vector, or an `ffp` object, assigning
+#'   probabilities to the rows of `simul`.
+#'
+#' @return An object of class `ffp_views` containing the legacy equality
+#'   constraints `Aeq` and `beq`.
+#'
+#' @references
+#' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+#'
+#' @seealso [view_marginal_distribution()], [view_mean()],
+#'   [view_joint_distribution()], [ffp_view()], [ffp_fit()]
+#'
 #' @export
 #'
 #' @examples
-#' set.seed(1)
-#' library(ggplot2)
+#' returns <- diff(log(EuStockMarkets))
 #'
-#' # Invariants
-#' ret <- diff(log(EuStockMarkets))
-#' n <- nrow(ret)
+#' target <- returns[
+#'   seq(1, NROW(returns), by = 2),
+#'   ,
+#'   drop = FALSE
+#' ]
 #'
-#' #' Prior probability distribution
-#' prior <- rep(1 / n, n)
+#' target_probabilities <- rep(1 / NROW(target), NROW(target))
 #'
-#' # Simulated marginals
-#' simul <- bootstrap_scenarios(ret, as_ffp(prior), as.double(n))
+#' # Legacy API
+#' legacy_view <- view_on_marginal_distribution(
+#'   x = returns,
+#'   simul = target,
+#'   p = target_probabilities
+#' )
 #'
-#' views <- view_on_marginal_distribution(x = ret, simul = simul, p = prior)
-#' views
-#'
-#' ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq)
-#' autoplot(ep)
-#'
-#' # location matches
-#' colMeans(simul)
-#' ffp_moments(x = ret, p = ep)$mu
-#'
-#' # dispersion matches
-#' cov(simul)
-#' ffp_moments(x = ret, p = ep)$sigma
+#' # Modern API
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_marginal_distribution(
+#'       x = returns,
+#'       target = target,
+#'       order = 2L
+#'     )
+#'   )
 view_on_marginal_distribution <- function(x, simul, p) {
   UseMethod("view_on_marginal_distribution", x)
 }
@@ -926,49 +1291,107 @@ construct_view_on_marginal_distribution <- function(x, simul, p) {
 
 # Views on Joint Distribution ---------------------------------------------
 
-#' Views on Joint Distribution
+#' Joint Distribution View
 #'
-#' Helper to construct constraints on the entire distribution.
+#' Constructs equality constraints that approximate a target joint
+#' distribution by matching first moments and second raw cross-moments.
 #'
-#' \itemize{
-#'   \item `simul` must have the same number of columns than `x`
-#'   \item `p` should have the same number of rows that `simul`.
+#' For each feature `k`, the function matches
+#'
+#' \deqn{
+#' \sum_t \tilde p_t X_{t,k}
+#' =
+#' \sum_j w_j S_{j,k}.
 #' }
 #'
-#' @param x An univariate or a multivariate distribution.
-#' @param simul An univariate or multivariate simulated panel.
-#' @param p An object of the `ffp` class.
+#' For every unique pair of features `k` and `l`, including `k = l`, it also
+#' matches
 #'
-#' @return A \code{list} of the `view` class.
+#' \deqn{
+#' \sum_t \tilde p_t X_{t,k} X_{t,l}
+#' =
+#' \sum_j w_j S_{j,k} S_{j,l}.
+#' }
+#'
+#' Here \eqn{\tilde p} denotes the posterior probabilities assigned to the
+#' scenarios in `x`, \eqn{S} is the target sample supplied in `simul`, and
+#' \eqn{w} is the probability vector supplied in `p`.
+#'
+#' Despite its historical name, the function does **not** constrain the entire
+#' joint distribution. It matches only all raw moments through total degree
+#' two: marginal means, marginal second moments, and pairwise cross-moments.
+#'
+#' The argument `p` weights the observations in `simul`. It is not the Entropy
+#' Pooling prior associated with `x`.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`. This function is retained for backward compatibility.
+#' New code should use [view_joint_distribution()] together with [ffp_view()].
+#'
+#' Legacy code uses
+#'
+#' `view_on_joint_distribution(x = x, simul = target, p = weights)`
+#'
+#' while the modern interface uses
+#'
+#' `view_joint_distribution(x = x, target = target, order = 2L)`.
+#'
+#' With uniform `p`, the modern view with `order = 2L` represents the same set
+#' of first and second raw joint moments as the legacy function.
+#'
+#' [view_joint_distribution()] treats target observations as equally likely
+#' and can additionally match all unique raw cross-moments through total degree
+#' three or four with `order = 3L` or `order = 4L`.
+#'
+#' A legacy call using non-uniform `p` therefore has no direct one-to-one
+#' replacement through [view_joint_distribution()]. Exact weighted targets can
+#' instead be represented explicitly with [view_mean()] applied to the relevant
+#' feature products.
+#'
+#' @param x Numeric multivariate scenario data with scenarios in rows and
+#'   features in columns.
+#' @param simul Numeric target sample with one column for each feature in `x`.
+#'   Rows represent joint target observations.
+#' @param p A numeric probability vector, or an `ffp` object, assigning
+#'   probabilities to the rows of `simul`.
+#'
+#' @return An object of class `ffp_views` containing the legacy equality
+#'   constraints `Aeq` and `beq`.
+#'
+#' @references
+#' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+#'
+#' @seealso [view_joint_distribution()], [view_marginal_distribution()],
+#'   [view_mean()], [ffp_view()], [ffp_fit()]
+#'
 #' @export
 #'
 #' @examples
-#' set.seed(1)
-#' library(ggplot2)
+#' returns <- diff(log(EuStockMarkets))
 #'
-#' # Invariants
-#' ret <- diff(log(EuStockMarkets))
-#' n <- nrow(ret)
+#' target <- returns[seq(1, NROW(returns), by = 2), , drop = FALSE]
+#' target_probabilities <- rep(1 / NROW(target), NROW(target))
 #'
-#' #' Prior probability distribution
-#' prior <- rep(1 / n, n)
+#' # Legacy API
+#' legacy_view <- view_on_joint_distribution(
+#'   x = returns,
+#'   simul = target,
+#'   p = target_probabilities
+#' )
 #'
-#' # Simulated marginals
-#' simul <- bootstrap_scenarios(ret, as_ffp(prior), as.double(n))
-#'
-#' views <- view_on_joint_distribution(x = ret, simul = simul, p = prior)
-#' views
-#'
-#' ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-#' autoplot(ep)
-#'
-#' # location matches
-#' colMeans(simul)
-#' ffp_moments(x = ret, p = ep)$mu
-#'
-#' # dispersion matches
-#' cov(simul)
-#' ffp_moments(x = ret, p = ep)$sigma
+#' # Modern API
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_joint_distribution(
+#'       x = returns,
+#'       target = target,
+#'       order = 2L
+#'     )
+#'   )
 view_on_joint_distribution <- function(x, simul, p) {
   UseMethod("view_on_joint_distribution", x)
 }
@@ -1041,42 +1464,122 @@ construct_view_on_joint_distribution <- function(x, simul, p) {
 
 # Bind Views --------------------------------------------------------------
 
-#' Stack Different Views
+#' Bind View Constraints
 #'
-#' Bind views for entropy programming.
+#' Combines multiple `ffp_views` objects into a single set of equality
+#' and inequality constraints for direct use with `entropy_pooling()`.
 #'
-#' @param ... Objects of the class \code{ffp_views} to combine.
+#' Each input may contain equality constraints (`Aeq`, `beq`), inequality
+#' constraints (`A`, `b`), or both. `bind_views()` stacks the corresponding
+#' constraint blocks while preserving a common scenario support.
 #'
-#' @return  A \code{list} of the `view` class.
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`. This function is retained for backward
+#' compatibility with the original constraint-based view API.
+#'
+#' New code should attach modern view specifications directly to an
+#' [ffp_model] with [ffp_view()]. Multiple views can be supplied in the same
+#' call:
+#'
+#' `ffp_view(model, view_mean(...), view_volatility(...))`
+#'
+#' Views can also be added in successive calls because [ffp_view()] accumulates
+#' views already stored in the model.
+#'
+#' The legacy workflow explicitly constructs and combines constraint matrices:
+#'
+#' ```
+#' mean_view <- view_on_mean(x, mean = target_mean)
+#' vol_view <- view_on_volatility(x, vol = target_vol)
+#'
+#' views <- bind_views(
+#'   mean_view,
+#'   vol_view
+#' )
+#'
+#' entropy_pooling(
+#'   p = prior,
+#'   Aeq = views$Aeq,
+#'   beq = views$beq,
+#'   A = views$A,
+#'   b = views$b
+#' )
+#' ```
+#'
+#' The modern workflow keeps semantic views separate from their mathematical
+#' representation:
+#'
+#' ```
+#' fit <- ffp_model(x) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_mean(
+#'       x = x,
+#'       target = target_mean
+#'     ),
+#'     view_volatility(
+#'       x = x,
+#'       target = target_vol
+#'     )
+#'   ) |>
+#'   ffp_fit()
+#' ```
+#'
+#' The constraint matrices are compiled internally by [ffp_fit()]. When the
+#' mathematical representation itself needs to be inspected,
+#' [ffp_diagnostics()] exposes both view-level and constraint-level
+#' diagnostics.
+#'
+#' @param ... Objects of class `ffp_views` created by the legacy
+#'   `view_on_*()` functions.
+#'
+#' @return An object of class `ffp_views` containing the combined legacy
+#'   constraint matrices:
+#'
+#' - `Aeq` and `beq` for equality constraints;
+#' - `A` and `b` for inequality constraints.
+#'
+#' Components with no corresponding constraints are returned as `NULL`.
+#'
+#' @seealso [ffp_view()], [ffp_fit()], [ffp_diagnostics()],
+#'   [entropy_pooling()]
+#'
 #' @export
 #'
 #' @examples
-#' library(ggplot2)
+#' returns <- diff(log(EuStockMarkets))
 #'
-#' # Invariant
-#' ret <- diff(log(EuStockMarkets))
-#' n   <- nrow(ret)
+#' # Legacy API
+#' mean_view <- view_on_mean(
+#'   returns,
+#'   mean = rep(0, NCOL(returns))
+#' )
 #'
-#' # Prior probabilities (usually equal weight scheme)
-#' prior <- rep(1 / n, n)
+#' volatility_view <- view_on_volatility(
+#'   returns,
+#'   vol = apply(returns, 2, stats::sd) * 1.10
+#' )
 #'
-#' # Prior belief for expected returns (here is 0% for each asset)
-#' view_mean <- view_on_mean(x = ret, mean = rep(0, 4))
+#' bind_views(mean_view, volatility_view)
 #'
-#' #' view on volatility
-#' vol <- apply(ret, 2, stats::sd) * 1.1 # volatility 10% higher than average
-#' view_volatility <- view_on_volatility(x = ret, vol = vol)
-#'
-#' views_comb <- bind_views(view_mean, view_volatility)
-#' views_comb
-#'
-#' ep <- entropy_pooling(p      = prior,
-#'                       Aeq    = views_comb$Aeq,
-#'                       beq    = views_comb$beq,
-#'                       A      = views_comb$A,
-#'                       b      = views_comb$b,
-#'                       solver = "nlminb")
-#' autoplot(ep)
+#' # Modern API
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_mean(
+#'       x = returns,
+#'       target = rep(0, NCOL(returns))
+#'     ),
+#'     view_volatility(
+#'       x = returns,
+#'       target = apply(returns, 2, stats::sd) * 1.10
+#'     )
+#'   )
 bind_views <- function(...) {
 
   call <- rlang::caller_env()

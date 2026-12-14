@@ -18,7 +18,7 @@ probabilities and normalizing the result.
 }
 \details{
 If the component priors produce probability vectors
-\eqn{p^{(1)}, \ldots, p^{(K)}}, the product prior is
+\eqn{p^{(1)}, \ldots, p^{(K)}}, the product prior is:
 
 \deqn{
   p_t =
@@ -50,11 +50,13 @@ model <- ffp_model(scenarios) |>
   ffp_prior(
     prior_product(
       prior_exp_decay(half_life = 2),
-      prior_kernel(
-        inflation,
-        target = 0.03,
-        bandwidth = 0.01
-      )
+      prior_kernel(inflation, target = 0.03, bandwidth = 0.01)
     )
   )
+model
+
+model$prior
+}
+\seealso{
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_mixture]{prior_mixture()}}
 }

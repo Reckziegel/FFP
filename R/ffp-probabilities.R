@@ -2,8 +2,9 @@
 
 #' Extract FFP probabilities
 #'
-#' `ffp_probabilities()` returns scenario probabilities from fitted Fully
-#' Flexible Probabilities objects and opinion-pooled distributions.
+#' `ffp_probabilities()` extracts the probability path associated with each
+#' scenario from fitted Fully Flexible Probabilities objects and
+#' opinion-pooled distributions.
 #'
 #' For an [ffp_fit] object, the function compares the prior with the
 #' full-confidence posterior obtained by Entropy Pooling.
@@ -39,24 +40,24 @@
 #' pooling:
 #'
 #' \deqn{
-#' p_c = (1-c)q + c p_{\mathrm{full}},
+#' p_c = (1-c)q + c p_{\mathrm{full}}
 #' }
 #'
 #' where \eqn{q} is the prior, \eqn{p_{\mathrm{full}}} is the full-confidence
 #' posterior, and \eqn{c} is the global confidence level.
 #'
-#' The first five columns are identical for an [ffp_fit] object and an
-#' `ffp_opinion_pool` derived from that fit. Opinion pooling therefore extends
-#' the probability table by appending the effective posterior without changing
-#' the existing probability path.
-#'
-#' `difference` always means
+#' `difference` always means:
 #'
 #' \deqn{
-#' p_{\mathrm{full}, t} - q_t.
+#' p_{\mathrm{full}, t} - q_t
 #' }
 #'
 #' Its meaning does not change after opinion pooling.
+#'
+#' Therefore, for an `ffp_opinion_pool`, `difference` continues to describe the
+#' full-confidence Entropy Pooling update rather than the final
+#' confidence-weighted posterior. The latter is reported separately in
+#' `posterior`.
 #'
 #' When an index was identified by [ffp_model()], its original values and class
 #' are preserved in the `index` column. When no index is available, `index`
@@ -77,20 +78,14 @@
 #'     prior_uniform()
 #'   ) |>
 #'   ffp_view(
-#'     view_mean(
-#'       equity,
-#'       target = 0.02
-#'     )
+#'     view_mean(equity, target = 0.02)
 #'   )
 #'
 #' fit <- ffp_fit(model)
 #'
 #' ffp_probabilities(fit)
 #'
-#' pooled <- ffp_opinion_pooling(
-#'   fit,
-#'   confidence = 0.75
-#' )
+#' pooled <- ffp_opinion_pooling(fit, confidence = 0.5)
 #'
 #' ffp_probabilities(pooled)
 #'

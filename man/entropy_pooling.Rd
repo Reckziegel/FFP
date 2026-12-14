@@ -42,22 +42,22 @@ inequality constraints.
 }
 \details{
 Given prior probabilities \eqn{q}, \code{entropy_pooling()} finds posterior
-probabilities \eqn{p} that minimize the Kullback-Leibler divergence
+probabilities \eqn{p} that minimize the Kullback-Leibler divergence:
 
 \deqn{
   \sum_t p_t \log(p_t / q_t)
 }
 
-subject to the supplied views,
+subject to the supplied views:
 
 \deqn{
   A_{eq} p = b_{eq}
 }
 
-and
+and:
 
 \deqn{
-  A p \le b,
+  A p \le b
 }
 
 together with non-negativity and normalization of the posterior

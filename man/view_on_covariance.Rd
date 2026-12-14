@@ -8,7 +8,7 @@
 \alias{view_on_covariance.ts}
 \alias{view_on_covariance.mts}
 \alias{view_on_covariance.tbl_df}
-\title{Views on Covariance Matrix}
+\title{Covariance View}
 \usage{
 view_on_covariance(x, mean, sigma)
 
@@ -25,47 +25,125 @@ view_on_covariance(x, mean, sigma)
 \method{view_on_covariance}{tbl_df}(x, mean, sigma)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{Numeric scenario data with scenarios in rows and features in
+columns.}
 
-\item{mean}{A \code{double} for the location parameter of the series in \code{x}.}
+\item{mean}{A double vector containing one reference mean for each feature
+in \code{x}. These values are used only to construct the raw second-moment
+targets and are not themselves posterior mean constraints.}
 
-\item{sigma}{A \code{matrix} for the target variance-covariance parameter
-of the series in \code{x}.}
+\item{sigma}{A numeric square matrix containing the target covariance
+structure.}
 }
 \value{
-A \code{list} of the \code{view} class.
+An object of class \code{ffp_views} containing the legacy equality
+constraints \code{Aeq} and \code{beq}.
 }
 \description{
-Helper to construct views on variance-covariance matrix.
+Constructs equality constraints for a covariance view using a linear
+second-moment representation.
 }
+\details{
+For features \code{k} and \code{l}, \code{view_on_covariance()} imposes:
+
+\deqn{
+\sum_t \tilde p_t X_{t,k} X_{t,l}
+=
+m_k m_l + \Sigma_{k,l}
+}
+
+where \eqn{\tilde p} denotes the posterior scenario probabilities,
+\eqn{m} is the vector supplied in \code{mean}, and \eqn{\Sigma} is the matrix
+supplied in \code{sigma}.
+
+The \code{mean} argument is a reference moment used to translate the covariance
+target into a raw second-moment constraint. It does not itself impose a
+posterior mean view.
+
+Consequently, \code{sigma} should not be interpreted as an unconditional promise
+that the covariance matrix recomputed from the fitted posterior will equal
+\code{sigma}. Since:
+
+\deqn{
+Cov_{\tilde p}(X_k, X_l)
+=
+E_{\tilde p}[X_k X_l]
+-
+E_{\tilde p}[X_k] E_{\tilde p}[X_l],
+}
+
+the conventional posterior covariance coincides with \code{sigma} when the
+posterior means coincide with the reference means supplied in \code{mean}.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}. This function is retained for backward compatibility.
+New code should use \code{\link[=view_covariance]{view_covariance()}} together with \code{\link[=ffp_view]{ffp_view()}}.
+
+Legacy code supplies both a reference mean and a covariance target:
+
+\code{view_on_covariance(x = x, mean = reference_mean, sigma = target)}
+
+The modern covariance view is:
+
+\code{view_covariance(x = x, target = target)}
+
+\code{\link[=view_covariance]{view_covariance()}} does not require a separate \code{mean} argument. Its
+reference means are obtained directly from the prior distribution stored in
+the \link{ffp_model}.
+
+If the modern model uses \code{\link[=prior_uniform]{prior_uniform()}} and the legacy \code{mean} is
+\code{colMeans(x)}, both interfaces compile to the same second-moment
+constraints.
+
+If the legacy \code{mean} differs from the mean implied by the modern model
+prior, there is no one-to-one replacement with \code{\link[=view_covariance]{view_covariance()}}: the two
+functions intentionally use different reference moments. Code that must
+preserve such a legacy raw-second-moment constraint exactly can instead
+express the corresponding products explicitly through \code{\link[=view_mean]{view_mean()}}.
+
+For a single feature, modern code should normally use \code{\link[=view_variance]{view_variance()}}
+rather than \code{\link[=view_covariance]{view_covariance()}}.
+}
+
 \examples{
-library(ggplot2)
+returns <- diff(log(EuStockMarkets))
 
-# Invariant (stationarity)
-ret <- diff(log(EuStockMarkets))
+reference_mean <- colMeans(returns)
 
-# Expectations for location and dispersion parameters
-mean <- colMeans(ret) # No active expectations for returns
-cor <- matrix(0, ncol = 4, nrow = 4) # diagonal covariance matrix
-diag(cor) <- 1                       # diagonal covariance matrix
-sds <- apply(ret, 2, sd)             # diagonal covariance matrix
-covs <- diag(sds) \%*\% cor \%*\% diag(sds) ## diagonal covariance matrix
+target_covariance <- matrix(
+  c(
+    0.0004, 0.0001, 0.0000, 0.0001,
+    0.0001, 0.0003, 0.0001, 0.0000,
+    0.0000, 0.0001, 0.0005, 0.0002,
+    0.0001, 0.0000, 0.0002, 0.0004
+  ),
+  nrow = 4,
+  byrow = TRUE
+)
 
-# prior probabilities (usually equal weight scheme)
-prior <- rep(1 / nrow(ret), nrow(ret))
+# Legacy API
+legacy_view <- view_on_covariance(
+  x = returns,
+  mean = reference_mean,
+  sigma = target_covariance
+)
 
-# Views
-views <- view_on_covariance(x = ret, mean = mean, sigma = covs)
-views
-
-# Optimization
-ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-autoplot(ep)
-
-# original covariance matrix
-stats::cov(ret)
-
-# Posterior covariance matrix
-ffp_moments(x = ret, p = ep)$sigma
+# Modern API
+model <- ffp_model(returns) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_covariance(x = returns, target = target_covariance)
+  )
+}
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+}
+\seealso{
+\code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_variance]{view_variance()}}, \code{\link[=view_mean]{view_mean()}},
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}
 }
 \keyword{internal}

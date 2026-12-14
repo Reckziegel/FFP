@@ -41,14 +41,14 @@ variables as \code{x}.
 The argument \code{order} determines the highest total degree of the raw
 cross-moments imposed. With the default \code{order = 2L}, the view matches all
 first moments and all unique second raw moments. For two variables
-\eqn{X_1} and \eqn{X_2}, these constraints are
+\eqn{X_1} and \eqn{X_2}, these constraints are:
 
 \deqn{
   E[X_1],\quad
   E[X_2],\quad
   E[X_1^2],\quad
   E[X_1 X_2],\quad
-  E[X_2^2].
+  E[X_2^2]
 }
 
 Setting \code{order = 3L} or \code{order = 4L} additionally matches all unique raw
@@ -58,6 +58,11 @@ make the Entropy Pooling problem more demanding numerically.
 
 If both \code{x} and \code{target} have variable names, the names and their order must
 match exactly. The package never silently reorders target variables.
+
+For data-frame and tibble inputs, a single \code{Date} or \code{POSIXt} column is
+treated as an observation index and is excluded from the distribution
+variables. The index does not need to match between \code{x} and \code{target}.
+Multiple temporal columns are treated as ambiguous.
 }
 \examples{
 target <- data.frame(

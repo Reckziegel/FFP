@@ -7,30 +7,58 @@
 ffp_model(x)
 }
 \arguments{
-\item{x}{Scenario data. Supported inputs are numeric vectors, matrices,
-data frames, tibbles, and \code{xts} objects.}
+\item{x}{Scenario data. Supported inputs include numeric vectors, matrices,
+data frames, tibbles, and xts objects. Rows represent joint scenarios.}
 }
 \value{
-An object of class \code{ffp_model}.
+An object of class \code{ffp_model} containing the scenario support and
+any associated scenario-index metadata. The model initially contains no
+prior and no views.
 }
 \description{
-Defines the scenario support over which a Fully Flexible Probabilities
-model can be built.
+Defines the fixed scenario support over which a Fully Flexible
+Probabilities model is built.
 }
 \details{
 Each row represents one joint scenario and each column represents one
-variable, risk driver, or state variable.
+variable. Entropy Pooling later changes the probabilities assigned to
+these scenarios; \code{ffp_model()} does not modify or generate scenario values.
 
-\code{ffp_model()} does not assign a prior distribution automatically. Priors
-are specified explicitly in a subsequent step of the FFP workflow.
+At least two scenarios and one variable are required. Missing
+values are not removed or imputed automatically and numeric scenario values
+must be finite.
+
+\code{ffp_model()} does not assign prior probabilities automatically. A prior is
+specified explicitly in the next step of the workflow with \code{\link[=ffp_prior]{ffp_prior()}}.
 }
+\section{Scenario index}{
+
+
+Scenario observations may optionally carry a temporal index.
+
+For a data frame or tibble, a single \code{Date} or \code{POSIXt} column is treated as
+the scenario index and is excluded from the scenario variables. More than
+one temporal column is ambiguous and results in an error.
+
+For xts inputs, the existing time index is retained. Matrix row names are
+also retained as a temporal index when they can be interpreted
+unambiguously as dates.
+
+The index is stored as model metadata. Scenario rows are never reordered
+automatically, so their original order continues to define the relationship
+between scenarios and any probability vector applied later.
+}
+
 \examples{
-x <- matrix(
-  rnorm(30),
-  ncol = 3,
-  dimnames = list(NULL, c("SPX", "VIX", "rates"))
+scenarios <- data.frame(
+  date      = as.Date("2026-01-01") + 0:4,
+  equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+  inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
 )
 
-model <- ffp_model(x)
+model <- ffp_model(scenarios)
 model
+}
+\seealso{
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}
 }

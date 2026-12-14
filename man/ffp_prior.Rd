@@ -7,31 +7,80 @@
 ffp_prior(model, prior)
 }
 \arguments{
-\item{model}{An \code{ffp_model}.}
+\item{model}{An \link{ffp_model} containing the scenario support.}
 
 \item{prior}{An \code{ffp_prior_spec}, such as one created by \code{\link[=prior_uniform]{prior_uniform()}},
 \code{\link[=prior_custom]{prior_custom()}}, \code{\link[=prior_exp_decay]{prior_exp_decay()}}, \code{\link[=prior_rolling_window]{prior_rolling_window()}},
-\code{\link[=prior_crisp]{prior_crisp()}}, \code{\link[=prior_kernel]{prior_kernel()}}, \code{\link[=prior_product]{prior_product()}}, or
+\code{\link[=prior_crisp]{prior_crisp()}}, \code{\link[=prior_kernel]{prior_kernel()}}, \code{\link[=prior_product]{prior_product()}} or
 \code{\link[=prior_mixture]{prior_mixture()}}.}
 }
 \value{
-An updated \code{ffp_model}.
+The updated \link{ffp_model} containing the realized prior probabilities
+in \code{prior} and the corresponding prior specification in \code{prior_spec}.
 }
 \description{
-Applies a prior specification to the scenario support of an \code{ffp_model}.
+Applies a prior specification to the scenario support of an \link{ffp_model}.
 }
 \details{
-A prior specification is realized against the model, validated, and stored
-together with the resulting probability vector. Applying a new prior
-replaces any prior previously attached to the model.
-}
-\examples{
-model <- ffp_model(c(-0.02, 0.01, 0.03))
+Prior constructors such as \code{\link[=prior_uniform]{prior_uniform()}}, \code{\link[=prior_exp_decay]{prior_exp_decay()}} and
+\code{\link[=prior_kernel]{prior_kernel()}} describe how probabilities should be assigned but do not
+necessarily contain the final probability vector themselves. \code{ffp_prior()}
+realizes that specification against the current model, validates the
+resulting probabilities, and stores both the specification and the realized
+prior.
 
-model <- model |>
+The realized probabilities are available in \code{model$prior}, while the
+specification that generated them is retained in \code{model$prior_spec}.
+
+Applying \code{ffp_prior()} again replaces the existing prior rather than
+combining it with the previous one. To combine several prior assumptions,
+use \code{\link[=prior_product]{prior_product()}} or \code{\link[=prior_mixture]{prior_mixture()}} explicitly.
+}
+\section{Prior specifications}{
+
+
+Different prior specifications use the scenario support in different ways.
+A uniform or custom prior depends only on the number and order of scenarios,
+whereas conditioning priors such as \code{\link[=prior_crisp]{prior_crisp()}} and \code{\link[=prior_kernel]{prior_kernel()}}
+evaluate scenario variables when the specification is applied.
+
+Time-dependent priors such as \code{\link[=prior_exp_decay]{prior_exp_decay()}} and
+\code{\link[=prior_rolling_window]{prior_rolling_window()}} interpret later scenario rows as more recent
+observations. When a temporal scenario index is available, its ordering is
+validated; scenarios are never reordered automatically.
+
+Raw probability vectors are not accepted directly by \code{ffp_prior()}. Use
+\code{\link[=prior_custom]{prior_custom()}} when the desired prior probabilities are already known.
+}
+
+\examples{
+scenarios <- data.frame(
+  equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+  inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
+)
+
+model <- ffp_model(scenarios) |>
   ffp_prior(
     prior_uniform()
   )
 
 model$prior
+model$prior_spec
+
+# Known probabilities are supplied through prior_custom()
+model <- ffp_model(scenarios) |>
+  ffp_prior(
+    prior_custom(
+      c(0.10, 0.15, 0.20, 0.25, 0.30)
+    )
+  )
+model
+model$prior
+model$prior_spec
+}
+\seealso{
+\code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}},
+\code{\link[=prior_uniform]{prior_uniform()}}, \code{\link[=prior_custom]{prior_custom()}}, \code{\link[=prior_exp_decay]{prior_exp_decay()}},
+\code{\link[=prior_rolling_window]{prior_rolling_window()}}, \code{\link[=prior_crisp]{prior_crisp()}}, \code{\link[=prior_kernel]{prior_kernel()}},
+\code{\link[=prior_product]{prior_product()}}, \code{\link[=prior_mixture]{prior_mixture()}}
 }

@@ -39,9 +39,9 @@ internal Entropy Pooling solver.
 full-confidence Entropy Pooling solver called by \code{\link[=ffp_fit]{ffp_fit()}}.
 }
 \details{
-The default values are intended to work well for typical FFP problems.
+The default values are intended to work well for typical \code{ffp} problems.
 Most users should not need to change them. The controls are exposed for
-cases that require stricter numerical accuracy, additional iterations, or
+cases that require stricter numerical accuracy, additional iterations or
 solver diagnostics.
 
 Entropy Pooling is solved numerically after the model's views have been

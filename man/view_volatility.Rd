@@ -44,11 +44,11 @@ Fully Flexible Views formulation is represented by the linear constraint
   \hat m_k^2 + \sigma_k^2,
 }
 
-where \eqn{\hat m_k} is the reference/sample mean of the feature. This is the
-formulation used by Meucci to keep volatility views linear in the posterior
-scenario probabilities.
+where \eqn{\hat m_k} is the reference mean of the feature computed under the
+current model prior. This is the formulation used to keep
+volatility views linear in the posterior scenario probabilities.
 
-The public \code{target} is expressed directly in standard-deviation units. The
+The \code{target} is expressed directly in standard-deviation units. The
 reference mean is an internal quantity used when the view is later compiled
 for Entropy Pooling and is not an additional user parameter.
 

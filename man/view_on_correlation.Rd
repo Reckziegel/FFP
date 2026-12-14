@@ -8,7 +8,7 @@
 \alias{view_on_correlation.ts}
 \alias{view_on_correlation.mts}
 \alias{view_on_correlation.tbl_df}
-\title{Views on Correlation Structure}
+\title{Correlation View (Superseded)}
 \usage{
 view_on_correlation(x, cor)
 
@@ -25,59 +25,103 @@ view_on_correlation(x, cor)
 \method{view_on_correlation}{tbl_df}(x, cor)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{Numeric scenario data with scenarios in rows and features in
+columns.}
 
-\item{cor}{A \code{matrix} for the target correlation structure of
-the series in \code{x}.}
+\item{cor}{A numeric square matrix containing the target correlation
+structure.}
 }
 \value{
-A \code{list} of the \code{view} class.
+An object of class \code{ffp_views} containing the legacy equality
+constraints \code{Aeq} and \code{beq}.
 }
 \description{
-Constructs equality constraints on the posterior correlation structure.
+Constructs legacy equality constraints for a correlation view using a
+linear second-moment representation.
 }
 \details{
-Reference means and standard deviations are computed from the scenarios
-under equal probabilities. The correlation target is then expressed as
-linear constraints on posterior second moments.
-
-For features \code{X_k} and \code{X_l}, the constraint is
+For features \code{k} and \code{l}, \code{view_on_correlation()} imposes
 
 \deqn{
-  E_{\tilde p}[X_k X_l]
-  =
-  \hat m_k \hat m_l +
-  \hat \sigma_k \hat \sigma_l C_{k,l},
+\sum_t \tilde p_t X_{t,k} X_{t,l}
+=
+\bar m_k \bar m_l
++
+\bar s_k \bar s_l C_{k,l},
 }
 
-where the reference moments are computed under the equal-weight scenario
-distribution.
+where \eqn{\tilde p} denotes the posterior scenario probabilities,
+\eqn{\bar m_k} and \eqn{\bar s_k} are reference means and standard
+deviations computed from \code{x} under equal scenario probabilities, and
+\eqn{C} is the target matrix supplied in \code{cor}.
+
+The diagonal constraints preserve the corresponding reference second
+moments, while the off-diagonal constraints determine target raw
+cross-moments.
+
+This linear formulation should not be interpreted as directly constraining
+the conventional correlation matrix recomputed from the posterior. Posterior
+correlations depend on posterior means and posterior standard deviations,
+which may differ from the fixed reference moments used when the constraints
+are constructed.
+
+The conventional posterior correlation matrix coincides with the supplied
+target when the corresponding posterior first and second marginal moments
+remain consistent with those reference moments.
 }
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}. This function is retained for backward compatibility.
+New code should use \code{\link[=view_correlation]{view_correlation()}} together with \code{\link[=ffp_view]{ffp_view()}}.
+
+Legacy code constructs the second-moment constraints directly:
+
+\code{view_on_correlation(x = x, cor = target)}
+
+The modern specification is:
+
+\code{view_correlation(x = x, target = target)}
+
+The legacy function always computes its reference means and standard
+deviations under equal scenario probabilities. \code{\link[=view_correlation]{view_correlation()}} instead
+derives those reference moments from the prior stored in the \link{ffp_model}.
+
+Therefore, with \code{\link[=prior_uniform]{prior_uniform()}}, the modern function compiles to the same
+correlation constraints as \code{view_on_correlation()}. With a non-uniform
+prior, the modern formulation intentionally reflects the probability
+distribution actually chosen as the model prior.
+
+The modern implementation also validates the target correlation matrix and
+requires positive reference dispersion for every feature.
+}
+
 \examples{
-library(ggplot2)
+returns <- diff(log(EuStockMarkets))
 
-# Invariant
-ret <- diff(log(EuStockMarkets))
+target_correlation <- matrix(
+  0.70,
+  nrow = 4,
+  ncol = 4
+)
+diag(target_correlation) <- 1
 
-# Assume that a panic event throws all correlations to the roof!
-co <- matrix(0.95, 4, 4)
-diag(co) <- 1
-co
+# Legacy API
+legacy_view <- view_on_correlation(x = returns, cor = target_correlation)
 
-# Prior probability (usually the equal-weight setting)
-prior <- rep(1 / nrow(ret), nrow(ret))
-
-# View
-views <- view_on_correlation(x = ret, cor = co)
-views
-
-# Optimization
-ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-autoplot(ep)
-
-# prior correlation structure
-stats::cor(ret)
-
-# posterior correlation structure matches the initial view very closely
-stats::cov2cor(ffp_moments(x = ret, p = ep)$sigma)
+# Modern API
+model <- ffp_model(returns) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_correlation(x = returns, target = target_correlation)
+  )
+}
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+}
+\seealso{
+\code{\link[=view_correlation]{view_correlation()}}, \code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_volatility]{view_volatility()}},
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}
 }

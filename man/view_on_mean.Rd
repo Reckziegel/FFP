@@ -8,7 +8,7 @@
 \alias{view_on_mean.ts}
 \alias{view_on_mean.mts}
 \alias{view_on_mean.tbl_df}
-\title{Views on Expected Returns}
+\title{Mean View (Superseded)}
 \usage{
 view_on_mean(x, mean)
 
@@ -25,38 +25,83 @@ view_on_mean(x, mean)
 \method{view_on_mean}{tbl_df}(x, mean)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{Numeric scenario data with scenarios in rows and features in
+columns.}
 
-\item{mean}{A \code{double} for the target location parameter of the series in \code{x}.}
+\item{mean}{A double vector containing exactly one target posterior mean for
+each feature in \code{x}.}
 }
 \value{
-A \code{list} of the \code{view} class.
+An object of class \code{ffp_views} containing legacy equality
+constraints \code{Aeq} and \code{beq}.
 }
 \description{
-Helper to construct views on expected returns.
+Constructs legacy equality constraints on posterior means.
 }
+\details{
+\code{view_on_mean()} operates directly on a scenario matrix. Each column is
+treated as one feature and \code{mean} supplies exactly one target posterior mean
+for each feature.
+
+The resulting constraints are:
+
+\deqn{
+\sum_t p_t X_{t,k} = m_k
+}
+
+for each feature \code{k}.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}} This function is retained for backward compatibility.
+New code should use \code{\link[=view_mean]{view_mean()}} and attach the resulting view
+specification to an \link{ffp_model} with \code{\link[=ffp_view]{ffp_view()}}.
+
+The modern API separates the economic specification of the view from its
+mathematical compilation. \code{\link[=view_mean]{view_mean()}} describes the desired posterior
+mean, while \code{\link[=ffp_view]{ffp_view()}} resolves the scenario features and \code{\link[=ffp_fit]{ffp_fit()}}
+constructs and solves the Entropy Pooling problem.
+}
+
+\section{Modern replacement}{
+
+
+Legacy code constructs the constraint matrices directly:
+
+\code{view_on_mean(x = x, mean = target)}
+
+The corresponding modern specification is:
+
+\code{view_mean(x = x, target = target)}
+
+and is normally used inside the model workflow with \code{\link[=ffp_view]{ffp_view()}}.
+
+The modern function additionally supports scenario-variable expressions and
+performs stricter validation of feature and target dimensions.
+}
+
 \examples{
-library(ggplot2)
+returns <- diff(log(EuStockMarkets))
+target <- rep(0.02, NCOL(returns))
 
-# Invariant
-ret <- diff(log(EuStockMarkets))
-n   <- nrow(ret)
+# Legacy API
+legacy_view <- view_on_mean(x = returns, mean = target)
+legacy_view
 
-# View on expected returns (here is 2\% for each asset)
-mean <- rep(0.02, 4)
-
-# Prior probabilities (usually equal weight scheme)
-prior <- rep(1 / n, n)
-
-# View
-views <- view_on_mean(x = ret, mean = mean)
-views
-
-# Optimization
-ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-autoplot(ep)
-
-# Probabilities are twisted in such a way that the posterior
-# `mu` match's exactly with previously stated beliefs
-ffp_moments(x = ret, p = ep)$mu
+# Modern API
+model <- ffp_model(returns) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_mean(x = returns, target = target)
+  )
+model
+}
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+}
+\seealso{
+\code{\link[=view_mean]{view_mean()}}, \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}
 }

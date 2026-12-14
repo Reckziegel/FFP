@@ -27,7 +27,7 @@ the view is
 
 \deqn{
   E_{\tilde p}[X_1] \ge E_{\tilde p}[X_2] \ge \cdots
-  \ge E_{\tilde p}[X_K].
+  \ge E_{\tilde p}[X_K]
 }
 
 The ranking is represented through adjacent differences, so \code{K} ranked

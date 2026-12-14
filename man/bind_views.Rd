@@ -2,44 +2,126 @@
 % Please edit documentation in R/views.R
 \name{bind_views}
 \alias{bind_views}
-\title{Stack Different Views}
+\title{Bind View Constraints}
 \usage{
 bind_views(...)
 }
 \arguments{
-\item{...}{Objects of the class \code{ffp_views} to combine.}
+\item{...}{Objects of class \code{ffp_views} created by the legacy
+\verb{view_on_*()} functions.}
 }
 \value{
-A \code{list} of the \code{view} class.
+An object of class \code{ffp_views} containing the combined legacy
+constraint matrices:
+\itemize{
+\item \code{Aeq} and \code{beq} for equality constraints;
+\item \code{A} and \code{b} for inequality constraints.
+}
+
+Components with no corresponding constraints are returned as \code{NULL}.
 }
 \description{
-Bind views for entropy programming.
+Combines multiple \code{ffp_views} objects into a single set of equality
+and inequality constraints for direct use with \code{entropy_pooling()}.
 }
+\details{
+Each input may contain equality constraints (\code{Aeq}, \code{beq}), inequality
+constraints (\code{A}, \code{b}), or both. \code{bind_views()} stacks the corresponding
+constraint blocks while preserving a common scenario support.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}. This function is retained for backward
+compatibility with the original constraint-based view API.
+
+New code should attach modern view specifications directly to an
+\link{ffp_model} with \code{\link[=ffp_view]{ffp_view()}}. Multiple views can be supplied in the same
+call:
+
+\code{ffp_view(model, view_mean(...), view_volatility(...))}
+
+Views can also be added in successive calls because \code{\link[=ffp_view]{ffp_view()}} accumulates
+views already stored in the model.
+
+The legacy workflow explicitly constructs and combines constraint matrices:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{mean_view <- view_on_mean(x, mean = target_mean)
+vol_view <- view_on_volatility(x, vol = target_vol)
+
+views <- bind_views(
+  mean_view,
+  vol_view
+)
+
+entropy_pooling(
+  p = prior,
+  Aeq = views$Aeq,
+  beq = views$beq,
+  A = views$A,
+  b = views$b
+)
+}\if{html}{\out{</div>}}
+
+The modern workflow keeps semantic views separate from their mathematical
+representation:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{fit <- ffp_model(x) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_mean(
+      x = x,
+      target = target_mean
+    ),
+    view_volatility(
+      x = x,
+      target = target_vol
+    )
+  ) |>
+  ffp_fit()
+}\if{html}{\out{</div>}}
+
+The constraint matrices are compiled internally by \code{\link[=ffp_fit]{ffp_fit()}}. When the
+mathematical representation itself needs to be inspected,
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}} exposes both view-level and constraint-level
+diagnostics.
+}
+
 \examples{
-library(ggplot2)
+returns <- diff(log(EuStockMarkets))
 
-# Invariant
-ret <- diff(log(EuStockMarkets))
-n   <- nrow(ret)
+# Legacy API
+mean_view <- view_on_mean(
+  returns,
+  mean = rep(0, NCOL(returns))
+)
 
-# Prior probabilities (usually equal weight scheme)
-prior <- rep(1 / n, n)
+volatility_view <- view_on_volatility(
+  returns,
+  vol = apply(returns, 2, stats::sd) * 1.10
+)
 
-# Prior belief for expected returns (here is 0\% for each asset)
-view_mean <- view_on_mean(x = ret, mean = rep(0, 4))
+bind_views(mean_view, volatility_view)
 
-#' view on volatility
-vol <- apply(ret, 2, stats::sd) * 1.1 # volatility 10\% higher than average
-view_volatility <- view_on_volatility(x = ret, vol = vol)
-
-views_comb <- bind_views(view_mean, view_volatility)
-views_comb
-
-ep <- entropy_pooling(p      = prior,
-                      Aeq    = views_comb$Aeq,
-                      beq    = views_comb$beq,
-                      A      = views_comb$A,
-                      b      = views_comb$b,
-                      solver = "nlminb")
-autoplot(ep)
+# Modern API
+model <- ffp_model(returns) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_mean(
+      x = returns,
+      target = rep(0, NCOL(returns))
+    ),
+    view_volatility(
+      x = returns,
+      target = apply(returns, 2, stats::sd) * 1.10
+    )
+  )
+}
+\seealso{
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_diagnostics]{ffp_diagnostics()}},
+\code{\link[=entropy_pooling]{entropy_pooling()}}
 }

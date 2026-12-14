@@ -1,41 +1,125 @@
 #' Tail Risk Under Flexible Probabilities
 #'
-#' Computes loss-oriented tail-risk measures under flexible probabilities.
+#' Computes loss-oriented tail-risk measures under flexible scenario
+#' probabilities.
 #'
-#' @param x A set of scenarios or an object supported by an `ffp_risk()`
-#'   method.
+#' `ffp_risk()` can be used directly with scenario data and a probability
+#' vector, or with fitted FFP objects. When applied to an [ffp_fit], it compares
+#' tail risk under the prior and posterior probability distributions while
+#' keeping the scenario support fixed.
+#'
+#' @param x Scenario data or an object supported by an `ffp_risk()` method,
+#'   such as an [ffp_fit] or [ffp_opinion_pooling].
 #' @param ... Additional arguments passed to methods.
+#' @param p An optional probability vector for scenario data. It may be an
+#'   `ffp` object or a numeric vector that can be converted to `ffp`. If
+#'   `NULL`, equal probabilities are used.
+#' @param confidence A single number strictly between 0 and 1 defining the
+#'   confidence level of the tail-risk measures. Defaults to `0.99`.
 #'
 #' @return An object of class `ffp_risk`.
 #'
+#' For a single probability distribution, the object contains marginal
+#' value-at-risk and expected-shortfall estimates together with
+#' effective-number-of-scenarios diagnostics.
+#'
+#' For an [ffp_fit], it additionally contains tail-risk measures under the
+#' prior and posterior distributions, their changes computed as posterior
+#' minus prior, and effective-scenario diagnostics for both distributions.
+#'
+#' For [ffp_opinion_pooling], it compares the prior, full-confidence posterior,
+#' and confidence-weighted posterior.
+#'
+#' Use `tibble::as_tibble()` to extract the risk measures in tabular form.
+#'
+#' @section Tail definition:
+#'
+#' `ffp_risk()` assumes that lower scenario values represent worse outcomes,
+#' as is customary for returns or profit-and-loss observations.
+#'
+#' For confidence level `confidence`, the corresponding lower-tail probability
+#' is:
+#'
+#' \deqn{
+#' 1 - \mathrm{confidence}
+#' }
+#'
+#' Value at risk is the negative of the corresponding lower-tail quantile:
+#'
+#' \deqn{
+#' VaR_c = -Q_{1-c}(X)
+#' }
+#'
+#' Expected shortfall is the negative of the probability-weighted mean of
+#' exactly the lower `1 - confidence` probability mass.
+#'
+#' Both measures use the discrete scenario distribution directly. Quantiles
+#' are not interpolated between scenario values, and expected shortfall
+#' includes only the required fraction of the probability mass located at the
+#' quantile when necessary.
+#'
+#' @section Loss-oriented sign convention:
+#'
+#' `value_at_risk` and `expected_shortfall` are reported using a loss-oriented
+#' sign convention. Negative lower-tail returns therefore appear as positive
+#' risk values.
+#'
+#' Risk measures are not truncated at zero. Consequently, a negative
+#' `value_at_risk` or `expected_shortfall` means that even the relevant lower
+#' tail consists of positive outcomes.
+#'
+#' @section Effective number of scenarios:
+#'
+#' The returned object also reports the effective number of scenarios (ENS)
+#' implied by the probability distribution. For comparisons, `ens_retained`
+#' measures posterior ENS relative to prior ENS.
+#'
+#' @seealso [ffp_stats()], [ffp_fit()], [ffp_opinion_pooling()], [ens()]
+#'
 #' @export
+#'
+#' @examples
+#' scenarios <- data.frame(
+#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+#'   bonds = c(0.03, 0.02, 0.01, 0.00, -0.01)
+#' )
+#'
+#' # Tail risk under equal probabilities
+#' risk <- ffp_risk(scenarios, confidence = 0.80)
+#'
+#' risk
+#' tibble::as_tibble(risk)
+#'
+#' # Supply flexible probabilities directly
+#' p <- c(0.10, 0.15, 0.20, 0.25, 0.30)
+#'
+#' weighted_risk <- ffp_risk(scenarios, p = p, confidence = 0.80)
+#'
+#' weighted_risk
+#' tibble::as_tibble(weighted_risk)
+#'
+#' # Compare prior and posterior tail risk from a fitted model
+#' fit <- scenarios |>
+#'   ffp_model() |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_mean(equity, target = 0.02)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' fit_risk <- ffp_risk(fit, confidence = 0.80)
+#'
+#' fit_risk
+#'
+#' # Extract a `tidy` tibble
+#' tibble::as_tibble(fit_risk)
 ffp_risk <- function(x, ...) {
   UseMethod("ffp_risk")
 }
 
 #' @rdname ffp_risk
-#'
-#' @param p An optional probability vector. It can be an `ffp` object or a
-#'   numeric vector that can be converted to `ffp`. If `NULL`, equal
-#'   probabilities are used.
-#' @param confidence A single number strictly between 0 and 1 defining the
-#'   confidence level of the tail-risk measures.
-#'
-#' @details
-#' `ffp_risk()` assumes that lower scenario values represent worse outcomes,
-#' as is customary for returns or profit-and-loss observations.
-#'
-#' For confidence level `confidence`, the corresponding lower-tail probability
-#' is `1 - confidence`.
-#'
-#' `value_at_risk` and `expected_shortfall` are reported using a loss-oriented
-#' sign convention. Therefore, negative lower-tail returns are reported as
-#' positive risk values.
-#'
-#' Risk measures are not truncated at zero. Consequently, a negative
-#' `value_at_risk` or `expected_shortfall` indicates that even the relevant
-#' lower tail consists of positive outcomes.
-#'
 #' @export
 ffp_risk.default <- function(x, p = NULL, confidence = 0.99, ...) {
 
@@ -54,6 +138,19 @@ ffp_risk.default <- function(x, p = NULL, confidence = 0.99, ...) {
 }
 
 #' @rdname ffp_risk
+#'
+#' @details
+#' When `x` is an `ffp_opinion_pool`, tail risk is reported for three
+#' distributions: the original prior, the full-confidence posterior from
+#' [ffp_fit()], and the confidence-weighted posterior from
+#' [ffp_opinion_pooling()].
+#'
+#' The `confidence` argument of `ffp_risk()` controls the tail probability used
+#' for VaR and expected shortfall. It is distinct from the opinion confidence
+#' stored in the `ffp_opinion_pool` object.
+#'
+#' Both `full_confidence_change` and `posterior_change` are measured relative
+#' to the original prior distribution.
 #'
 #' @export
 ffp_risk.ffp_opinion_pool <- function(x, confidence = 0.99, ...) {
@@ -190,6 +287,17 @@ new_ffp_risk_single <- function(risk, p, confidence, n_scenarios, n_variables) {
 }
 
 #' @rdname ffp_risk
+#'
+#' @details
+#' When `x` is an [ffp_fit], `ffp_risk()` compares tail risk under the prior
+#' and fitted posterior probability distributions.
+#'
+#' Because the scenario support is identical under both distributions, changes
+#' in `value_at_risk` and `expected_shortfall` arise exclusively from the
+#' probability update produced by Entropy Pooling.
+#'
+#' Changes are reported as posterior minus prior. A positive change therefore
+#' represents an increase in the corresponding loss-oriented risk measure.
 #'
 #' @export
 ffp_risk.ffp_fit <- function(x, confidence = 0.99, ...) {

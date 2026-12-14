@@ -18,7 +18,7 @@ An object of class \code{ffp_opinion_pool} containing:
 \itemize{
 \item \code{prior}: the prior scenario probabilities;
 \item \code{full_confidence_posterior}: the full-confidence posterior from \code{fit};
-\item \code{posterior}: the confidence-weighted posterior probabilities;
+\item \code{posterior}: the final confidence-weighted scenario probabilities;
 \item \code{confidence}: the global confidence level;
 \item \code{fit}: the original \link{ffp_fit} object;
 \item \code{n_scenarios}: the number of joint scenarios.
@@ -33,12 +33,16 @@ The function implements global partial confidence through linear opinion
 pooling:
 
 \deqn{
-p_c = (1-c)q + c p_{\mathrm{full}},
+p_c = (1-c)q + c p_{\mathrm{full}}
 }
 
 where \eqn{q} is the prior, \eqn{p_{\mathrm{full}}} is the
 full-confidence posterior returned by \code{\link[=ffp_fit]{ffp_fit()}}, and \eqn{c} is the
 confidence level.
+
+The confidence level is global: the same value is applied jointly to the
+complete collection of views represented by the full-confidence posterior.
+It is not a separate confidence level for each individual view.
 
 \code{ffp_fit()} always solves the full-confidence Entropy Pooling problem.
 \code{ffp_opinion_pooling()} is a separate subsequent operation and does not
@@ -60,6 +64,12 @@ The confidence-weighted posterior does not, in general, satisfy the
 original views exactly. This is an intentional consequence of partial
 confidence and must not be interpreted as numerical failure of the
 full-confidence Entropy Pooling fit.
+
+Opinion pooling acts directly on scenario probabilities. Consequently,
+probability-weighted quantities that are linear in the probabilities, such
+as means, interpolate linearly between their prior and full-confidence
+values. Nonlinear distributional statistics such as quantiles, volatility,
+Value at Risk, and expected shortfall generally do not.
 }
 \examples{
 scenarios <- data.frame(
@@ -72,28 +82,30 @@ model <- ffp_model(scenarios) |>
     prior_uniform()
   ) |>
   ffp_view(
-    view_mean(
-      equity,
-      target = 0.02
-    )
+    view_mean(equity, target = 0.02)
   )
 
 fit <- ffp_fit(model)
 
-pooled <- ffp_opinion_pooling(
-  fit,
-  confidence = 0.75
-)
+pooled <- ffp_opinion_pooling(fit, confidence = 0.5)
 
 pooled
 pooled$prior
 pooled$full_confidence_posterior
 pooled$posterior
 
+# Inspect the effect of partial confidence
+summary(pooled)
+
+# Distribution statistics use the confidence-weighted posterior
+ffp_stats(pooled)
+
+# Moments can also be computed directly
+ffp_moments(pooled)
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
-\code{\link[=ffp_fit]{ffp_fit()}}
+\code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ffp_risk]{ffp_risk()}}, \code{\link[=ffp_moments]{ffp_moments()}}
 }

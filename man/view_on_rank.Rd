@@ -8,7 +8,7 @@
 \alias{view_on_rank.ts}
 \alias{view_on_rank.mts}
 \alias{view_on_rank.tbl_df}
-\title{Views on Relative Performance}
+\title{Ranking View}
 \usage{
 view_on_rank(x, rank)
 
@@ -25,59 +25,68 @@ view_on_rank(x, rank)
 \method{view_on_rank}{tbl_df}(x, rank)
 }
 \arguments{
-\item{x}{A multivariate scenario distribution with assets or features stored
-in columns.}
+\item{x}{Numeric scenario data with scenarios in rows and features in
+columns.}
 
-\item{rank}{A numeric vector containing the column positions in expected
-performance order, from highest to lowest posterior mean.}
+\item{rank}{A numeric vector of one-based column positions, ordered from
+highest to lowest desired posterior mean.}
 }
 \value{
-An object of class \code{ffp_views} containing the inequality constraints
-\code{A} and \code{b}.
+An object of class \code{ffp_views} containing legacy inequality
+constraints \code{A} and \code{b}.
 }
 \description{
-Constructs a ranking view on posterior expected returns.
+Constructs inequality constraints that order posterior means.
 }
 \details{
-\code{rank} specifies the expected performance order using column positions in
-\code{x}. The first asset in \code{rank} is expected to outperform the second, the
-second is expected to outperform the third, and so on.
-
-For example, \code{rank = c(1, 3, 2)} imposes
+If \code{rank = c(i, j, k)}, the function imposes
 
 \deqn{
-  E[X_1] \ge E[X_3] \ge E[X_2].
+E_p[X_i] \ge E_p[X_j] \ge E_p[X_k].
 }
 
-The ranking is represented through adjacent linear inequalities. Therefore,
-a ranking of \code{K} assets generates \code{K - 1} constraints. Ties are allowed.
+The ordering is represented through adjacent weak inequalities, so \code{K}
+ranked features generate \code{K - 1} constraints. Ties are allowed.
 }
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}} This function is retained for backward compatibility.
+New code should use \code{\link[=view_rank]{view_rank()}} together with \code{\link[=ffp_view]{ffp_view()}}.
+
+Legacy code specifies the ranking through numeric column positions:
+
+\code{view_on_rank(x = x, rank = c(1, 3, 2))}
+
+The modern equivalent is:
+
+\code{view_rank(x = x, order = c(1, 3, 2))}
+
+\code{\link[=view_rank]{view_rank()}} also supports feature names, validates that at least two
+distinct features participate, and integrates directly with the modern
+model workflow.
+}
+
 \examples{
-library(ggplot2)
+returns <- diff(log(EuStockMarkets))
 
-# Invariants
-x <- diff(log(EuStockMarkets))
-prior <- rep(1 / nrow(x), nrow(x))
+# Legacy API
+legacy_view <- view_on_rank(x = returns, rank = c(1, 3, 2))
+legacy_view
 
-# Require DAX (column 1) to outperform SMI (column 2)
-views <- view_on_rank(
-  x = x,
-  rank = c(1, 2)
-)
-
-views
-
-ep <- entropy_pooling(
-  p = prior,
-  A = views$A,
-  b = views$b
-)
-
-autoplot(ep)
-
-# Prior expected returns
-colMeans(x)[1:2]
-
-# Posterior expected returns satisfy DAX >= SMI
-ffp_moments(x, ep)$mu[1:2]
+# Modern API
+model <- ffp_model(returns) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_rank(x = returns, order = c(1, 3, 2))
+  )
+model
+}
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+}
+\seealso{
+\code{\link[=view_rank]{view_rank()}}, \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}
 }

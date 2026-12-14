@@ -19,9 +19,7 @@ bootstrap_scenarios.default <- function(x, ...) {
   cli::cli_abort(
     c(
       "{.fn bootstrap_scenarios} does not support class {.cls {class(x)[[1L]]}}.",
-      "i" = paste0(
-        "Supply scenario data, an {.cls ffp_fit}, or an {.cls ffp_opinion_pool} object."
-      )
+      "i" = "Supply scenario data, an {.cls ffp_fit}, or an {.cls ffp_opinion_pool} object."
     )
   )
 }
@@ -80,9 +78,7 @@ bootstrap_scenarios.ffp_fit <- function(x, n, p = NULL, ...) {
     cli::cli_abort(
       c(
         "{.arg p} must not be supplied for an {.cls ffp_fit} object.",
-        "i" = paste0(
-          "The posterior probabilities are obtained directly from the fitted object."
-        )
+        "i" = "The posterior probabilities are obtained directly from the fitted object."
       )
     )
   }
@@ -114,9 +110,7 @@ bootstrap_scenarios.ffp_opinion_pool <- function(x, n, p = NULL, ...) {
 
 bootstrap_scenarios_legacy <- function(x, p, n) {
   if (!is_ffp(p)) {
-    cli::cli_abort(
-      "{.arg p} must be an {.cls ffp} object."
-    )
+    cli::cli_abort("{.arg p} must be an {.cls ffp} object.")
   }
   bootstrap_scenarios_core(x = x, p = p, n = n)
 }

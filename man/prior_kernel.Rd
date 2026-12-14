@@ -28,7 +28,7 @@ scenarios whose conditioning variable is closer to a chosen target.
 \details{
 \code{prior_kernel()} currently uses a Gaussian kernel. For a conditioning
 variable \code{y}, target \code{target}, and bandwidth \code{bandwidth}, the unnormalized
-weight of scenario \code{t} is
+weight of scenario \code{t} is:
 
 \deqn{
   w_t =
@@ -37,7 +37,7 @@ weight of scenario \code{t} is
     \left(
       \frac{y_t - \mathrm{target}}{\mathrm{bandwidth}}
     \right)^2
-  \right].
+  \right]
 }
 
 The weights are normalized so that the resulting probabilities sum to one.
@@ -101,5 +101,5 @@ model$prior
 Meucci, A. (2010). Historical Scenarios with Fully Flexible Probabilities.
 }
 \seealso{
-\code{\link[=prior_crisp]{prior_crisp()}}
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_crisp]{prior_crisp()}}
 }

@@ -8,7 +8,7 @@
 \alias{view_on_volatility.ts}
 \alias{view_on_volatility.mts}
 \alias{view_on_volatility.tbl_df}
-\title{Views on Volatility}
+\title{Volatility View}
 \usage{
 view_on_volatility(x, vol)
 
@@ -25,41 +25,92 @@ view_on_volatility(x, vol)
 \method{view_on_volatility}{tbl_df}(x, vol)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{Numeric scenario data with scenarios in rows and features in
+columns.}
 
-\item{vol}{A \code{double} for the target volatility structure
-of the series in \code{x}.}
+\item{vol}{A double vector containing exactly one non-negative volatility
+target for each feature in \code{x}.}
 }
 \value{
-A \code{list} of the \code{view} class.
+An object of class \code{ffp_views} containing the legacy equality
+constraints \code{Aeq} and \code{beq}.
 }
 \description{
-Helper to construct views on volatility.
+Constructs equality constraints for a volatility view using a linear
+second-moment representation.
 }
+\details{
+For each feature \code{k}, \code{view_on_volatility()} imposes
+
+\deqn{
+\sum_t \tilde p_t X_{t,k}^2
+=
+\bar X_k^2 + v_k^2,
+}
+
+where \eqn{\tilde p} denotes the posterior scenario probabilities,
+\eqn{\bar X_k} is the equal-weight mean of feature \code{k} in \code{x}, and
+\eqn{v_k} is the volatility supplied in \code{vol}.
+
+This formulation keeps the constraint linear in the posterior
+probabilities. It should not, however, be interpreted as directly imposing
+a conventional posterior standard deviation equal to \code{vol}. Since
+
+\deqn{
+Var_{\tilde p}(X_k)
+=
+E_{\tilde p}[X_k^2]
+-
+E_{\tilde p}[X_k]^2,
+}
+
+the conventional posterior volatility equals the supplied target exactly
+only when the posterior mean coincides with the reference mean used in the
+second-moment constraint.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}. This function is retained for backward compatibility.
+New code should use \code{\link[=view_volatility]{view_volatility()}} together with \code{\link[=ffp_view]{ffp_view()}}.
+
+Legacy code constructs the equality constraints directly:
+
+\code{view_on_volatility(x = x, vol = target)}
+
+The modern view specification is:
+
+\code{view_volatility(x = x, target = target)}
+
+The legacy function always uses equal-weight feature means as its reference
+moments. \code{\link[=view_volatility]{view_volatility()}} instead uses the means implied by the prior
+stored in the \link{ffp_model}.
+
+Therefore, when the modern model uses \code{\link[=prior_uniform]{prior_uniform()}}, the compiled
+volatility constraints are equivalent to those produced by
+\code{view_on_volatility()}. With a non-uniform prior, the modern formulation
+intentionally uses prior-weighted reference means.
+}
+
 \examples{
-library(ggplot2)
+returns <- diff(log(EuStockMarkets))
+target <- apply(returns, 2, stats::sd) * 1.30
 
-# Invariant
-ret <- diff(log(EuStockMarkets))
-n   <- nrow(ret)
+# Legacy API
+legacy_view <- view_on_volatility(x = returns, vol = target)
 
-# Expected a volatility 30\% higher than historical average
-vol <- apply(ret, 2, stats::sd) * 1.3
-
-# Prior Probabilities
-prior <- rep(1 / n, n)
-
-# Views
-views <- view_on_volatility(x = ret, vol = vol)
-views
-
-# Optimization
-ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-autoplot(ep)
-
-# Desired volatility
-vol
-
-# Posterior volatility matches very closely with the desired volatility
-sqrt(diag(ffp_moments(x = ret, p = ep)$sigma))
+# Modern API
+model <- ffp_model(returns) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_volatility(x = returns, target = target)
+  )
+}
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+}
+\seealso{
+\code{\link[=view_volatility]{view_volatility()}}, \code{\link[=view_variance]{view_variance()}}, \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}
 }

@@ -8,7 +8,7 @@
 \alias{view_on_marginal_distribution.ts}
 \alias{view_on_marginal_distribution.mts}
 \alias{view_on_marginal_distribution.tbl_df}
-\title{Views on Marginal Distribution}
+\title{Marginal Distribution View}
 \usage{
 view_on_marginal_distribution(x, simul, p)
 
@@ -25,49 +25,118 @@ view_on_marginal_distribution(x, simul, p)
 \method{view_on_marginal_distribution}{tbl_df}(x, simul, p)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{Numeric scenario data with scenarios in rows and features in
+columns.}
 
-\item{simul}{An univariate or multivariate simulated panel.}
+\item{simul}{Numeric target sample with one column for each feature in \code{x}.
+The number of target observations may differ from the number of scenarios
+in \code{x}.}
 
-\item{p}{An object of the \code{ffp} class.}
+\item{p}{A numeric probability vector, or an \code{ffp} object, assigning
+probabilities to the rows of \code{simul}.}
 }
 \value{
-A \code{list} of the \code{view} class.
+An object of class \code{ffp_views} containing the legacy equality
+constraints \code{Aeq} and \code{beq}.
 }
 \description{
-Helper to construct constraints on the marginal distribution.
+Constructs equality constraints that approximate target marginal
+distributions by matching their first two raw moments.
 }
 \details{
-\itemize{
-\item \code{simul} must have the same number of columns than \code{x}
-\item \code{p} should have the same number of rows that \code{simul}.
+For each feature \code{k}, \code{view_on_marginal_distribution()} imposes
+
+\deqn{
+\sum_t \tilde p_t X_{t,k}
+=
+\sum_j w_j S_{j,k}
 }
+
+and
+
+\deqn{
+\sum_t \tilde p_t X_{t,k}^2
+=
+\sum_j w_j S_{j,k}^2,
 }
+
+where \eqn{\tilde p} denotes the posterior probabilities assigned to the
+scenarios in \code{x}, \eqn{S} is the target sample supplied in \code{simul}, and
+\eqn{w} is the probability vector supplied in \code{p}.
+
+The function therefore matches marginal means and second raw moments. It
+does \strong{not} impose complete marginal distributions.
+
+The argument \code{p} weights the observations in the target sample \code{simul}.
+It is not the Entropy Pooling prior associated with the scenarios in \code{x}.
+The latter is supplied separately when the resulting constraints are passed
+to \code{entropy_pooling()}.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}. This function is retained for backward compatibility.
+New code should use \code{\link[=view_marginal_distribution]{view_marginal_distribution()}} together with
+\code{\link[=ffp_view]{ffp_view()}}.
+
+Legacy code uses
+
+\code{view_on_marginal_distribution(x = x, simul = target, p = weights)}
+
+while the modern interface uses
+
+\code{view_marginal_distribution(x = x, target = target, order = 2L)}.
+
+With uniform \code{p}, \code{order = 2L} represents the same first- and second-order
+marginal moment targets as the legacy function.
+
+The modern function treats target observations as equally likely rather than
+accepting a separate target-probability vector. It also supports
+\code{order = 3L} and \code{order = 4L}, allowing third and fourth raw marginal
+moments to be included explicitly.
+
+Consequently, a legacy call with non-uniform \code{p} does not have a direct
+one-to-one replacement through \code{\link[=view_marginal_distribution]{view_marginal_distribution()}}. When exact
+preservation of such weighted target moments is required, the corresponding
+weighted targets can be computed explicitly and represented with
+\code{\link[=view_mean]{view_mean()}} applied to the appropriate powers of the scenario features.
+}
+
 \examples{
-set.seed(1)
-library(ggplot2)
+returns <- diff(log(EuStockMarkets))
 
-# Invariants
-ret <- diff(log(EuStockMarkets))
-n <- nrow(ret)
+target <- returns[
+  seq(1, NROW(returns), by = 2),
+  ,
+  drop = FALSE
+]
 
-#' Prior probability distribution
-prior <- rep(1 / n, n)
+target_probabilities <- rep(1 / NROW(target), NROW(target))
 
-# Simulated marginals
-simul <- bootstrap_scenarios(ret, as_ffp(prior), as.double(n))
+# Legacy API
+legacy_view <- view_on_marginal_distribution(
+  x = returns,
+  simul = target,
+  p = target_probabilities
+)
 
-views <- view_on_marginal_distribution(x = ret, simul = simul, p = prior)
-views
-
-ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq)
-autoplot(ep)
-
-# location matches
-colMeans(simul)
-ffp_moments(x = ret, p = ep)$mu
-
-# dispersion matches
-cov(simul)
-ffp_moments(x = ret, p = ep)$sigma
+# Modern API
+model <- ffp_model(returns) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_marginal_distribution(
+      x = returns,
+      target = target,
+      order = 2L
+    )
+  )
+}
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+}
+\seealso{
+\code{\link[=view_marginal_distribution]{view_marginal_distribution()}}, \code{\link[=view_mean]{view_mean()}},
+\code{\link[=view_joint_distribution]{view_joint_distribution()}}, \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}
 }

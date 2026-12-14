@@ -27,8 +27,9 @@ followed by:
 }
 }
 \description{
-\code{ffp_probabilities()} returns scenario probabilities from fitted Fully
-Flexible Probabilities objects and opinion-pooled distributions.
+\code{ffp_probabilities()} extracts the probability path associated with each
+scenario from fitted Fully Flexible Probabilities objects and
+opinion-pooled distributions.
 }
 \details{
 For an \link{ffp_fit} object, the function compares the prior with the
@@ -47,24 +48,24 @@ For an \code{ffp_opinion_pool} object, \code{posterior} is obtained by global op
 pooling:
 
 \deqn{
-p_c = (1-c)q + c p_{\mathrm{full}},
+p_c = (1-c)q + c p_{\mathrm{full}}
 }
 
 where \eqn{q} is the prior, \eqn{p_{\mathrm{full}}} is the full-confidence
 posterior, and \eqn{c} is the global confidence level.
 
-The first five columns are identical for an \link{ffp_fit} object and an
-\code{ffp_opinion_pool} derived from that fit. Opinion pooling therefore extends
-the probability table by appending the effective posterior without changing
-the existing probability path.
-
-\code{difference} always means
+\code{difference} always means:
 
 \deqn{
-p_{\mathrm{full}, t} - q_t.
+p_{\mathrm{full}, t} - q_t
 }
 
 Its meaning does not change after opinion pooling.
+
+Therefore, for an \code{ffp_opinion_pool}, \code{difference} continues to describe the
+full-confidence Entropy Pooling update rather than the final
+confidence-weighted posterior. The latter is reported separately in
+\code{posterior}.
 
 When an index was identified by \code{\link[=ffp_model]{ffp_model()}}, its original values and class
 are preserved in the \code{index} column. When no index is available, \code{index}
@@ -85,20 +86,14 @@ model <- ffp_model(scenarios) |>
     prior_uniform()
   ) |>
   ffp_view(
-    view_mean(
-      equity,
-      target = 0.02
-    )
+    view_mean(equity, target = 0.02)
   )
 
 fit <- ffp_fit(model)
 
 ffp_probabilities(fit)
 
-pooled <- ffp_opinion_pooling(
-  fit,
-  confidence = 0.75
-)
+pooled <- ffp_opinion_pooling(fit, confidence = 0.5)
 
 ffp_probabilities(pooled)
 

@@ -5,11 +5,6 @@
 #' `entropy_solver_control()` defines numerical controls used by the
 #' full-confidence Entropy Pooling solver called by [ffp_fit()].
 #'
-#' The default values are intended to work well for typical FFP problems.
-#' Most users should not need to change them. The controls are exposed for
-#' cases that require stricter numerical accuracy, additional iterations, or
-#' solver diagnostics.
-#'
 #' @param max_iterations Maximum number of iterations allowed for the numerical
 #'   optimizer. Must be a positive whole number.
 #' @param relative_tolerance Positive numerical tolerance controlling relative
@@ -27,6 +22,12 @@
 #'   internal Entropy Pooling solver.
 #'
 #' @details
+#'
+#' The default values are intended to work well for typical `ffp` problems.
+#' Most users should not need to change them. The controls are exposed for
+#' cases that require stricter numerical accuracy, additional iterations or
+#' solver diagnostics.
+#'
 #' Entropy Pooling is solved numerically after the model's views have been
 #' translated into equality and inequality constraints.
 #'

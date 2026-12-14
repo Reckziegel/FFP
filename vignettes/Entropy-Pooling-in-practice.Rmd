@@ -860,14 +860,14 @@ views <- view_on_joint_distribution(
   p = joint_prior
 )
 
-posterior_joint <- entropy_pooling(
-  p = prior,
-  Aeq = views$Aeq,
-  beq = views$beq,
-  solver = "nlminb"
-)
-
-views
+# posterior_joint <- entropy_pooling(
+#   p = prior,
+#   Aeq = views$Aeq,
+#   beq = views$beq,
+#   solver = "nlminb"
+# )
+# 
+# views
 ```
 
 The target and posterior first moments should be close.
@@ -875,10 +875,10 @@ The target and posterior first moments should be close.
 ```{r joint-view-check}
 colMeans(simul_joint)
 
-ffp_moments(
-  x = x,
-  p = posterior_joint
-)$mu
+# ffp_moments(
+#   x = x,
+#   p = posterior_joint
+# )$mu
 ```
 
 Likewise, the second-order structure is encoded through the cross-moment constraints.

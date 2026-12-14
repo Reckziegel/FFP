@@ -22,10 +22,10 @@ Combines two or more prior specifications as a weighted mixture.
 \details{
 If the component priors produce probability vectors
 \eqn{p^{(1)}, \ldots, p^{(K)}} and the mixture weights are
-\eqn{w_1, \ldots, w_K}, the resulting prior is
+\eqn{w_1, \ldots, w_K}, the resulting prior is:
 
 \deqn{
-  p_t = \sum_{k=1}^{K} w_k p_t^{(k)}.
+  p_t = \sum_{k=1}^{K} w_k p_t^{(k)}
 }
 
 The weights must be non-negative and sum to one. They are matched to the
@@ -48,12 +48,13 @@ model <- ffp_model(scenarios) |>
   ffp_prior(
     prior_mixture(
       prior_exp_decay(half_life = 2),
-      prior_kernel(
-        inflation,
-        target = 0.03,
-        bandwidth = 0.01
-      ),
+      prior_kernel(inflation, target = 0.03, bandwidth = 0.01),
       weights = c(0.7, 0.3)
     )
   )
+model
+model$prior
+}
+\seealso{
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_product]{prior_product()}}
 }

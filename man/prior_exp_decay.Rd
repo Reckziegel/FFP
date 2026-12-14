@@ -18,8 +18,8 @@ Creates a prior specification that assigns progressively greater
 probability to later scenarios using exponential decay.
 }
 \details{
-\code{half_life} is measured in observations. A scenario that is \code{half_life}
-observations older than another receives half of its unnormalized weight.
+\code{half_life} is measured in observations and determines how quickly scenario
+weights decay over time. After \code{half_life} observations, the weight is reduced by half.
 
 The last scenario is treated as the most recent observation. If the model
 contains a temporal scenario index, the index must therefore be ordered
@@ -33,4 +33,10 @@ model <- ffp_prior(
   model,
   prior_exp_decay(half_life = 2)
 )
+model
+
+model$prior
+}
+\seealso{
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_rolling_window]{prior_rolling_window()}}
 }

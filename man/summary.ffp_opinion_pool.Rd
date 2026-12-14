@@ -27,26 +27,34 @@ the final confidence-weighted posterior using two complementary measures:
 }
 
 The probability mass reallocated by a distribution \eqn{p} relative to the
-prior \eqn{q} is defined as
+prior \eqn{q} is defined as:
 
 \deqn{
-\frac{1}{2} \sum_t |p_t - q_t|.
+\frac{1}{2} \sum_t |p_t - q_t|
 }
 
 This is the total variation distance between the two discrete probability
 distributions.
 
-Under global opinion pooling,
+This quantity can be interpreted as the total amount of scenario
+probability that must be reallocated to transform the prior into the
+corresponding posterior distribution.
+
+Under global opinion pooling:
 
 \deqn{
-p_c = (1-c)q + c p_{\mathrm{full}},
+p_c = (1-c)q + c p_{\mathrm{full}}
 }
 
-so the reallocated probability mass satisfies
+so the reallocated probability mass satisfies:
 
 \deqn{
-TV(p_c, q) = c TV(p_{\mathrm{full}}, q).
+TV(p_c, q) = c TV(p_{\mathrm{full}}, q)
 }
+
+This exact proportionality is specific to the reallocated probability mass.
+Kullback-Leibler divergence is also reduced as confidence moves toward zero,
+but it does not generally scale linearly with \code{confidence}.
 
 The summary deliberately does not report solver convergence, residuals,
 constraint satisfaction, or binding inequalities. Those quantities belong
@@ -63,18 +71,12 @@ model <- ffp_model(scenarios) |>
     prior_uniform()
   ) |>
   ffp_view(
-    view_mean(
-      equity,
-      target = 0.02
-    )
+    view_mean(equity, target = 0.02)
   )
 
 fit <- ffp_fit(model)
 
-pooled <- ffp_opinion_pooling(
-  fit,
-  confidence = 0.75
-)
+pooled <- ffp_opinion_pooling(fit, confidence = 0.75)
 
 summary(pooled)
 

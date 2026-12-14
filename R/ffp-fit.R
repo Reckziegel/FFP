@@ -197,13 +197,14 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #' full-confidence Entropy Pooling.
 #'
 #' @param model An [ffp_model] object containing scenario data, a prior
-#'   probability distribution, and optionally one or more views.
+#'   probability distribution and (optionally) one or more views.
 #' @param control Numerical solver controls created by
-#'   [entropy_solver_control()].
+#'   [entropy_solver_control()]. Defaults to the package's standard solver
+#'   configuration.
 #'
 #' @return An object of class `ffp_fit` containing:
 #'
-#' - `posterior`: the fitted posterior scenario probabilities;
+#' - `posterior`: the fitted full-confidence posterior scenario probabilities;
 #' - `prior`: the prior scenario probabilities;
 #' - `constraints`: the mathematical constraints compiled from the views;
 #' - `solver`: numerical solver results, diagnostics, and the numerical
@@ -213,6 +214,8 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #' - `n_scenarios`: the number of joint scenarios;
 #' - `n_views`: the number of views included in the model.
 #'
+#' @export
+#'
 #' @details
 #' Fully Flexible Probabilities represent a distribution through a fixed set
 #' of joint scenarios and a probability associated with each scenario.
@@ -221,17 +224,17 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #' to incorporate the user's views.
 #'
 #' For prior probabilities \eqn{q_t} and posterior probabilities \eqn{p_t},
-#' the full-confidence Entropy Pooling problem minimizes the relative entropy
+#' the full-confidence Entropy Pooling problem minimizes the relative entropy:
 #'
 #' \deqn{
 #' \sum_t p_t \log\left(\frac{p_t}{q_t}\right)
 #' }
 #'
 #' subject to the equality and inequality constraints implied by the views,
-#' together with the probability normalization condition
+#' together with the probability normalization condition:
 #'
 #' \deqn{
-#' \sum_t p_t = 1.
+#' \sum_t p_t = 1
 #' }
 #'
 #' The resulting posterior is therefore the distribution satisfying the views
@@ -251,7 +254,7 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #' If the model contains no views, the posterior is also identical to the
 #' prior.
 #'
-#' @section Full confidence:
+#' @section Full confidence and opinion pooling:
 #'
 #' The current implementation solves the **full-confidence** Entropy Pooling
 #' problem. Every attached view is therefore imposed as a mathematical
@@ -259,6 +262,15 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #'
 #' Partial-confidence opinion pooling is conceptually distinct from numerical
 #' solver tolerances and is not performed by `ffp_fit()` at this stage.
+#'
+#' When the analyst wants to assign less than full confidence to the collection
+#' of views, the full-confidence solution should first be obtained with
+#' `ffp_fit()` and then combined with the prior using
+#' [ffp_opinion_pooling()].
+#'
+#' Partial confidence is an economic modelling choice and is distinct from
+#' numerical solver tolerances. Changing numerical tolerances does not relax
+#' the views or change the confidence assigned to them.
 #'
 #' @section Numerical controls:
 #'
@@ -269,10 +281,27 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #' Solver tolerances govern numerical convergence and posterior verification;
 #' they do not alter view targets or otherwise relax the specified views.
 #'
+#' @section Inspecting the fitted model:
+#'
+#' [ffp_diagnostics()] can be used after fitting to inspect how each semantic
+#' view was translated into mathematical constraints and how closely those
+#' constraints are satisfied by the fitted posterior.
+#'
+#' Functions such as [ffp_stats()], [ffp_risk()], and [ffp_moments()] provide
+#' complementary economic summaries of the probability-weighted distribution.
+#'
+#' @seealso
+#' [ffp_model()], [ffp_prior()], [ffp_view()],
+#' [entropy_solver_control()], [ffp_diagnostics()],
+#' [ffp_opinion_pooling()]
+#'
+#' @references
+#' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+#'
 #' @examples
 #' # A simple set of joint scenarios
 #' scenarios <- data.frame(
-#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+#'   equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
 #'   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
 #' )
 #'
@@ -293,10 +322,7 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #'     prior_uniform()
 #'   ) |>
 #'   ffp_view(
-#'     view_mean(
-#'       equity,
-#'       target = 0.02
-#'     )
+#'     view_mean(equity, target = 0.02)
 #'   )
 #'
 #' fit <- ffp_fit(model)
@@ -306,7 +332,7 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #'
 #' # Several views can be processed jointly
 #' scenarios <- data.frame(
-#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+#'   equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
 #'   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05),
 #'   recession = c(TRUE, TRUE, FALSE, FALSE, FALSE)
 #' )
@@ -316,14 +342,8 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #'     prior_uniform()
 #'   ) |>
 #'   ffp_view(
-#'     view_mean(
-#'       equity,
-#'       target = 0.02
-#'     ),
-#'     view_probability(
-#'       recession,
-#'       target = 0.30
-#'     )
+#'     view_mean(equity, target = 0.02),
+#'     view_probability(recession, target = 0.30)
 #'   )
 #'
 #' fit <- ffp_fit(model)
@@ -337,16 +357,8 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #'   constraint_tolerance = 1e-9
 #' )
 #'
-#' fit <- ffp_fit(
-#'   model,
-#'   control = control
-#' )
-#'
-#' @seealso
-#' [ffp_model()], [ffp_prior()], [ffp_view()],
-#' [entropy_solver_control()]
-#'
-#' @export
+#' fit <- ffp_fit(model, control = control)
+#' fit
 ffp_fit <- function(model, control = entropy_solver_control()) {
   call <- rlang::caller_env()
 
@@ -356,10 +368,7 @@ ffp_fit <- function(model, control = entropy_solver_control()) {
     ffp_abort(
       c(
         "An FFP model must have a prior before it can be fitted.",
-        "i" = paste0(
-          "Specify the prior with {.fn ffp_prior} before calling ",
-          "{.fn ffp_fit}."
-        )
+        "i" = "Specify the prior with {.fn ffp_prior} before calling {.fn ffp_fit}."
       ),
       class = "ffp_error_missing_prior",
       call = call

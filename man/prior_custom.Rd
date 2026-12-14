@@ -19,8 +19,11 @@ probabilities.
 }
 \details{
 Probabilities are matched to scenarios strictly by position. Names attached
-to \code{probabilities} are ignored and removed with a warning.
+to probabilities are ignored and removed with a warning.
 }
 \examples{
 prior_custom(c(0.2, 0.3, 0.5))
+}
+\seealso{
+\code{\link[=ffp_prior]{ffp_prior()}}
 }

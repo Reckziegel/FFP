@@ -1,27 +1,140 @@
-#' Statistics Under Flexible Probabilities
+#' Distribution Statistics Under Flexible Probabilities
 #'
-#' Computes marginal distribution statistics under flexible probabilities.
+#' Computes marginal distribution statistics under flexible scenario
+#' probabilities.
 #'
-#' @param x An object containing the scenarios or an object supported by
-#'   an `ffp_stats()` method.
+#' `ffp_stats()` can be used directly with scenario data and a probability
+#' vector, or with fitted FFP objects.
+#'
+#' @param x Scenario data or an object supported by an `ffp_stats()` method,
+#'   such as an [ffp_fit] or `ffp_opinion_pool`.
 #' @param ... Additional arguments passed to methods.
+#' @param p An optional probability vector for scenario data. It may be an
+#'   `ffp` object or a numeric vector that can be converted to `ffp`. If
+#'   `NULL`, equal probabilities are used.
+#' @param prob A single number strictly between 0 and 1 defining the lower-tail
+#'   probability used for `quantile` and `expected_shortfall`. Defaults to
+#'   `0.01`.
 #'
 #' @return An object of class `ffp_stats`.
 #'
+#' For a single probability distribution, the object contains the marginal
+#' statistics and effective-number-of-scenarios diagnostics.
+#'
+#' For an [ffp_fit], it additionally contains prior statistics, posterior
+#' statistics, their change computed as posterior minus prior, and the
+#' effective number of scenarios under both distributions.
+#'
+#' For an `ffp_opinion_pool`, it compares the prior, full-confidence posterior,
+#' and confidence-weighted posterior.
+#'
+#' Use `tibble::as_tibble()` to extract the statistics in tabular form and
+#' `summary()` to inspect one variable or one statistic at a time.
+#'
+#' @section Statistics:
+#'
+#' Statistics are computed separately for each numeric scenario variable using
+#' the supplied flexible probabilities.
+#'
+#' The reported statistics are:
+#'
+#' - `mean`: probability-weighted mean;
+#' - `sd`: probability-weighted standard deviation;
+#' - `skewness`: standardized third central moment;
+#' - `kurtosis`: standardized fourth central moment;
+#' - `quantile`: lower-tail discrete quantile at probability `prob`;
+#' - `expected_shortfall`: probability-weighted mean of exactly the lower
+#'   `prob` probability mass.
+#'
+#' `kurtosis` is Pearson kurtosis, so a Gaussian distribution has theoretical
+#' kurtosis 3 rather than 0. Skewness and kurtosis are returned as `NA` for
+#' degenerate variables with zero standard deviation.
+#'
+#' Quantiles are evaluated on the discrete scenario distribution without
+#' interpolation. Expected shortfall uses exactly the requested tail
+#' probability, including only the required fraction of the probability mass
+#' located at the quantile when necessary.
+#'
+#' @section Effective number of scenarios:
+#'
+#' The effective number of scenarios (ENS) measures how concentrated the
+#' probability distribution is and is computed as:
+#'
+#' \deqn{
+#' ENS = \exp\left(-\sum_t p_t \log p_t\right)
+#' }
+#'
+#' A uniform distribution over `T` scenarios has `ENS = T`. More concentrated
+#' probability distributions have lower ENS.
+#'
+#' For comparisons, `ens_retained` reports posterior ENS relative to prior ENS.
+#'
+#' @section Scenario data:
+#'
+#' When `x` is supplied directly, numeric vectors, matrices, and tabular data
+#' are supported. For data frames and tibbles, only numeric columns are used;
+#' non-numeric columns such as dates are excluded from the statistics.
+#'
+#' Scenario values must be finite and variable names must be unique and
+#' non-empty.
+#'
+#' @seealso [ffp_fit()], [ffp_opinion_pooling()], [ffp_risk()], [ffp_moments()], [ens()]
+#'
 #' @export
+#'
+#' @examples
+#' # Statistics under equal probabilities
+#' scenarios <- data.frame(
+#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+#'   bonds = c(0.03, 0.02, 0.01, 0.00, -0.01)
+#' )
+#'
+#' stats <- ffp_stats(scenarios, prob = 0.20)
+#' stats
+#'
+#' # Extract a `tidy` tibble
+#' tibble::as_tibble(stats)
+#'
+#' # Supply flexible probabilities directly
+#' p <- c(0.10, 0.15, 0.20, 0.25, 0.30)
+#'
+#' weighted_stats <- ffp_stats(scenarios, p = p, prob = 0.20)
+#' weighted_stats
+#'
+#' # Extract a `tidy` tibble
+#' tibble::as_tibble(weighted_stats)
+#'
+#' # Compare the prior and posterior distributions of a fitted FFP model
+#' fit <- scenarios |>
+#'   ffp_model() |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
+#'   ffp_view(
+#'     view_mean(equity, target = 0.02)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' fit_stats <- ffp_stats(fit, prob = 0.20)
+#' fit_stats
+#'
+#' # Extract a `tidy` tibble
+#' tibble::as_tibble(fit_stats)
+#'
+#' # Inspect all statistics for one variable
+#' summary(fit_stats, variable = "equity")
+#'
+#' # Or compare one statistic across variables
+#' summary(fit_stats, statistic = "mean")
+ffp_stats <- function(x, ...) {
+  UseMethod("ffp_stats")
+}
 ffp_stats <- function(x, ...) {
   UseMethod("ffp_stats")
 }
 
 
 #' @rdname ffp_stats
-#'
-#' @param p An optional probability vector. It can be an `ffp` object or a
-#'   numeric vector that can be converted to `ffp`. If `NULL`, equal
-#'   probabilities are used.
-#' @param prob A single number strictly between 0 and 1 defining the lower-tail
-#'   probability used to compute `quantile` and `expected_shortfall`.
-#'
 #' @export
 ffp_stats.default <- function(x, p = NULL, prob = 0.01, ...) {
 
@@ -151,7 +264,7 @@ ffp_stats_print_opinion_pool <- function(x) {
 
   cli::cli_text("<{.cls ffp_stats}>")
   cli::cli_text(
-    "Prior -> full confidence -> posterior empirical distribution"
+    "Prior -> Full Confidence -> Posterior Empirical Distribution"
   )
   cli::cli_text("")
 
@@ -210,7 +323,7 @@ ffp_stats_print_opinion_pool <- function(x) {
 
 ffp_stats_print_single <- function(x) {
   cli::cli_text("<{.cls ffp_stats}>")
-  cli::cli_text("Flexible empirical distribution")
+  cli::cli_text("Flexible Empirical Distribution")
   cli::cli_text("")
 
   cli::cli_dl(c(
@@ -263,7 +376,7 @@ ffp_stats_print_comparison <- function(x) {
   ]
 
   cli::cli_text("<{.cls ffp_stats}>")
-  cli::cli_text("Prior -> posterior empirical distribution")
+  cli::cli_text("Prior -> Posterior Full Confidence Distribution")
   cli::cli_text("")
 
   cli::cli_dl(c(
@@ -481,7 +594,49 @@ ffp_stats_lower_tail <- function(x, p, prob) {
   c(quantile = quantile, expected_shortfall = expected_shortfall)
 }
 
+#' Summarize FFP Distribution Statistics
+#'
+#' Extracts a focused view of an [ffp_stats] object by either variable or
+#' statistic.
+#'
+#' Supply exactly one of `variable` or `statistic`. Selecting a variable shows
+#' all available statistics for that variable, while selecting a statistic
+#' compares that statistic across all variables.
+#'
+#' For comparison objects created from an [ffp_fit] or `ffp_opinion_pool`, the
+#' corresponding prior and posterior distributions are shown side by side.
+#'
+#' @param object An [ffp_stats] object.
+#' @param variable Optional single variable name to summarize.
+#' @param statistic Optional statistic name. Supported values are `"mean"`,
+#'   `"sd"`, `"skewness"`, `"kurtosis"`, `"quantile"`, and
+#'   `"expected_shortfall"`.
+#' @param ... Additional arguments. Currently unused.
+#'
+#' @return An object of class `summary_ffp_stats`. Use
+#'   `tibble::as_tibble()` to extract the underlying table.
+#'
+#' @seealso [ffp_stats()]
+#'
 #' @export
+#' @examples
+#' x <- matrix(
+#'   c(
+#'     -0.04, 0.02,
+#'     -0.01, 0.01,
+#'      0.02, 0.00,
+#'      0.05, 0.03
+#'   ),
+#'   ncol = 2,
+#'   byrow = TRUE,
+#'   dimnames = list(NULL, c("equity", "bonds"))
+#' )
+#'
+#' stats <- ffp_stats(x)
+#'
+#' summary(stats, variable = "equity")
+#'
+#' summary(stats, statistic = "sd")
 summary.ffp_stats <- function(object, variable = NULL, statistic = NULL, ...) {
 
   if (!is.null(variable) && !is.null(statistic)) {
@@ -727,21 +882,16 @@ as_tibble.summary_ffp_stats <- function(x, ...) {
 
 #' @rdname ffp_stats
 #'
-#' @param x For the `ffp_fit` method, a fitted Fully Flexible Probabilities
-#'   model.
-#'
 #' @details
-#' When `x` is an `ffp_fit` object, `ffp_stats()` compares the empirical
-#' distribution implied by the prior probabilities with the distribution
-#' implied by the fitted posterior probabilities.
+#' When `x` is an [ffp_fit], `ffp_stats()` compares the empirical distribution
+#' implied by the prior probabilities with the distribution implied by the
+#' fitted posterior probabilities.
 #'
-#' The scenario support is obtained directly from the fitted model and is kept
-#' fixed. Therefore, differences between prior and posterior statistics arise
-#' exclusively from changes in scenario probabilities.
+#' Because both distributions use exactly the same scenario support, every
+#' reported difference is caused exclusively by the change in scenario
+#' probabilities produced by Entropy Pooling.
 #'
-#' The returned object contains the marginal statistics under the prior and
-#' posterior distributions, their differences, and effective-number-of-scenarios
-#' diagnostics for both probability distributions.
+#' Changes are reported as posterior minus prior.
 #'
 #' @export
 ffp_stats.ffp_fit <- function(x, prob = 0.01, ...) {
@@ -756,6 +906,18 @@ ffp_stats.ffp_fit <- function(x, prob = 0.01, ...) {
 }
 
 #' @rdname ffp_stats
+#'
+#' @details
+#' When `x` is an `ffp_opinion_pool`, three probability distributions are
+#' compared:
+#'
+#' - the original prior;
+#' - the full-confidence posterior produced by [ffp_fit()];
+#' - the confidence-weighted posterior produced by
+#'   [ffp_opinion_pooling()].
+#'
+#' `full_confidence_change` and `posterior_change` are both measured relative
+#' to the original prior.
 #'
 #' @export
 ffp_stats.ffp_opinion_pool <- function(x, prob = 0.01, ...) {

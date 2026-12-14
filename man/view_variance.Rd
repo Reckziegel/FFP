@@ -18,8 +18,8 @@ variance target per feature in \code{x}.}
 An object of class \code{ffp_view_variance_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates an equality view on posterior variance using the linear Fully
-Flexible Views formulation underlying \code{\link[=view_volatility]{view_volatility()}}.
+Creates a variance view using the linear Fully Flexible Views formulation
+underlying \code{\link[=view_volatility]{view_volatility()}}.
 }
 \details{
 \code{x} can be a scenario variable, an expression evaluated from the scenario
@@ -47,6 +47,9 @@ where \eqn{\hat m_k} is the reference mean of the feature.
 This is the variance-unit parameterization of the same linear second-moment
 formulation used by \code{\link[=view_volatility]{view_volatility()}}. Accordingly, \code{target} is expressed
 in squared units rather than standard-deviation units.
+
+As with \code{\link[=view_volatility]{view_volatility()}}, \code{target} parameterizes the linear second-moment
+constraint.
 
 Variance targets must be non-negative. Zero is allowed.
 }

@@ -102,15 +102,15 @@ view_mean <- function(x, target) {
 #' Creates a view specification on posterior event probabilities.
 #'
 #' `x` must resolve to one or more logical features, with each feature defining
-#' one event scenario by scenario. Logical expressions can therefore describe
+#' one event by scenario. Logical expressions can therefore describe
 #' marginal, joint, union, interval, and other events directly using ordinary R
 #' operators such as `&`, `|`, `!`, and `%in%`.
 #'
-#' When `given` is supplied, the view is interpreted as a conditional
-#' probability. `given` must resolve to exactly one logical event and that same
-#' conditioning event applies to every event represented by `x`. The
-#' conditioning event must have positive probability under the model prior when
-#' the view is attached with [ffp_view()].
+#' When `given` is supplied, the view represents a conditional probability.
+#' `given` must resolve to a logical vector with one value per scenario
+#' in `x`. The same conditioning criterion applies to all events defined by
+#' `x` and must have positive probability under the model prior when the view
+#' is attached with [ffp_view()].
 #'
 #' External event features are matched to model scenarios strictly by position.
 #' The package does not reorder, join, recycle, or otherwise align observations
@@ -202,7 +202,7 @@ view_probability <- function(x, target, given = NULL) {
 
 #' Quantile view
 #'
-#' Creates an equality view on posterior quantiles.
+#' Creates a view specification on posterior quantiles.
 #'
 #' `x` identifies the scenario feature, `target` gives the desired quantile
 #' threshold, and `level` specifies which posterior quantile is being viewed.
@@ -315,13 +315,11 @@ view_probability <- function(x, target, given = NULL) {
 #' # Bind the specification to a model. The expression is evaluated only at
 #' # this stage and the realized feature values are stored in the model.
 #' model <- ffp_model(scenarios) |>
-#'   ffp_prior(prior_uniform()) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
 #'   ffp_view(
-#'     view_quantile(
-#'       x = equity,
-#'       target = -0.08,
-#'       level = 0.05
-#'     )
+#'     view_quantile(x = equity, target = -0.08, level = 0.05)
 #'   )
 view_quantile <- function(x, target, level) {
 
@@ -383,7 +381,7 @@ view_quantile <- function(x, target, level) {
 #' @section Discrete median definition:
 #'
 #' For posterior probabilities \eqn{\tilde p} and median target \eqn{m}, the
-#' equality view requires
+#' view requires
 #'
 #' \deqn{
 #'   P_{\tilde p}(X < m) \le 0.5
@@ -473,7 +471,7 @@ view_median <- function(x, target) {
 #'
 #' \deqn{
 #'   E_{\tilde p}[X_1] \ge E_{\tilde p}[X_2] \ge \cdots
-#'   \ge E_{\tilde p}[X_K].
+#'   \ge E_{\tilde p}[X_K]
 #' }
 #'
 #' The ranking is represented through adjacent differences, so `K` ranked
@@ -591,11 +589,11 @@ view_rank <- function(x, order) {
 #'   \hat m_k^2 + \sigma_k^2,
 #' }
 #'
-#' where \eqn{\hat m_k} is the reference/sample mean of the feature. This is the
-#' formulation used by Meucci to keep volatility views linear in the posterior
-#' scenario probabilities.
+#' where \eqn{\hat m_k} is the reference mean of the feature computed under the
+#' current model prior. This is the formulation used to keep
+#' volatility views linear in the posterior scenario probabilities.
 #'
-#' The public `target` is expressed directly in standard-deviation units. The
+#' The `target` is expressed directly in standard-deviation units. The
 #' reference mean is an internal quantity used when the view is later compiled
 #' for Entropy Pooling and is not an additional user parameter.
 #'
@@ -684,27 +682,35 @@ view_volatility <- function(x, target) {
 #' resolved feature values are stored in the model, so subsequent changes to
 #' objects in the calling environment do not alter the meaning of the model.
 #'
-#' A prior must be specified before views are attached. Views are cumulative:
-#' adding a new view does not replace views already stored in the model.
+#' A prior must be specified before views are attached.
 #'
+#' Views are cumulative: adding a new view does not replace views already stored
+#' in the model.
+#'
+#' @param model An `ffp_model` with prior probabilities already specified by
+#'   [ffp_prior()].
 #' @param ... One or more `ffp_view_spec` objects created by functions such as
 #'   [view_mean()], [view_probability()], [view_quantile()],
 #'   [view_median()], [view_rank()], [view_volatility()],
-#'   [view_variance()], [view_covariance()], or [view_correlation()].
+#'   [view_variance()], [view_covariance()], [view_correlation()],
+#'   [view_marginal_distribution()], [view_joint_distribution()] or
+#'   [view_copula()].
 #'
-#' @return The updated `ffp_model`.
+#' @return The updated `ffp_model` containing the newly attached views.
 #'
 #' @export
 #'
 #' @examples
 #' scenarios <- data.frame(
-#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+#'   equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
 #'   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05),
 #'   recession = c(TRUE, TRUE, FALSE, FALSE, FALSE)
 #' )
 #'
 #' model <- ffp_model(scenarios) |>
-#'   ffp_prior(prior_uniform()) |>
+#'   ffp_prior(
+#'     prior_uniform()
+#'   ) |>
 #'   ffp_view(
 #'     view_mean(x = equity, target = 0.01),
 #'     view_probability(x = inflation > 0.04, target = 0.25)
@@ -718,6 +724,7 @@ view_volatility <- function(x, target) {
 #'   ffp_view(
 #'     view_mean(x = signal, target = 0.05)
 #'   )
+#' model
 ffp_view <- function(model, ...) {
 
   call <- rlang::caller_env()
@@ -2535,8 +2542,8 @@ compact_view_label <- function(x, width = 60L) {
 
 #' Correlation view
 #'
-#' Creates an equality view on a posterior correlation matrix using the linear
-#' Fully Flexible Views formulation of Meucci (2008).
+#' Creates a correlation-matrix view using the linear Fully Flexible Views
+#' formulation of Meucci (2008).
 #'
 #' `x` must resolve to a numeric scenario panel with at least two features.
 #' `target` specifies the complete correlation matrix associated with those
@@ -2566,6 +2573,9 @@ compact_view_label <- function(x, width = 60L) {
 #'
 #' The reference moments are internal quantities used when the view is later
 #' compiled for Entropy Pooling. They are not additional user parameters.
+#'
+#' The target correlations parameterize linear second-moment constraints using
+#' prior reference means and standard deviations.
 #'
 #' Because the correlation matrix is symmetric, only one triangular portion
 #' needs to be compiled. For `K` features, one correlation view therefore
@@ -2961,8 +2971,8 @@ validate_correlation_reference_dispersion <- function(features, model, call = rl
 
 #' Variance view
 #'
-#' Creates an equality view on posterior variance using the linear Fully
-#' Flexible Views formulation underlying [view_volatility()].
+#' Creates a variance view using the linear Fully Flexible Views formulation
+#' underlying [view_volatility()].
 #'
 #' `x` can be a scenario variable, an expression evaluated from the scenario
 #' data, or an external numeric vector or panel. External features are matched
@@ -2988,6 +2998,9 @@ validate_correlation_reference_dispersion <- function(features, model, call = rl
 #' This is the variance-unit parameterization of the same linear second-moment
 #' formulation used by [view_volatility()]. Accordingly, `target` is expressed
 #' in squared units rather than standard-deviation units.
+#'
+#' As with [view_volatility()], `target` parameterizes the linear second-moment
+#' constraint.
 #'
 #' Variance targets must be non-negative. Zero is allowed.
 #'
@@ -3144,8 +3157,8 @@ validate_variance_features <- function(features, call = rlang::caller_env()) {
 
 #' Covariance view
 #'
-#' Creates an equality view on a posterior covariance matrix using the linear
-#' Fully Flexible Views formulation of Meucci (2008).
+#' Creates a covariance-matrix view using the linear Fully Flexible Views
+#' formulation of Meucci (2008).
 #'
 #' `x` must resolve to a numeric scenario panel with at least two features.
 #' `target` specifies the complete covariance matrix associated with those
@@ -3161,12 +3174,12 @@ validate_variance_features <- function(features, call = rlang::caller_env()) {
 #' `K` by `K` covariance matrix supplied in `target`.
 #'
 #' For each pair \eqn{1 \le k \le l \le K}, the Fully Flexible Views
-#' formulation represents the covariance view through
+#' formulation represents the covariance view through:
 #'
 #' \deqn{
 #'   \sum_{t=1}^{T} \tilde p_t X_{t,k} X_{t,l}
 #'   =
-#'   \hat m_k \hat m_l + C^{target}_{k,l},
+#'   \hat m_k \hat m_l + C^{target}_{k,l}
 #' }
 #'
 #' where \eqn{\hat m_k} is the reference mean of feature `k` under the model
@@ -3174,6 +3187,9 @@ validate_variance_features <- function(features, call = rlang::caller_env()) {
 #'
 #' The reference means are internal quantities used when the view is later
 #' compiled for Entropy Pooling. They are not additional user parameters.
+#'
+#' The supplied covariance matrix therefore parameterizes a set of linear
+#' second-moment constraints.
 #'
 #' Because the covariance matrix is symmetric, only one triangular portion
 #' needs to be compiled. For `K` features, one covariance view therefore
@@ -3586,6 +3602,11 @@ validate_covariance_compatibility <- function(target, features, call = rlang::ca
 #'
 #' If both `x` and `target` have variable names, the names and their order must
 #' match exactly. The package never silently reorders target variables.
+#'
+#' For data-frame and tibble inputs, a single `Date` or `POSIXt` column is
+#' treated as an observation index and is excluded from the distribution
+#' variables. The index does not need to match between `x` and `target`.
+#' Multiple temporal columns are treated as ambiguous.
 #'
 #' @param x <[`data-masking`][rlang::args_data_masking]> A numeric scenario
 #'   feature or expression. It may resolve to a vector or a rectangular panel
@@ -4011,14 +4032,14 @@ validate_distribution_target_compatibility <- function(features, target, call = 
 #' The argument `order` determines the highest total degree of the raw
 #' cross-moments imposed. With the default `order = 2L`, the view matches all
 #' first moments and all unique second raw moments. For two variables
-#' \eqn{X_1} and \eqn{X_2}, these constraints are
+#' \eqn{X_1} and \eqn{X_2}, these constraints are:
 #'
 #' \deqn{
 #'   E[X_1],\quad
 #'   E[X_2],\quad
 #'   E[X_1^2],\quad
 #'   E[X_1 X_2],\quad
-#'   E[X_2^2].
+#'   E[X_2^2]
 #' }
 #'
 #' Setting `order = 3L` or `order = 4L` additionally matches all unique raw
@@ -4028,6 +4049,11 @@ validate_distribution_target_compatibility <- function(features, target, call = 
 #'
 #' If both `x` and `target` have variable names, the names and their order must
 #' match exactly. The package never silently reorders target variables.
+#'
+#' For data-frame and tibble inputs, a single `Date` or `POSIXt` column is
+#' treated as an observation index and is excluded from the distribution
+#' variables. The index does not need to match between `x` and `target`.
+#' Multiple temporal columns are treated as ambiguous.
 #'
 #' @param x <[`data-masking`][rlang::args_data_masking]> A numeric scenario
 #'   panel or expression resolving to at least two features, with one row per
@@ -4174,6 +4200,11 @@ validate_joint_distribution_dimension <- function(features, arg, call = rlang::c
 #' If both `x` and `target` have variable names, names and order must match
 #' exactly. The package never silently reorders target variables.
 #'
+#' For data-frame and tibble inputs, a single `Date` or `POSIXt` column is
+#' treated as an observation index and is excluded from the distribution
+#' variables. The index does not need to match between `x` and `target`.
+#' Multiple temporal columns are treated as ambiguous.
+#'
 #' @param x <[`data-masking`][rlang::args_data_masking]> A numeric copula panel
 #'   or expression resolving to at least two features, with one row per model
 #'   scenario and values in `[0, 1]`.
@@ -4193,7 +4224,10 @@ validate_joint_distribution_dimension <- function(features, arg, call = rlang::c
 #' @export
 #'
 #' @examples
-#' target <- data.frame(equity = c(0.10, 0.35, 0.70, 0.90), bonds = c(0.20, 0.55, 0.45, 0.80))
+#' target <- data.frame(
+#'   equity = c(0.10, 0.35, 0.70, 0.90),
+#'   bonds  = c(0.20, 0.55, 0.45, 0.80)
+#' )
 #'
 #' view_copula(
 #'   x = cbind(equity, bonds),

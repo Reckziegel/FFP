@@ -44,9 +44,17 @@ to describe the dependence structure. Supported values are \code{2L}, \code{3L},
 
 If both \code{x} and \code{target} have variable names, names and order must match
 exactly. The package never silently reorders target variables.
+
+For data-frame and tibble inputs, a single \code{Date} or \code{POSIXt} column is
+treated as an observation index and is excluded from the distribution
+variables. The index does not need to match between \code{x} and \code{target}.
+Multiple temporal columns are treated as ambiguous.
 }
 \examples{
-target <- data.frame(equity = c(0.10, 0.35, 0.70, 0.90), bonds = c(0.20, 0.55, 0.45, 0.80))
+target <- data.frame(
+  equity = c(0.10, 0.35, 0.70, 0.90),
+  bonds  = c(0.20, 0.55, 0.45, 0.80)
+)
 
 view_copula(
   x = cbind(equity, bonds),

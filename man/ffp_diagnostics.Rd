@@ -13,9 +13,9 @@ ffp_diagnostics(fit, level = c("view", "constraint"))
 \code{"constraint"} returns one row per compiled mathematical constraint.}
 }
 \value{
-A tibble.
+A tibble whose structure depends on \code{level}.
 
-With \code{level = "view"}, the tibble contains:
+With \code{level = "view"}, one row is returned for each semantic view, with:
 \itemize{
 \item \code{view_id}: position of the view in the fitted model;
 \item \code{method}: view method;
@@ -26,12 +26,33 @@ With \code{level = "view"}, the tibble contains:
 \item \code{n_binding}: number of inequality constraints that are numerically binding;
 \item \code{max_error}: largest equality residual or inequality violation;
 \item \code{status}: \code{"satisfied"} when all constraints are satisfied within the
-solver tolerance, otherwise \code{"violated"}.
+tolerance used to fit the model, otherwise \code{"violated"}.
 }
 
-With \code{level = "constraint"}, the tibble contains one row per compiled
-mathematical constraint together with its metadata and numerical
-diagnostics.
+With \code{level = "constraint"}, one row is returned for each compiled
+mathematical constraint, with:
+\itemize{
+\item \code{view_id}: position of the originating semantic view;
+\item \code{constraint_id}: position of the constraint within that view;
+\item \code{method}: view method;
+\item \code{feature_1} and \code{feature_2}: feature labels associated with the
+constraint;
+\item \code{condition}: conditioning-event label when applicable;
+\item \code{constraint_type}: \code{"equality"} or \code{"inequality"};
+\item \code{constraint}: human-readable representation of the compiled constraint;
+\item \code{lhs} and \code{rhs}: fitted left- and right-hand sides;
+\item \code{gap}: \code{lhs - rhs};
+\item \code{residual}: absolute equality error, or \code{NA} for inequalities;
+\item \code{slack}: inequality slack, or \code{NA} for equalities;
+\item \code{violation}: positive inequality violation, or \code{NA} for equalities;
+\item \code{binding}: whether an inequality is binding within the fitted tolerance,
+or \code{NA} for equalities;
+\item \code{satisfied}: whether the mathematical constraint is satisfied within the
+fitted tolerance.
+}
+
+If the fitted model contains no views, an empty tibble with the corresponding
+column structure is returned.
 }
 \description{
 \code{ffp_diagnostics()} summarizes how the views in an \link{ffp_fit} object are
@@ -48,6 +69,11 @@ and correlation views may generate several equality constraints.
 
 The default view-level output keeps these implementation details aggregated
 so that diagnostics remain aligned with the views specified by the user.
+
+The two levels answer different questions. The view level is intended for
+checking whether the economic statements supplied by the user were
+satisfied, while the constraint level exposes the lower-level mathematical
+representation used by the Entropy Pooling solver.
 
 At the constraint level, \code{lhs} and \code{rhs} refer to the compiled mathematical
 constraint. They should not necessarily be interpreted as the original
@@ -109,8 +135,7 @@ ffp_diagnostics(
   fit,
   level = "constraint"
 )
-
 }
 \seealso{
-\code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_probabilities]{ffp_probabilities()}}
+\code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=entropy_solver_control]{entropy_solver_control()}}, \code{\link[=ffp_probabilities]{ffp_probabilities()}}
 }

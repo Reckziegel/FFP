@@ -30,6 +30,12 @@ prior_rolling_window(window = 252)
 model <- ffp_model(c(-0.02, 0.01, 0.03, 0.02))
 model <- ffp_prior(
   model,
-  prior_rolling_window(window = 2)
+  prior_rolling_window(window = 3)
 )
+model
+
+model$prior
+}
+\seealso{
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_exp_decay]{prior_exp_decay()}}
 }

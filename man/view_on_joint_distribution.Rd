@@ -8,7 +8,7 @@
 \alias{view_on_joint_distribution.ts}
 \alias{view_on_joint_distribution.mts}
 \alias{view_on_joint_distribution.tbl_df}
-\title{Views on Joint Distribution}
+\title{Joint Distribution View}
 \usage{
 view_on_joint_distribution(x, simul, p)
 
@@ -25,49 +25,109 @@ view_on_joint_distribution(x, simul, p)
 \method{view_on_joint_distribution}{tbl_df}(x, simul, p)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{Numeric multivariate scenario data with scenarios in rows and
+features in columns.}
 
-\item{simul}{An univariate or multivariate simulated panel.}
+\item{simul}{Numeric target sample with one column for each feature in \code{x}.
+Rows represent joint target observations.}
 
-\item{p}{An object of the \code{ffp} class.}
+\item{p}{A numeric probability vector, or an \code{ffp} object, assigning
+probabilities to the rows of \code{simul}.}
 }
 \value{
-A \code{list} of the \code{view} class.
+An object of class \code{ffp_views} containing the legacy equality
+constraints \code{Aeq} and \code{beq}.
 }
 \description{
-Helper to construct constraints on the entire distribution.
+Constructs equality constraints that approximate a target joint
+distribution by matching first moments and second raw cross-moments.
 }
 \details{
-\itemize{
-\item \code{simul} must have the same number of columns than \code{x}
-\item \code{p} should have the same number of rows that \code{simul}.
+For each feature \code{k}, the function matches
+
+\deqn{
+\sum_t \tilde p_t X_{t,k}
+=
+\sum_j w_j S_{j,k}.
 }
+
+For every unique pair of features \code{k} and \code{l}, including \code{k = l}, it also
+matches
+
+\deqn{
+\sum_t \tilde p_t X_{t,k} X_{t,l}
+=
+\sum_j w_j S_{j,k} S_{j,l}.
 }
+
+Here \eqn{\tilde p} denotes the posterior probabilities assigned to the
+scenarios in \code{x}, \eqn{S} is the target sample supplied in \code{simul}, and
+\eqn{w} is the probability vector supplied in \code{p}.
+
+Despite its historical name, the function does \strong{not} constrain the entire
+joint distribution. It matches only all raw moments through total degree
+two: marginal means, marginal second moments, and pairwise cross-moments.
+
+The argument \code{p} weights the observations in \code{simul}. It is not the Entropy
+Pooling prior associated with \code{x}.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}. This function is retained for backward compatibility.
+New code should use \code{\link[=view_joint_distribution]{view_joint_distribution()}} together with \code{\link[=ffp_view]{ffp_view()}}.
+
+Legacy code uses
+
+\code{view_on_joint_distribution(x = x, simul = target, p = weights)}
+
+while the modern interface uses
+
+\code{view_joint_distribution(x = x, target = target, order = 2L)}.
+
+With uniform \code{p}, the modern view with \code{order = 2L} represents the same set
+of first and second raw joint moments as the legacy function.
+
+\code{\link[=view_joint_distribution]{view_joint_distribution()}} treats target observations as equally likely
+and can additionally match all unique raw cross-moments through total degree
+three or four with \code{order = 3L} or \code{order = 4L}.
+
+A legacy call using non-uniform \code{p} therefore has no direct one-to-one
+replacement through \code{\link[=view_joint_distribution]{view_joint_distribution()}}. Exact weighted targets can
+instead be represented explicitly with \code{\link[=view_mean]{view_mean()}} applied to the relevant
+feature products.
+}
+
 \examples{
-set.seed(1)
-library(ggplot2)
+returns <- diff(log(EuStockMarkets))
 
-# Invariants
-ret <- diff(log(EuStockMarkets))
-n <- nrow(ret)
+target <- returns[seq(1, NROW(returns), by = 2), , drop = FALSE]
+target_probabilities <- rep(1 / NROW(target), NROW(target))
 
-#' Prior probability distribution
-prior <- rep(1 / n, n)
+# Legacy API
+legacy_view <- view_on_joint_distribution(
+  x = returns,
+  simul = target,
+  p = target_probabilities
+)
 
-# Simulated marginals
-simul <- bootstrap_scenarios(ret, as_ffp(prior), as.double(n))
-
-views <- view_on_joint_distribution(x = ret, simul = simul, p = prior)
-views
-
-ep <- entropy_pooling(p = prior, Aeq = views$Aeq, beq = views$beq, solver = "nlminb")
-autoplot(ep)
-
-# location matches
-colMeans(simul)
-ffp_moments(x = ret, p = ep)$mu
-
-# dispersion matches
-cov(simul)
-ffp_moments(x = ret, p = ep)$sigma
+# Modern API
+model <- ffp_model(returns) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_joint_distribution(
+      x = returns,
+      target = target,
+      order = 2L
+    )
+  )
+}
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+}
+\seealso{
+\code{\link[=view_joint_distribution]{view_joint_distribution()}}, \code{\link[=view_marginal_distribution]{view_marginal_distribution()}},
+\code{\link[=view_mean]{view_mean()}}, \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}}
 }

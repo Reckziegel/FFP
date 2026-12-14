@@ -49,4 +49,10 @@ model <- model |>
       growth < 0
     )
   )
+model
+
+model$prior
+}
+\seealso{
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_kernel]{prior_kernel()}}
 }

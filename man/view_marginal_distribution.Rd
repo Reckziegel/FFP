@@ -54,6 +54,11 @@ more information on the posterior distribution.
 
 If both \code{x} and \code{target} have variable names, the names and their order must
 match exactly. The package never silently reorders target variables.
+
+For data-frame and tibble inputs, a single \code{Date} or \code{POSIXt} column is
+treated as an observation index and is excluded from the distribution
+variables. The index does not need to match between \code{x} and \code{target}.
+Multiple temporal columns are treated as ambiguous.
 }
 \examples{
 target <- data.frame(

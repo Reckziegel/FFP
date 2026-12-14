@@ -16,36 +16,152 @@ ffp_risk(x, ...)
 \method{ffp_risk}{ffp_fit}(x, confidence = 0.99, ...)
 }
 \arguments{
-\item{x}{A set of scenarios or an object supported by an \code{ffp_risk()}
-method.}
+\item{x}{Scenario data or an object supported by an \code{ffp_risk()} method,
+such as an \link{ffp_fit} or \link{ffp_opinion_pooling}.}
 
 \item{...}{Additional arguments passed to methods.}
 
-\item{p}{An optional probability vector. It can be an \code{ffp} object or a
-numeric vector that can be converted to \code{ffp}. If \code{NULL}, equal
-probabilities are used.}
+\item{p}{An optional probability vector for scenario data. It may be an
+\code{ffp} object or a numeric vector that can be converted to \code{ffp}. If
+\code{NULL}, equal probabilities are used.}
 
 \item{confidence}{A single number strictly between 0 and 1 defining the
-confidence level of the tail-risk measures.}
+confidence level of the tail-risk measures. Defaults to \code{0.99}.}
 }
 \value{
 An object of class \code{ffp_risk}.
+
+For a single probability distribution, the object contains marginal
+value-at-risk and expected-shortfall estimates together with
+effective-number-of-scenarios diagnostics.
+
+For an \link{ffp_fit}, it additionally contains tail-risk measures under the
+prior and posterior distributions, their changes computed as posterior
+minus prior, and effective-scenario diagnostics for both distributions.
+
+For \link{ffp_opinion_pooling}, it compares the prior, full-confidence posterior,
+and confidence-weighted posterior.
+
+Use \code{tibble::as_tibble()} to extract the risk measures in tabular form.
 }
 \description{
-Computes loss-oriented tail-risk measures under flexible probabilities.
+Computes loss-oriented tail-risk measures under flexible scenario
+probabilities.
 }
 \details{
+\code{ffp_risk()} can be used directly with scenario data and a probability
+vector, or with fitted FFP objects. When applied to an \link{ffp_fit}, it compares
+tail risk under the prior and posterior probability distributions while
+keeping the scenario support fixed.
+
+When \code{x} is an \code{ffp_opinion_pool}, tail risk is reported for three
+distributions: the original prior, the full-confidence posterior from
+\code{\link[=ffp_fit]{ffp_fit()}}, and the confidence-weighted posterior from
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+
+The \code{confidence} argument of \code{ffp_risk()} controls the tail probability used
+for VaR and expected shortfall. It is distinct from the opinion confidence
+stored in the \code{ffp_opinion_pool} object.
+
+Both \code{full_confidence_change} and \code{posterior_change} are measured relative
+to the original prior distribution.
+
+When \code{x} is an \link{ffp_fit}, \code{ffp_risk()} compares tail risk under the prior
+and fitted posterior probability distributions.
+
+Because the scenario support is identical under both distributions, changes
+in \code{value_at_risk} and \code{expected_shortfall} arise exclusively from the
+probability update produced by Entropy Pooling.
+
+Changes are reported as posterior minus prior. A positive change therefore
+represents an increase in the corresponding loss-oriented risk measure.
+}
+\section{Tail definition}{
+
+
 \code{ffp_risk()} assumes that lower scenario values represent worse outcomes,
 as is customary for returns or profit-and-loss observations.
 
 For confidence level \code{confidence}, the corresponding lower-tail probability
-is \code{1 - confidence}.
+is:
+
+\deqn{
+1 - \mathrm{confidence}
+}
+
+Value at risk is the negative of the corresponding lower-tail quantile:
+
+\deqn{
+VaR_c = -Q_{1-c}(X)
+}
+
+Expected shortfall is the negative of the probability-weighted mean of
+exactly the lower \code{1 - confidence} probability mass.
+
+Both measures use the discrete scenario distribution directly. Quantiles
+are not interpolated between scenario values, and expected shortfall
+includes only the required fraction of the probability mass located at the
+quantile when necessary.
+}
+
+\section{Loss-oriented sign convention}{
+
 
 \code{value_at_risk} and \code{expected_shortfall} are reported using a loss-oriented
-sign convention. Therefore, negative lower-tail returns are reported as
-positive risk values.
+sign convention. Negative lower-tail returns therefore appear as positive
+risk values.
 
 Risk measures are not truncated at zero. Consequently, a negative
-\code{value_at_risk} or \code{expected_shortfall} indicates that even the relevant
-lower tail consists of positive outcomes.
+\code{value_at_risk} or \code{expected_shortfall} means that even the relevant lower
+tail consists of positive outcomes.
+}
+
+\section{Effective number of scenarios}{
+
+
+The returned object also reports the effective number of scenarios (ENS)
+implied by the probability distribution. For comparisons, \code{ens_retained}
+measures posterior ENS relative to prior ENS.
+}
+
+\examples{
+scenarios <- data.frame(
+  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+  bonds = c(0.03, 0.02, 0.01, 0.00, -0.01)
+)
+
+# Tail risk under equal probabilities
+risk <- ffp_risk(scenarios, confidence = 0.80)
+
+risk
+tibble::as_tibble(risk)
+
+# Supply flexible probabilities directly
+p <- c(0.10, 0.15, 0.20, 0.25, 0.30)
+
+weighted_risk <- ffp_risk(scenarios, p = p, confidence = 0.80)
+
+weighted_risk
+tibble::as_tibble(weighted_risk)
+
+# Compare prior and posterior tail risk from a fitted model
+fit <- scenarios |>
+  ffp_model() |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
+  ffp_view(
+    view_mean(equity, target = 0.02)
+  ) |>
+  ffp_fit()
+
+fit_risk <- ffp_risk(fit, confidence = 0.80)
+
+fit_risk
+
+# Extract a `tidy` tibble
+tibble::as_tibble(fit_risk)
+}
+\seealso{
+\code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ens]{ens()}}
 }

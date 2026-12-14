@@ -18,8 +18,8 @@ for every feature in \code{x}.}
 An object of class \code{ffp_view_correlation_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates an equality view on a posterior correlation matrix using the linear
-Fully Flexible Views formulation of Meucci (2008).
+Creates a correlation-matrix view using the linear Fully Flexible Views
+formulation of Meucci (2008).
 }
 \details{
 \code{x} must resolve to a numeric scenario panel with at least two features.
@@ -51,6 +51,9 @@ standard deviation of feature \code{k} under the model prior.
 
 The reference moments are internal quantities used when the view is later
 compiled for Entropy Pooling. They are not additional user parameters.
+
+The target correlations parameterize linear second-moment constraints using
+prior reference means and standard deviations.
 
 Because the correlation matrix is symmetric, only one triangular portion
 needs to be compiled. For \code{K} features, one correlation view therefore

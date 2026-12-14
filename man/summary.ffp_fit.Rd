@@ -17,7 +17,8 @@ An object of class \code{summary_ffp_fit} containing:
 \item \code{n_scenarios}: number of scenarios;
 \item \code{n_views}: number of semantic views;
 \item \code{status}: solver status;
-\item \code{kl_divergence}: Kullback-Leibler divergence from prior to posterior;
+\item \code{kl_divergence}: Kullback-Leibler divergence of the posterior relative to
+the prior;
 \item \code{max_residual}: largest normalization residual, equality residual, or
 inequality violation;
 \item \code{n_views_satisfied}: number of views satisfied within the solver
@@ -29,10 +30,27 @@ binding.
 }
 \description{
 \code{summary()} provides a compact overview of a fitted Fully Flexible
-Probabilities model, including the fit status, relative-entropy distortion,
-numerical residuals, and view diagnostics.
+Probabilities model, including the solver status, probability distortion,
+numerical residuals, and view satisfaction.
 }
 \details{
+\code{kl_divergence} measures the probability distortion required to move from
+the prior to the fitted posterior and is equal to the Entropy Pooling
+objective
+
+\deqn{
+D_{\mathrm{KL}}(p \Vert q)
+=
+\sum_t p_t \log\left(\frac{p_t}{q_t}\right)
+}
+
+It is zero when the posterior is identical to the prior and increases as
+the fitted probability distribution moves farther away from the prior.
+
+\code{max_residual} is a numerical diagnostic rather than a measure of economic
+disagreement with the views. It is the largest normalization residual,
+equality residual, or inequality violation remaining after optimization.
+
 The summary is intentionally higher level than \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
 It reports whether the fitted views are satisfied and how many inequality
 constraints are binding without exposing the complete mathematical

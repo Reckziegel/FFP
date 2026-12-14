@@ -33,9 +33,10 @@ Imports:
     stats,
     tibble (>= 3.1.8),
     tidyr (>= 1.2.1),
-    vctrs (>= 0.4.1),
+    vctrs (>= 0.7.3),
     crayon,
-    lpSolve (>= 5.6.23)
+    lpSolve (>= 5.6.23),
+    lifecycle (>= 1.0.5)
 Suggests: 
     copula,
     covr,
@@ -53,4 +54,4 @@ Language: en-US
 LazyData: false
 Roxygen: list(markdown = TRUE)
 VignetteBuilder: knitr
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2

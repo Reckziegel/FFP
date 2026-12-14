@@ -21,5 +21,11 @@ an \code{ffp_model} with \code{\link[=ffp_prior]{ffp_prior()}}.
 prior_uniform()
 
 model <- ffp_model(c(-0.02, 0.01, 0.03))
+model
+
 model <- ffp_prior(model, prior_uniform())
+model
+}
+\seealso{
+\code{\link[=ffp_prior]{ffp_prior()}}
 }

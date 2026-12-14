@@ -7,13 +7,18 @@
 ffp_view(model, ...)
 }
 \arguments{
+\item{model}{An \code{ffp_model} with prior probabilities already specified by
+\code{\link[=ffp_prior]{ffp_prior()}}.}
+
 \item{...}{One or more \code{ffp_view_spec} objects created by functions such as
 \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_probability]{view_probability()}}, \code{\link[=view_quantile]{view_quantile()}},
 \code{\link[=view_median]{view_median()}}, \code{\link[=view_rank]{view_rank()}}, \code{\link[=view_volatility]{view_volatility()}},
-\code{\link[=view_variance]{view_variance()}}, \code{\link[=view_covariance]{view_covariance()}}, or \code{\link[=view_correlation]{view_correlation()}}.}
+\code{\link[=view_variance]{view_variance()}}, \code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_correlation]{view_correlation()}},
+\code{\link[=view_marginal_distribution]{view_marginal_distribution()}}, \code{\link[=view_joint_distribution]{view_joint_distribution()}} or
+\code{\link[=view_copula]{view_copula()}}.}
 }
 \value{
-The updated \code{ffp_model}.
+The updated \code{ffp_model} containing the newly attached views.
 }
 \description{
 Binds one or more view specifications to an \code{ffp_model}.
@@ -24,18 +29,22 @@ environment in which each view was created. Once a view is attached, the
 resolved feature values are stored in the model, so subsequent changes to
 objects in the calling environment do not alter the meaning of the model.
 
-A prior must be specified before views are attached. Views are cumulative:
-adding a new view does not replace views already stored in the model.
+A prior must be specified before views are attached.
+
+Views are cumulative: adding a new view does not replace views already stored
+in the model.
 }
 \examples{
 scenarios <- data.frame(
-  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
+  equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05),
   recession = c(TRUE, TRUE, FALSE, FALSE, FALSE)
 )
 
 model <- ffp_model(scenarios) |>
-  ffp_prior(prior_uniform()) |>
+  ffp_prior(
+    prior_uniform()
+  ) |>
   ffp_view(
     view_mean(x = equity, target = 0.01),
     view_probability(x = inflation > 0.04, target = 0.25)
@@ -49,4 +58,5 @@ model <- model |>
   ffp_view(
     view_mean(x = signal, target = 0.05)
   )
+model
 }

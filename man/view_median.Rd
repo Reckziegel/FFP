@@ -33,7 +33,7 @@ are never recycled automatically.
 
 
 For posterior probabilities \eqn{\tilde p} and median target \eqn{m}, the
-equality view requires
+view requires
 
 \deqn{
   P_{\tilde p}(X < m) \le 0.5

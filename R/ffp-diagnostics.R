@@ -147,9 +147,9 @@ compute_view_diagnostics <- function(fit) {
 #' @param level Diagnostic level. `"view"` returns one row per semantic view.
 #'   `"constraint"` returns one row per compiled mathematical constraint.
 #'
-#' @return A tibble.
+#' @return A tibble whose structure depends on `level`.
 #'
-#' With `level = "view"`, the tibble contains:
+#' With `level = "view"`, one row is returned for each semantic view, with:
 #'
 #' - `view_id`: position of the view in the fitted model;
 #' - `method`: view method;
@@ -160,11 +160,33 @@ compute_view_diagnostics <- function(fit) {
 #' - `n_binding`: number of inequality constraints that are numerically binding;
 #' - `max_error`: largest equality residual or inequality violation;
 #' - `status`: `"satisfied"` when all constraints are satisfied within the
-#'   solver tolerance, otherwise `"violated"`.
+#'   tolerance used to fit the model, otherwise `"violated"`.
 #'
-#' With `level = "constraint"`, the tibble contains one row per compiled
-#' mathematical constraint together with its metadata and numerical
-#' diagnostics.
+#' With `level = "constraint"`, one row is returned for each compiled
+#' mathematical constraint, with:
+#'
+#' - `view_id`: position of the originating semantic view;
+#' - `constraint_id`: position of the constraint within that view;
+#' - `method`: view method;
+#' - `feature_1` and `feature_2`: feature labels associated with the
+#'   constraint;
+#' - `condition`: conditioning-event label when applicable;
+#' - `constraint_type`: `"equality"` or `"inequality"`;
+#' - `constraint`: human-readable representation of the compiled constraint;
+#' - `lhs` and `rhs`: fitted left- and right-hand sides;
+#' - `gap`: `lhs - rhs`;
+#' - `residual`: absolute equality error, or `NA` for inequalities;
+#' - `slack`: inequality slack, or `NA` for equalities;
+#' - `violation`: positive inequality violation, or `NA` for equalities;
+#' - `binding`: whether an inequality is binding within the fitted tolerance,
+#'   or `NA` for equalities;
+#' - `satisfied`: whether the mathematical constraint is satisfied within the
+#'   fitted tolerance.
+#'
+#' If the fitted model contains no views, an empty tibble with the corresponding
+#' column structure is returned.
+#'
+#' @export
 #'
 #' @details
 #' A semantic view may generate more than one mathematical constraint. For
@@ -173,6 +195,11 @@ compute_view_diagnostics <- function(fit) {
 #'
 #' The default view-level output keeps these implementation details aggregated
 #' so that diagnostics remain aligned with the views specified by the user.
+#'
+#' The two levels answer different questions. The view level is intended for
+#' checking whether the economic statements supplied by the user were
+#' satisfied, while the constraint level exposes the lower-level mathematical
+#' representation used by the Entropy Pooling solver.
 #'
 #' At the constraint level, `lhs` and `rhs` refer to the compiled mathematical
 #' constraint. They should not necessarily be interpreted as the original
@@ -199,6 +226,8 @@ compute_view_diagnostics <- function(fit) {
 #' The numerical tolerance used by the diagnostics is the tolerance stored in
 #' the fitted solver result. Calling `ffp_diagnostics()` therefore does not
 #' reinterpret an existing fit using the package's current default tolerance.
+#'
+#' @seealso [ffp_fit()], [entropy_solver_control()], [ffp_probabilities()]
 #'
 #' @examples
 #' scenarios <- data.frame(
@@ -232,10 +261,6 @@ compute_view_diagnostics <- function(fit) {
 #'   fit,
 #'   level = "constraint"
 #' )
-#'
-#' @seealso [ffp_fit()], [ffp_probabilities()]
-#'
-#' @export
 ffp_diagnostics <- function(fit, level = c("view", "constraint")) {
 
   validate_ffp_fit(fit)

@@ -355,7 +355,7 @@ Entropy Pooling solution.
 It is useful to distinguish three broad cases:
 
 | Case | Interpretation |
-|------------------------------------|------------------------------------|
+|----|----|
 | Regular | A feasible solution exists in the relevant interior of the prior support |
 | Boundary | A feasible solution exists, but it requires probabilities on a boundary that the current dual solver cannot attain exactly |
 | Infeasible | No probability distribution can satisfy all constraints simultaneously |

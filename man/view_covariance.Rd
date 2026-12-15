@@ -8,83 +8,126 @@ view_covariance(x, target)
 }
 \arguments{
 \item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-panel or expression resolving to at least two features, with one row per
-scenario.}
+panel or expression resolving to at least two features, with one row
+per scenario. External observations must follow the same order as
+the model scenarios.}
 
-\item{target}{A finite numeric covariance matrix with one row and column
-for every feature in \code{x}.}
+\item{target}{A finite, symmetric, positive semidefinite covariance
+matrix with one row and column per feature in \code{x}. Features are
+matched by position. When both inputs are named, their names and
+order must match.}
 }
 \value{
 An object of class \code{ffp_view_covariance_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates a covariance-matrix view using the linear Fully Flexible Views
-formulation of Meucci (2008).
+Creates a view on the covariance matrix of two or more scenario features.
+The diagonal entries specify individual variances, while the off-diagonal
+entries specify pairwise covariances.
 }
 \details{
-\code{x} must resolve to a numeric scenario panel with at least two features.
-\code{target} specifies the complete covariance matrix associated with those
-features.
-
-External features are matched to model scenarios strictly by position. The
-package does not reorder, join, recycle, or otherwise align observations
-automatically.
-}
-\section{Mathematical definition}{
-
-
-Let \code{x} resolve to \code{K} scenario features and let \eqn{C^{target}} be the
-\code{K} by \code{K} covariance matrix supplied in \code{target}.
-
-For each pair \eqn{1 \le k \le l \le K}, the Fully Flexible Views
-formulation represents the covariance view through:
+Following Meucci (2008), a target covariance matrix \eqn{\Sigma}
+is expressed as a set of constraints on the second raw moments of
+the scenario features:
 
 \deqn{
-  \sum_{t=1}^{T} \tilde p_t X_{t,k} X_{t,l}
+  \sum_{t=1}^{T} p_t X_{t,i} X_{t,j}
   =
-  \hat m_k \hat m_l + C^{target}_{k,l}
+  \mu_{q,i} \mu_{q,j} + \Sigma_{i,j}
 }
 
-where \eqn{\hat m_k} is the reference mean of feature \code{k} under the model
-prior.
+where \eqn{p_t} is the posterior probability of scenario \eqn{t} and
+\eqn{\mu_{q,i}} is the expected value of feature \eqn{i} under the
+prior distribution.
 
-The reference means are internal quantities used when the view is later
-compiled for Entropy Pooling. They are not additional user parameters.
+The prior means serve as references when specifying the second moments.
+The posterior means remain free to change unless explicitly constrained
+with \code{\link[=view_mean]{view_mean()}}.
 
-The supplied covariance matrix therefore parameterizes a set of linear
-second-moment constraints.
-
-Because the covariance matrix is symmetric, only one triangular portion
-needs to be compiled. For \code{K} features, one covariance view therefore
-represents \code{K * (K + 1) / 2} mathematical constraints.
-
-\code{target} must be a valid covariance matrix: numeric, square, symmetric,
-finite, and positive semidefinite.
-
-Target rows and columns correspond to the features in \code{x} by position.
-When both the features and \code{target} are named, their names must already
-appear in the same order; the package never silently reorders them.
+Since the covariance matrix is symmetric, a view on \eqn{K} features
+generates \eqn{K(K+1)/2} distinct constraints.
 }
-
 \examples{
-target_cov <- matrix(
+scenarios <- expand.grid(
+  equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
+  bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
+)
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Inspect the prior covariance matrix
+prior <- ffp_moments(scenarios)
+prior$sigma
+
+# Specify target volatilities and correlations
+volatility <- c(0.04, 0.02)
+
+correlation <- matrix(
   c(
-    0.0400, 0.0180, 0.0120,
-    0.0180, 0.0225, 0.0090,
-    0.0120, 0.0090, 0.0100
+    1.00, 0.50,
+    0.50, 1.00
   ),
-  nrow = 3,
+  nrow = 2,
   byrow = TRUE
 )
 
-view_covariance(
-  x = returns,
-  target = target_cov
-)
+# Construct the target covariance matrix
+target_cov <- diag(volatility) \%*\% correlation \%*\% diag(volatility)
+
+fit <- model |>
+  ffp_view(
+    view_covariance(x = scenarios, target = target_cov)
+  ) |>
+  ffp_fit()
+
+# Inspect the posterior covariance matrix
+posterior <- ffp_moments(fit)
+posterior$sigma
+
+# Recover the implied volatilities and correlations
+sqrt(diag(posterior$sigma))
+stats::cov2cor(posterior$sigma)
+
+# Inspect the underlying constraints
+ffp_diagnostics(fit)
+
+# Apply linear shrinkage to the posterior covariance matrix
+sigma <- posterior$sigma
+lambda <- 0.50
+
+# Construct a scaled identity matrix using the average variance
+average_variance <- mean(diag(sigma))
+structured_cov <- average_variance * diag(ncol(sigma))
+
+# Shrink individual variances towards their average and
+# pairwise covariances towards zero
+target_cov <- (1 - lambda) * sigma + lambda * structured_cov
+
+fit <- model |>
+  ffp_view(
+    view_covariance(x = scenarios, target = target_cov)
+  ) |>
+  ffp_fit()
+
+# Compare the original, target and posterior covariance matrices
+posterior <- ffp_moments(fit)
+
+sigma
+target_cov
+posterior$sigma
+
+# Inspect the implied volatilities and correlations after shrinkage
+sqrt(diag(posterior$sigma))
+stats::cov2cor(posterior$sigma)
+
+# Inspect the underlying constraints
+ffp_diagnostics(fit)
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_volatility]{view_volatility()}}, \code{\link[=view_correlation]{view_correlation()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}},
+\code{\link[=view_volatility]{view_volatility()}}, \code{\link[=view_correlation]{view_correlation()}}, \code{\link[=ffp_moments]{ffp_moments()}}
 }

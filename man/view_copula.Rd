@@ -7,64 +7,149 @@
 view_copula(x, target, order = 2L)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric copula panel
-or expression resolving to at least two features, with one row per model
-scenario and values in \verb{[0, 1]}.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric panel
+or expression resolving to at least two features on the uniform
+scale, with one row per scenario and values in \verb{[0, 1]}.
+External observations must follow the same order as the model
+scenarios.}
 
-\item{target}{A numeric empirical sample from the desired target copula.
-Rows represent joint draws and values must lie in \verb{[0, 1]}.}
+\item{target}{A numeric sample representing the desired copula.
+Each row represents an equally likely joint observation with
+values in \verb{[0, 1]}. The sample may contain a different number of
+observations from \code{x} but must contain one variable per feature.
+When both inputs are named, their names and order must match.}
 
-\item{order}{A single integer giving the highest total degree of the moments
-used to represent the copula. Supported values are \code{2L}, \code{3L}, and \code{4L}.
+\item{order}{The highest total degree of the raw moments and
+cross-moments to match. Supported values are \code{2L}, \code{3L} and \code{4L}.
 Defaults to \code{2L}.}
 }
 \value{
 An object of class \code{ffp_view_copula_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates a moment-based distribution view on the dependence structure
-represented by a target copula.
+Creates a view on the dependence structure of two or more scenario
+features by matching the moments of a target copula.
 }
 \details{
-\code{x} must resolve to at least two numeric copula features. Both \code{x} and
-\code{target} must contain values in \verb{[0, 1]}, with each row representing one
-joint copula observation.
+A copula describes the dependence structure between random variables
+independently of their marginal distributions.
 
-The target sample does not need to contain the same number of observations
-as the model scenarios. It must contain exactly one target variable for each
-feature in \code{x}.
+Before specifying a copula view, transform each feature to the uniform
+scale using its marginal cumulative distribution function or its
+empirical ranks.
 
-Copula marginals are uniform on \verb{[0, 1]}. The marginal raw moments are
-therefore determined theoretically, while mixed cross-moments are obtained
-from the empirical target copula.
+For a sample of size \eqn{T}, empirical pseudo-observations can be
+constructed as:
 
-The argument \code{order} determines the highest total degree of the moments used
-to describe the dependence structure. Supported values are \code{2L}, \code{3L}, and
-\code{4L}.
-
-If both \code{x} and \code{target} have variable names, names and order must match
-exactly. The package never silently reorders target variables.
-
-For data-frame and tibble inputs, a single \code{Date} or \code{POSIXt} column is
-treated as an observation index and is excluded from the distribution
-variables. The index does not need to match between \code{x} and \code{target}.
-Multiple temporal columns are treated as ambiguous.
+\deqn{
+  U_t = \frac{\mathrm{rank}(X_t)}{T + 1}
 }
+
+where \eqn{X_t} is the observed value of a scenario feature.
+}
+\section{Mathematical definition}{
+
+
+Since copula marginals are uniformly distributed on \eqn{[0, 1]},
+their raw moments are known analytically:
+
+\deqn{
+  \sum_{t=1}^{T} p_t U_t^r = \frac{1}{r + 1},
+  \quad r = 1, \ldots, R
+}
+
+where \eqn{p_t} is the posterior probability of scenario \eqn{t}
+and \eqn{R} is the specified order.
+
+Mixed moments are estimated from the target copula. For two features
+\eqn{U} and \eqn{V} and a target sample \eqn{(A, B)}, the corresponding
+constraints are
+
+\deqn{
+  \sum_{t=1}^{T} p_t U_t^i V_t^j
+  =
+  \frac{1}{N} \sum_{n=1}^{N} A_n^i B_n^j
+}
+
+for positive integers \eqn{i} and \eqn{j} satisfying
+\eqn{i + j \leq R}, where \eqn{N} is the target sample size.
+
+For example, with two features and \code{order = 2L}, the view matches
+the theoretical first and second moments of each uniform marginal
+and the empirical cross-moment of the target copula.
+
+Higher orders incorporate additional information about dependence.
+Matching a finite number of moments does not uniquely determine
+the entire copula.
+
+For data frames and tibbles, a single \code{Date} or \code{POSIXt} column is
+treated as an observation index and excluded from the calculation.
+The indices of \code{x} and \code{target} need not match.
+}
+
 \examples{
-target <- data.frame(
-  equity = c(0.10, 0.35, 0.70, 0.90),
-  bonds  = c(0.20, 0.55, 0.45, 0.80)
+set.seed(123)
+
+# Simulate joint scenarios driven by a common financial stress factor
+n <- 1000L
+stress <- rnorm(n)
+
+scenarios <- data.frame(
+  equity = 0.008 - 0.018 * stress + 0.04 * rnorm(n) -
+    0.025 * pmax(stress - 1, 0)^2,
+  bonds = 0.003 + 0.005 * stress + 0.015 * rnorm(n),
+  credit_spread = 220 * exp(0.4 * stress)
 )
 
-view_copula(
-  x = cbind(equity, bonds),
-  target = target,
-  order = 2L
-)
+# Select the assets to be modelled
+returns <- scenarios[c("equity", "bonds")]
+
+# Identify joint returns observed during periods of credit stress
+stress_returns <- returns[scenarios$credit_spread > 300, ]
+
+# Transform observations to the uniform scale
+to_uniform <- function(x) {
+  rank(x) / (length(x) + 1)
+}
+
+# Construct the empirical copulas
+copula <- as.data.frame(lapply(returns, to_uniform))
+target <- as.data.frame(lapply(stress_returns, to_uniform))
+
+# Specify a model on the uniform scale
+model <- ffp_model(copula) |>
+  ffp_prior(prior_uniform())
+
+# Incorporate the dependence structure observed during credit stress
+fit <- model |>
+  ffp_view(
+    view_copula(
+      x = copula,
+      target = target,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+
+# Inspect the posterior marginal moments
+posterior <- ffp_moments(fit)
+
+posterior$mu
+diag(posterior$sigma)
+
+# Compare the implied dependence structures
+prior <- ffp_moments(copula)
+
+stats::cov2cor(prior$sigma)
+stats::cov2cor(posterior$sigma)
+
+# Inspect the underlying moment constraints
+ffp_diagnostics(fit)
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_joint_distribution]{view_joint_distribution()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_marginal_distribution]{view_marginal_distribution()}},
+\code{\link[=view_joint_distribution]{view_joint_distribution()}}, \code{\link[=view_correlation]{view_correlation()}}, \code{\link[=ffp_moments]{ffp_moments()}}
 }

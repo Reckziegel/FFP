@@ -1114,7 +1114,7 @@ necessarily the number of rows that enter the optimization problem.
 A useful summary is:
 
 | View | Mathematical representation |
-|------------------------------------|------------------------------------|
+|----|----|
 | `view_mean()` | one equality per target |
 | `view_probability()` | one equality per event |
 | `view_quantile()` | two inequalities per target |

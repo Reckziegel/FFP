@@ -565,83 +565,105 @@ view_rank <- function(x, order) {
 
 #' Volatility view
 #'
-#' Creates an equality view on posterior volatility using the linear Fully
-#' Flexible Views formulation of Meucci (2008).
-#'
-#' `x` can be a scenario variable, an expression evaluated from the scenario
-#' data, an external numeric vector or panel. External features are matched
-#' to model scenarios strictly by position. The package does not reorder, join,
-#' recycle, or otherwise align observations automatically.
-#'
-#' If `x` resolves to multiple features, `target` must contain exactly one
-#' volatility target per feature. Targets are matched to features by position
-#' and are never recycled automatically.
-#'
-#' @section Mathematical definition:
-#'
-#' For a scenario feature \eqn{X_k}, a volatility target \eqn{\sigma_k}, and
-#' posterior probabilities \eqn{\tilde p}, the standard-deviation view in the
-#' Fully Flexible Views formulation is represented by the linear constraint
-#'
-#' \deqn{
-#'   \sum_{t=1}^{T} \tilde p_t X_{t,k}^2
-#'   =
-#'   \hat m_k^2 + \sigma_k^2,
-#' }
-#'
-#' where \eqn{\hat m_k} is the reference mean of the feature computed under the
-#' current model prior. This is the formulation used to keep
-#' volatility views linear in the posterior scenario probabilities.
-#'
-#' The `target` is expressed directly in standard-deviation units. The
-#' reference mean is an internal quantity used when the view is later compiled
-#' for Entropy Pooling and is not an additional user parameter.
-#'
-#' A volatility target must be non-negative. A target of zero is allowed.
+#' Creates a view on the volatility of one or more scenario features.
+#' Targets are expressed in standard deviation units.
 #'
 #' @param x <[`data-masking`][rlang::args_data_masking]> A numeric scenario
-#'   feature or expression. It may resolve to a vector or a rectangular panel
-#'   with one row per scenario.
-#' @param target A finite, non-negative numeric vector containing exactly one
-#'   volatility target per feature in `x`.
+#'   feature or expression. It may resolve to a vector or a rectangular
+#'   panel with one row per scenario. External observations must follow
+#'   the same order as the model scenarios.
+#' @param target A finite, non-negative numeric vector containing one
+#'   volatility target per feature in `x`. Targets are matched by position
+#'   and are never recycled.
+#'
+#' @details
+#' Following Meucci (2008), a volatility target \eqn{\sigma} for a
+#' scenario feature \eqn{X} is expressed as a constraint on its second
+#' raw moment:
+#'
+#' \deqn{
+#'   \sum_{t=1}^{T} p_t X_t^2 = \mu_q^2 + \sigma^2
+#' }
+#'
+#' where \eqn{p_t} is the posterior probability of scenario \eqn{t} and
+#' \eqn{\mu_q} is the expected value of \eqn{X} under the prior distribution.
+#'
+#' The prior mean serves as a reference when specifying the second moment.
+#' The posterior mean remains free to change unless explicitly constrained
+#' with [view_mean()].
 #'
 #' @return An object of class `ffp_view_volatility_spec` and `ffp_view_spec`.
 #'
 #' @references
 #' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 #'
-#' @seealso [ffp_view()], [view_mean()], [view_probability()], [view_quantile()]
+#' @seealso [ffp_view()], [view_mean()], [view_variance()],
+#'   [view_covariance()], [view_correlation()]
 #'
 #' @export
 #'
 #' @examples
-#' scenarios <- data.frame(
-#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-#'   rates = c(-0.01, 0.005, 0.01, -0.005, 0.015)
+#' scenarios <- expand.grid(
+#'   equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
+#'   bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
 #' )
 #'
-#' # A volatility view on one scenario variable
-#' view_volatility(
-#'   x = equity,
-#'   target = 0.15
-#' )
+#' scenarios$spread <- scenarios$equity - scenarios$bonds
+#' scenarios
 #'
-#' # Views can act on arbitrary numeric transformations
-#' view_volatility(
-#'   x = equity - rates,
-#'   target = 0.10
-#' )
-#'
-#' # Multiple features require one explicit target per feature
-#' view_volatility(
-#'   x = scenarios,
-#'   target = c(0.15, 0.05)
-#' )
-#'
-#' # Bind the specification to an FFP model
 #' model <- ffp_model(scenarios) |>
-#'   ffp_prior(prior_uniform()) |>
-#'   ffp_view(view_volatility(x = equity, target = 0.15))
+#'   ffp_prior(prior_uniform())
+#'
+#' # Target a volatility of 3% on equity returns
+#' fit <- model |>
+#'   ffp_view(
+#'     view_volatility(equity, target = 0.03)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Compare prior and posterior statistics
+#' stats <- ffp_stats(fit)
+#' summary(stats, variable = "equity")
+#'
+#' # Inspect the underlying constraint
+#' ffp_diagnostics(fit)
+#'
+#' # Combine views on expected returns and volatility
+#' fit <- model |>
+#'   ffp_view(
+#'     view_mean(equity, target = 0),
+#'     view_volatility(equity, target = 0.03)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' stats <- ffp_stats(fit)
+#' summary(stats, variable = "equity")
+#'
+#' # Target a volatility of 4% on the equity-bond return spread
+#' fit <- model |>
+#'   ffp_view(
+#'     view_volatility(equity - bonds, target = 0.04)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' stats <- ffp_stats(fit)
+#' summary(stats, variable = "spread")
+#'
+#' # Specify individual volatility targets for multiple assets
+#' fit <- model |>
+#'   ffp_view(
+#'     view_volatility(
+#'       x = cbind(equity, bonds),
+#'       target = c(0.035, 0.015)
+#'     )
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Compare volatility across assets
+#' stats <- ffp_stats(fit)
+#' summary(stats, statistic = "sd")
+#'
+#' ffp_diagnostics(fit)
 view_volatility <- function(x, target) {
 
   call <- rlang::caller_env()
@@ -2542,82 +2564,124 @@ compact_view_label <- function(x, width = 60L) {
 
 #' Correlation view
 #'
-#' Creates a correlation-matrix view using the linear Fully Flexible Views
-#' formulation of Meucci (2008).
-#'
-#' `x` must resolve to a numeric scenario panel with at least two features.
-#' `target` specifies the complete correlation matrix associated with those
-#' features.
-#'
-#' External features are matched to model scenarios strictly by position. The
-#' package does not reorder, join, recycle, or otherwise align observations
-#' automatically.
-#'
-#' @section Mathematical definition:
-#'
-#' Let `x` resolve to `K` scenario features and let \eqn{C^{target}} be the
-#' `K` by `K` correlation matrix supplied in `target`.
-#'
-#' For each pair \eqn{1 \le k \le l \le K}, the Fully Flexible Views
-#' formulation represents the correlation view through
-#'
-#' \deqn{
-#'   \sum_{t=1}^{T} \tilde p_t X_{t,k} X_{t,l}
-#'   =
-#'   \hat m_k \hat m_l +
-#'   \hat \sigma_k \hat \sigma_l C^{target}_{k,l},
-#' }
-#'
-#' where \eqn{\hat m_k} and \eqn{\hat \sigma_k} are the reference mean and
-#' standard deviation of feature `k` under the model prior.
-#'
-#' The reference moments are internal quantities used when the view is later
-#' compiled for Entropy Pooling. They are not additional user parameters.
-#'
-#' The target correlations parameterize linear second-moment constraints using
-#' prior reference means and standard deviations.
-#'
-#' Because the correlation matrix is symmetric, only one triangular portion
-#' needs to be compiled. For `K` features, one correlation view therefore
-#' represents `K * (K + 1) / 2` mathematical constraints.
-#'
-#' `target` must be a valid correlation matrix: numeric, square, symmetric,
-#' finite, positive semidefinite, with unit diagonal and entries between
-#' -1 and 1.
-#'
-#' Target rows and columns correspond to the features in `x` by position.
-#' When both the features and `target` are named, their names must already
-#' appear in the same order; the package never silently reorders them.
+#' Creates a view on the correlation matrix of two or more scenario
+#' features using their prior means and standard deviations as references.
 #'
 #' @param x <[`data-masking`][rlang::args_data_masking]> A numeric scenario
-#'   panel or expression resolving to at least two features, with one row per
-#'   scenario.
-#' @param target A finite numeric correlation matrix with one row and column
-#'   for every feature in `x`.
+#'   panel or expression resolving to at least two features, with one row
+#'   per scenario. Each feature must have positive standard deviation
+#'   under the prior distribution. External observations must follow
+#'   the same order as the model scenarios.
+#' @param target A finite, symmetric, positive semidefinite correlation
+#'   matrix with unit diagonal and entries between -1 and 1. Features
+#'   are matched by position. When both inputs are named, their names
+#'   and order must match.
+#'
+#' @details
+#' Following Meucci (2008), a target correlation matrix \eqn{C}
+#' is expressed as a set of constraints on the second raw moments of
+#' the scenario features:
+#'
+#' \deqn{
+#'   \sum_{t=1}^{T} p_t X_{t,i} X_{t,j}
+#'   =
+#'   \mu_{q,i} \mu_{q,j} +
+#'   \sigma_{q,i} \sigma_{q,j} C_{i,j}
+#' }
+#'
+#' where \eqn{p_t} is the posterior probability of scenario \eqn{t},
+#' and \eqn{\mu_{q,i}} and \eqn{\sigma_{q,i}} are the expected value
+#' and standard deviation of feature \eqn{i} under the prior distribution.
+#'
+#' The unit diagonal of the correlation matrix preserves the individual
+#' second raw moments. The posterior means remain free to change unless
+#' explicitly constrained with [view_mean()].
+#'
+#' Since the correlation matrix is symmetric, a view on \eqn{K} features
+#' generates \eqn{K(K+1)/2} distinct constraints.
 #'
 #' @return An object of class `ffp_view_correlation_spec` and `ffp_view_spec`.
 #'
 #' @references
 #' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 #'
-#' @seealso [ffp_view()], [view_volatility()]
+#' @seealso [ffp_view()], [view_mean()], [view_volatility()],
+#'   [view_covariance()], [ffp_moments()]
 #'
 #' @export
 #'
 #' @examples
+#' scenarios <- expand.grid(
+#'   equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
+#'   bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
+#' )
+#'
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # Inspect the prior correlation matrix
+#' prior <- ffp_moments(scenarios)
+#' stats::cov2cor(prior$sigma)
+#'
+#' # Express a negative correlation between equity and bond returns
 #' target_cor <- matrix(
 #'   c(
-#'     1.00, 0.70, 0.40,
-#'     0.70, 1.00, 0.55,
-#'     0.40, 0.55, 1.00
+#'      1.00, -0.50,
+#'     -0.50,  1.00
 #'   ),
-#'   nrow = 3,
+#'   nrow = 2,
 #'   byrow = TRUE
 #' )
 #'
-#' view_correlation(
-#'   x = returns,
-#'   target = target_cor
+#' fit <- model |>
+#'   ffp_view(
+#'     view_correlation(x = scenarios, target = target_cor)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Inspect the posterior correlation matrix
+#' posterior <- ffp_moments(fit)
+#' stats::cov2cor(posterior$sigma)
+#'
+#' # Compare prior and posterior volatilities
+#' stats <- ffp_stats(fit)
+#' summary(stats, statistic = "sd")
+#'
+#' # Inspect the underlying constraints
+#' ffp_diagnostics(fit)
+#'
+#' # Stress test a 60/40 portfolio under increasing correlations
+#' weights <- c(0.60, 0.40)
+#'
+#' stress_cor <- matrix(
+#'   c(
+#'     1.00, 0.80,
+#'     0.80, 1.00
+#'   ),
+#'   nrow = 2,
+#'   byrow = TRUE
+#' )
+#'
+#' stress_fit <- model |>
+#'   ffp_view(
+#'     view_correlation(x = scenarios, target = stress_cor)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' stress <- ffp_moments(stress_fit)
+#'
+#' # Inspect the stressed correlation matrix
+#' stats::cov2cor(stress$sigma)
+#'
+#' # Compute portfolio volatility under each distribution
+#' portfolio_volatility <- function(sigma, weights) {
+#'   sqrt(drop(t(weights) %*% sigma %*% weights))
+#' }
+#'
+#' c(
+#'   negative = portfolio_volatility(posterior$sigma, weights),
+#'   prior = portfolio_volatility(prior$sigma, weights),
+#'   stress = portfolio_volatility(stress$sigma, weights)
 #' )
 view_correlation <- function(x, target) {
 
@@ -2971,64 +3035,103 @@ validate_correlation_reference_dispersion <- function(features, model, call = rl
 
 #' Variance view
 #'
-#' Creates a variance view using the linear Fully Flexible Views formulation
-#' underlying [view_volatility()].
-#'
-#' `x` can be a scenario variable, an expression evaluated from the scenario
-#' data, or an external numeric vector or panel. External features are matched
-#' to model scenarios strictly by position.
-#'
-#' If `x` resolves to multiple features, `target` must contain exactly one
-#' variance target per feature. Targets are matched to features by position
-#' and are never recycled automatically.
-#'
-#' @section Mathematical definition:
-#'
-#' For a scenario feature \eqn{X_k}, variance target \eqn{v_k}, and posterior
-#' probabilities \eqn{\tilde p}, the view is represented by
-#'
-#' \deqn{
-#'   \sum_{t=1}^{T} \tilde p_t X_{t,k}^2
-#'   =
-#'   \hat m_k^2 + v_k,
-#' }
-#'
-#' where \eqn{\hat m_k} is the reference mean of the feature.
-#'
-#' This is the variance-unit parameterization of the same linear second-moment
-#' formulation used by [view_volatility()]. Accordingly, `target` is expressed
-#' in squared units rather than standard-deviation units.
-#'
-#' As with [view_volatility()], `target` parameterizes the linear second-moment
-#' constraint.
-#'
-#' Variance targets must be non-negative. Zero is allowed.
+#' Creates a view on the variance of one or more scenario features.
+#' Targets are expressed in squared units of the underlying features.
 #'
 #' @param x <[`data-masking`][rlang::args_data_masking]> A numeric scenario
-#'   feature or expression. It may resolve to a vector or a rectangular panel
-#'   with one row per scenario.
-#' @param target A finite, non-negative numeric vector containing exactly one
-#'   variance target per feature in `x`.
+#'   feature or expression. It may resolve to a vector or a rectangular
+#'   panel with one row per scenario. External observations must follow
+#'   the same order as the model scenarios.
+#' @param target A finite, non-negative numeric vector containing one
+#'   variance target per feature in `x`. Targets are matched by position
+#'   and are never recycled.
+#'
+#' @details
+#' Following Meucci (2008), a variance target \eqn{v} for a scenario
+#' feature \eqn{X} is expressed as a constraint on its second raw moment:
+#'
+#' \deqn{
+#'   \sum_{t=1}^{T} p_t X_t^2 = \mu_q^2 + v
+#' }
+#'
+#' where \eqn{p_t} is the posterior probability of scenario \eqn{t} and
+#' \eqn{\mu_q} is the expected value of \eqn{X} under the prior distribution.
+#'
+#' The prior mean serves as a reference when specifying the second moment.
+#' The posterior mean remains free to change unless explicitly constrained
+#' with [view_mean()].
+#'
+#' A variance view with target \eqn{v} is equivalent to a volatility
+#' view with target \eqn{\sqrt{v}}. For example, a volatility of 3%
+#' corresponds to a variance of \eqn{0.03^2 = 0.0009}.
 #'
 #' @return An object of class `ffp_view_variance_spec` and `ffp_view_spec`.
 #'
 #' @references
 #' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 #'
-#' @seealso [ffp_view()], [view_volatility()], [view_correlation()]
+#' @seealso [ffp_view()], [view_mean()], [view_volatility()],
+#'   [view_covariance()], [ffp_moments()]
 #'
 #' @export
 #'
 #' @examples
-#' view_variance(
-#'   x = equity,
-#'   target = 0.0225
+#' scenarios <- expand.grid(
+#'   equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
+#'   bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
 #' )
 #'
-#' view_variance(
-#'   x = returns,
-#'   target = c(0.0225, 0.0100)
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # Target an equity variance consistent with 3% volatility
+#' fit <- model |>
+#'   ffp_view(
+#'     view_variance(equity, target = 0.03^2)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Inspect the posterior variances
+#' posterior <- ffp_moments(fit)
+#' diag(posterior$sigma)
+#'
+#' # Express the equivalent view in volatility units
+#' volatility_fit <- model |>
+#'   ffp_view(
+#'     view_volatility(equity, target = 0.03)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Both specifications produce the same posterior probabilities
+#' all.equal(fit$posterior, volatility_fit$posterior)
+#'
+#' # Stress test a 50% increase in individual asset variances
+#' prior <- ffp_moments(scenarios)
+#' prior_variance <- diag(prior$sigma)
+#'
+#' target_variance <- 1.5 * prior_variance
+#'
+#' fit <- model |>
+#'   ffp_view(
+#'     view_variance(x = scenarios, target = target_variance)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Compare prior, target and posterior variances
+#' posterior <- ffp_moments(fit)
+#'
+#' rbind(
+#'   prior = prior_variance,
+#'   target = target_variance,
+#'   posterior = diag(posterior$sigma)
 #' )
+#'
+#' # Inspect the impact on individual asset volatilities
+#' stats <- ffp_stats(fit)
+#' summary(stats, statistic = "sd")
+#'
+#' # Inspect the underlying constraints
+#' ffp_diagnostics(fit)
 view_variance <- function(x, target) {
 
   call <- rlang::caller_env()
@@ -3157,81 +3260,127 @@ validate_variance_features <- function(features, call = rlang::caller_env()) {
 
 #' Covariance view
 #'
-#' Creates a covariance-matrix view using the linear Fully Flexible Views
-#' formulation of Meucci (2008).
-#'
-#' `x` must resolve to a numeric scenario panel with at least two features.
-#' `target` specifies the complete covariance matrix associated with those
-#' features.
-#'
-#' External features are matched to model scenarios strictly by position. The
-#' package does not reorder, join, recycle, or otherwise align observations
-#' automatically.
-#'
-#' @section Mathematical definition:
-#'
-#' Let `x` resolve to `K` scenario features and let \eqn{C^{target}} be the
-#' `K` by `K` covariance matrix supplied in `target`.
-#'
-#' For each pair \eqn{1 \le k \le l \le K}, the Fully Flexible Views
-#' formulation represents the covariance view through:
-#'
-#' \deqn{
-#'   \sum_{t=1}^{T} \tilde p_t X_{t,k} X_{t,l}
-#'   =
-#'   \hat m_k \hat m_l + C^{target}_{k,l}
-#' }
-#'
-#' where \eqn{\hat m_k} is the reference mean of feature `k` under the model
-#' prior.
-#'
-#' The reference means are internal quantities used when the view is later
-#' compiled for Entropy Pooling. They are not additional user parameters.
-#'
-#' The supplied covariance matrix therefore parameterizes a set of linear
-#' second-moment constraints.
-#'
-#' Because the covariance matrix is symmetric, only one triangular portion
-#' needs to be compiled. For `K` features, one covariance view therefore
-#' represents `K * (K + 1) / 2` mathematical constraints.
-#'
-#' `target` must be a valid covariance matrix: numeric, square, symmetric,
-#' finite, and positive semidefinite.
-#'
-#' Target rows and columns correspond to the features in `x` by position.
-#' When both the features and `target` are named, their names must already
-#' appear in the same order; the package never silently reorders them.
+#' Creates a view on the covariance matrix of two or more scenario features.
+#' The diagonal entries specify individual variances, while the off-diagonal
+#' entries specify pairwise covariances.
 #'
 #' @param x <[`data-masking`][rlang::args_data_masking]> A numeric scenario
-#'   panel or expression resolving to at least two features, with one row per
-#'   scenario.
-#' @param target A finite numeric covariance matrix with one row and column
-#'   for every feature in `x`.
+#'   panel or expression resolving to at least two features, with one row
+#'   per scenario. External observations must follow the same order as
+#'   the model scenarios.
+#' @param target A finite, symmetric, positive semidefinite covariance
+#'   matrix with one row and column per feature in `x`. Features are
+#'   matched by position. When both inputs are named, their names and
+#'   order must match.
+#'
+#' @details
+#' Following Meucci (2008), a target covariance matrix \eqn{\Sigma}
+#' is expressed as a set of constraints on the second raw moments of
+#' the scenario features:
+#'
+#' \deqn{
+#'   \sum_{t=1}^{T} p_t X_{t,i} X_{t,j}
+#'   =
+#'   \mu_{q,i} \mu_{q,j} + \Sigma_{i,j}
+#' }
+#'
+#' where \eqn{p_t} is the posterior probability of scenario \eqn{t} and
+#' \eqn{\mu_{q,i}} is the expected value of feature \eqn{i} under the
+#' prior distribution.
+#'
+#' The prior means serve as references when specifying the second moments.
+#' The posterior means remain free to change unless explicitly constrained
+#' with [view_mean()].
+#'
+#' Since the covariance matrix is symmetric, a view on \eqn{K} features
+#' generates \eqn{K(K+1)/2} distinct constraints.
 #'
 #' @return An object of class `ffp_view_covariance_spec` and `ffp_view_spec`.
 #'
 #' @references
 #' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 #'
-#' @seealso [ffp_view()], [view_volatility()], [view_correlation()]
+#' @seealso [ffp_view()], [view_mean()], [view_variance()],
+#'   [view_volatility()], [view_correlation()], [ffp_moments()]
 #'
 #' @export
 #'
 #' @examples
-#' target_cov <- matrix(
+#' scenarios <- expand.grid(
+#'   equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
+#'   bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
+#' )
+#'
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # Inspect the prior covariance matrix
+#' prior <- ffp_moments(scenarios)
+#' prior$sigma
+#'
+#' # Specify target volatilities and correlations
+#' volatility <- c(0.04, 0.02)
+#'
+#' correlation <- matrix(
 #'   c(
-#'     0.0400, 0.0180, 0.0120,
-#'     0.0180, 0.0225, 0.0090,
-#'     0.0120, 0.0090, 0.0100
+#'     1.00, 0.50,
+#'     0.50, 1.00
 #'   ),
-#'   nrow = 3,
+#'   nrow = 2,
 #'   byrow = TRUE
 #' )
 #'
-#' view_covariance(
-#'   x = returns,
-#'   target = target_cov
-#' )
+#' # Construct the target covariance matrix
+#' target_cov <- diag(volatility) %*% correlation %*% diag(volatility)
+#'
+#' fit <- model |>
+#'   ffp_view(
+#'     view_covariance(x = scenarios, target = target_cov)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Inspect the posterior covariance matrix
+#' posterior <- ffp_moments(fit)
+#' posterior$sigma
+#'
+#' # Recover the implied volatilities and correlations
+#' sqrt(diag(posterior$sigma))
+#' stats::cov2cor(posterior$sigma)
+#'
+#' # Inspect the underlying constraints
+#' ffp_diagnostics(fit)
+#'
+#' # Apply linear shrinkage to the posterior covariance matrix
+#' sigma <- posterior$sigma
+#' lambda <- 0.50
+#'
+#' # Construct a scaled identity matrix using the average variance
+#' average_variance <- mean(diag(sigma))
+#' structured_cov <- average_variance * diag(ncol(sigma))
+#'
+#' # Shrink individual variances towards their average and
+#' # pairwise covariances towards zero
+#' target_cov <- (1 - lambda) * sigma + lambda * structured_cov
+#'
+#' fit <- model |>
+#'   ffp_view(
+#'     view_covariance(x = scenarios, target = target_cov)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Compare the original, target and posterior covariance matrices
+#' posterior <- ffp_moments(fit)
+#'
+#' sigma
+#' target_cov
+#' posterior$sigma
+#'
+#' # Inspect the implied volatilities and correlations after shrinkage
+#' sqrt(diag(posterior$sigma))
+#' stats::cov2cor(posterior$sigma)
+#'
+#' # Inspect the underlying constraints
+#' ffp_diagnostics(fit)
 view_covariance <- function(x, target) {
 
   call <- rlang::caller_env()
@@ -3572,50 +3721,61 @@ validate_covariance_compatibility <- function(target, features, call = rlang::ca
 
 #' Marginal distribution view
 #'
-#' Creates a moment-based distribution view that approximates target marginal
-#' distributions by matching raw moments.
-#'
-#' `x` defines the scenario features whose posterior marginal distributions are
-#' to be adjusted. `target` contains an empirical sample from the desired
-#' marginal distributions. Target observations are treated as equally likely.
-#'
-#' The target sample does not need to contain the same number of observations as
-#' the model scenarios. It must, however, contain exactly one target variable for
-#' each feature in `x`.
-#'
-#' The argument `order` determines the highest raw moment imposed. With the
-#' default `order = 2L`, the view matches
-#'
-#' \deqn{
-#'   E[X_k]
-#' }
-#'
-#' and
-#'
-#' \deqn{
-#'   E[X_k^2].
-#' }
-#'
-#' Setting `order = 3L` or `order = 4L` additionally matches the corresponding
-#' third or fourth raw moments. Higher orders therefore impose progressively
-#' more information on the posterior distribution.
-#'
-#' If both `x` and `target` have variable names, the names and their order must
-#' match exactly. The package never silently reorders target variables.
-#'
-#' For data-frame and tibble inputs, a single `Date` or `POSIXt` column is
-#' treated as an observation index and is excluded from the distribution
-#' variables. The index does not need to match between `x` and `target`.
-#' Multiple temporal columns are treated as ambiguous.
+#' Creates a view on one or more marginal distributions by matching
+#' the moments of a target sample.
 #'
 #' @param x <[`data-masking`][rlang::args_data_masking]> A numeric scenario
-#'   feature or expression. It may resolve to a vector or a rectangular panel
-#'   with one row per model scenario.
-#' @param target A numeric empirical sample representing the desired marginal
-#'   distributions. It may contain a different number of observations from
-#'   `x`, but must contain exactly one variable per feature in `x`.
-#' @param order A single integer giving the highest raw moment to match.
-#'   Supported values are `2L`, `3L`, and `4L`. Defaults to `2L`.
+#'   feature or expression. It may resolve to a vector or a rectangular
+#'   panel with one row per scenario. External observations must follow
+#'   the same order as the model scenarios.
+#' @param target A numeric sample representing the desired marginal
+#'   distributions. Each observation is treated as equally likely.
+#'   The sample may contain a different number of observations from `x`
+#'   but must contain one variable per feature. When both inputs are
+#'   named, their names and order must match.
+#' @param order The highest order of the raw moments to match.
+#'   Supported values are `2L`, `3L` and `4L`. Defaults to `2L`.
+#'
+#' @details
+#' A marginal distribution view allows the user to specify a desired
+#' distribution through a sample of observations rather than individual
+#' moment targets.
+#'
+#' The argument `order` determines which characteristics of the target
+#' distribution are incorporated into the posterior:
+#'
+#' * `order = 2L`: mean and variance.
+#' * `order = 3L`: mean, variance, and skewness.
+#' * `order = 4L`: mean, variance, skewness, and kurtosis.
+#'
+#' For a scenario feature \eqn{X} and a target sample \eqn{Y},
+#' the corresponding moment constraints are:
+#'
+#' \deqn{
+#'   \sum_{t=1}^{T} p_t X_t^r
+#'   =
+#'   \frac{1}{N} \sum_{n=1}^{N} Y_n^r,
+#'   \quad r = 1, \ldots, R
+#' }
+#'
+#' where \eqn{p_t} is the posterior probability of scenario \eqn{t},
+#' \eqn{N} is the target sample size, and \eqn{R} is the specified order.
+#'
+#' When multiple features are supplied, their moments are matched
+#' individually. To incorporate information about cross-moments,
+#' use [view_joint_distribution()].
+#'
+#' Matching a finite number of moments does not uniquely determine a
+#' distribution. The posterior retains the original scenarios and adjusts
+#' their probabilities to reproduce the specified target moments.
+#'
+#' Higher-order moments may increase the numerical difficulty of the
+#' optimization problem. Solver settings can be customized through
+#' [entropy_solver_control()].
+#'
+#' For data frames and tibbles, a single `Date` or `POSIXt` column is
+#' treated as an observation index and excluded from the calculation.
+#' The indices of `x` and `target` need not match.
 #'
 #' @return An object of class `ffp_view_marginal_distribution_spec` and
 #'   `ffp_view_spec`.
@@ -3624,20 +3784,91 @@ validate_covariance_compatibility <- function(target, features, call = rlang::ca
 #' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 #'
 #' @seealso [ffp_view()], [view_mean()], [view_variance()],
-#'   [view_joint_distribution()]
+#'   [view_joint_distribution()], [view_copula()], [ffp_stats()]
 #'
 #' @export
 #'
 #' @examples
-#' target <- data.frame(
-#'   equity = c(-0.06, -0.02, 0.01, 0.04, 0.08)
+#' set.seed(123)
+#'
+#' # Simulate joint scenarios driven by a common financial stress factor
+#' n <- 1000L
+#' stress <- rnorm(n)
+#'
+#' scenarios <- data.frame(
+#'   equity = 0.008 - 0.018 * stress + 0.04 * rnorm(n) -
+#'     0.025 * pmax(stress - 1, 0)^2,
+#'   bonds = 0.003 + 0.005 * stress + 0.015 * rnorm(n),
+#'   credit_spread = 220 * exp(0.4 * stress)
 #' )
 #'
-#' view_marginal_distribution(
-#'   x = equity,
-#'   target = target,
-#'   order = 2L
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # Identify equity returns observed when credit spreads exceed 300 bps
+#' target <- scenarios[
+#'   scenarios$credit_spread > 300,
+#'   "equity",
+#'   drop = FALSE
+#' ]
+#'
+#' # Match the mean and variance of equity returns during credit stress
+#' fit <- model |>
+#'   ffp_view(
+#'     view_marginal_distribution(
+#'       x = equity,
+#'       target = target,
+#'       order = 2L
+#'     )
+#'   ) |>
+#'   ffp_fit()
+#'
+#' stats <- ffp_stats(fit)
+#' summary(stats, variable = "equity")
+#'
+#' # Higher-order moments may require additional solver iterations
+#' control <- entropy_solver_control(
+#'   max_iterations = 20000L,
+#'   refinement_iterations = 50L
 #' )
+#'
+#' # Additionally match the skewness of the target distribution
+#' fit <- model |>
+#'   ffp_view(
+#'     view_marginal_distribution(
+#'       x = equity,
+#'       target = target,
+#'       order = 3L
+#'     )
+#'   ) |>
+#'   ffp_fit(control = control)
+#'
+#' stats <- ffp_stats(fit)
+#' summary(stats, variable = "equity")
+#'
+#' # Inspect the underlying moment constraints
+#' ffp_diagnostics(fit)
+#'
+#' # Incorporate information about kurtosis as well
+#' fit <- model |>
+#'   ffp_view(
+#'     view_marginal_distribution(
+#'       x = equity,
+#'       target = target,
+#'       order = 4L
+#'     )
+#'   ) |>
+#'   ffp_fit(control = control)
+#'
+#' stats <- ffp_stats(fit)
+#' summary(stats, variable = "equity")
+#'
+#' # Inspect the underlying moment constraints
+#' ffp_diagnostics(fit)
+#'
+#' # Examine how the equity view affects other scenario variables
+#' summary(stats, variable = "bonds")
+#' summary(stats, variable = "credit_spread")
 view_marginal_distribution <- function(x, target, order = 2L) {
 
   call <- rlang::caller_env()
@@ -4017,54 +4248,89 @@ validate_distribution_target_compatibility <- function(features, target, call = 
 
 #' Joint distribution view
 #'
-#' Creates a moment-based distribution view that approximates a target joint
-#' distribution by matching raw cross-moments.
-#'
-#' `x` must resolve to at least two numeric scenario features. `target`
-#' contains an empirical sample from the desired joint distribution, with one
-#' target variable for every feature in `x`. Rows of `target` are interpreted
-#' as joint draws and are treated as equally likely.
-#'
-#' The target sample does not need to contain the same number of observations
-#' as the model scenarios. It must, however, contain exactly the same number of
-#' variables as `x`.
-#'
-#' The argument `order` determines the highest total degree of the raw
-#' cross-moments imposed. With the default `order = 2L`, the view matches all
-#' first moments and all unique second raw moments. For two variables
-#' \eqn{X_1} and \eqn{X_2}, these constraints are:
-#'
-#' \deqn{
-#'   E[X_1],\quad
-#'   E[X_2],\quad
-#'   E[X_1^2],\quad
-#'   E[X_1 X_2],\quad
-#'   E[X_2^2]
-#' }
-#'
-#' Setting `order = 3L` or `order = 4L` additionally matches all unique raw
-#' cross-moments of total degree three or four. Higher orders therefore impose
-#' substantially more information on the posterior distribution and may also
-#' make the Entropy Pooling problem more demanding numerically.
-#'
-#' If both `x` and `target` have variable names, the names and their order must
-#' match exactly. The package never silently reorders target variables.
-#'
-#' For data-frame and tibble inputs, a single `Date` or `POSIXt` column is
-#' treated as an observation index and is excluded from the distribution
-#' variables. The index does not need to match between `x` and `target`.
-#' Multiple temporal columns are treated as ambiguous.
+#' Creates a view on the joint distribution of two or more scenario
+#' features by matching the moments and cross-moments of a target sample.
 #'
 #' @param x <[`data-masking`][rlang::args_data_masking]> A numeric scenario
-#'   panel or expression resolving to at least two features, with one row per
-#'   model scenario.
-#' @param target A numeric empirical sample representing the desired joint
-#'   distribution. Rows represent joint draws. The sample may contain a
-#'   different number of observations from `x`, but must contain exactly one
-#'   variable per feature in `x`.
-#' @param order A single integer giving the highest total degree of the raw
+#'   panel or expression resolving to at least two features, with one row
+#'   per scenario. External observations must follow the same order as
+#'   the model scenarios.
+#' @param target A numeric sample representing the desired joint
+#'   distribution. Each row represents an equally likely joint observation.
+#'   The sample may contain a different number of observations from `x`
+#'   but must contain one variable per feature. When both inputs are
+#'   named, their names and order must match.
+#' @param order The highest total degree of the raw moments and
 #'   cross-moments to match. Supported values are `2L`, `3L`, and `4L`.
 #'   Defaults to `2L`.
+#'
+#' @details
+#' A joint distribution view incorporates information about both the
+#' individual distributions of the scenario features and their dependence
+#' structure.
+#'
+#' For two features \eqn{X} and \eqn{Y}, the argument `order` determines
+#' which moments are matched:
+#'
+#' * `order = 2L`: means, variances, and covariance.
+#' * `order = 3L`: additionally matches third-order moments,
+#'   including skewness and co-skewness.
+#' * `order = 4L`: additionally matches fourth-order moments,
+#'   including kurtosis and co-kurtosis.
+#'
+#' For a target sample containing joint observations of \eqn{U} and
+#' \eqn{V}, the corresponding moment constraints are
+#'
+#' \deqn{
+#'   \sum_{t=1}^{T} p_t X_t^i Y_t^j
+#'   =
+#'   \frac{1}{N} \sum_{n=1}^{N} U_n^i V_n^j
+#' }
+#'
+#' for all non-negative integers \eqn{i} and \eqn{j} satisfying
+#' \eqn{1 \leq i + j \leq R}, where \eqn{R} is the specified order,
+#' \eqn{p_t} is the posterior probability of scenario \eqn{t}, and
+#' \eqn{N} is the target sample size.
+#'
+#' For example, setting `order = 2L` matches the expectations of:
+#'
+#' \deqn{
+#'   X, \quad Y, \quad X^2, \quad XY, \quad Y^2
+#' }
+#'
+#' The cross-product \eqn{XY} captures information about the dependence
+#' between the two features. To match their moments individually,
+#' use [view_marginal_distribution()].
+#'
+#' Matching a finite number of moments does not uniquely determine a
+#' distribution. The posterior retains the original scenarios and adjusts
+#' their probabilities to reproduce the specified target moments.
+#'
+#' For data frames and tibbles, a single `Date` or `POSIXt` column is
+#' treated as an observation index and excluded from the calculation.
+#' The indices of `x` and `target` need not match.
+#'
+#' @section Computational considerations:
+#'
+#' The number of constraints increases with both the number of features
+#' and the specified moment order.
+#'
+#' For \eqn{K} features and a maximum order \eqn{R},
+#' [view_marginal_distribution()] generates \eqn{KR} constraints,
+#' while `view_joint_distribution()` generates \eqn{\binom{K + R}{R} - 1}.
+#'
+#' The following table illustrates how the number of constraints grows
+#' across different specifications:
+#'
+#' | Order | Marginal (2 features) | Joint (2 features) | Joint (5 features) |
+#' |------:|----------------------:|-------------------:|-------------------:|
+#' |     2 |                     4 |                  5 |                 20 |
+#' |     3 |                     6 |                  9 |                 55 |
+#' |     4 |                     8 |                 14 |                125 |
+#'
+#' Higher-order moments may increase the numerical difficulty of the
+#' optimization problem. Solver settings can be customized through
+#' [entropy_solver_control()].
 #'
 #' @return An object of class `ffp_view_joint_distribution_spec` and
 #'   `ffp_view_spec`.
@@ -4073,21 +4339,87 @@ validate_distribution_target_compatibility <- function(features, target, call = 
 #' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 #'
 #' @seealso [ffp_view()], [view_marginal_distribution()],
-#'   [view_covariance()], [view_correlation()]
+#'   [view_covariance()], [view_correlation()], [view_copula()],
+#'   [ffp_moments()]
 #'
 #' @export
 #'
 #' @examples
-#' target <- data.frame(
-#'   equity = c(-0.08, -0.02, 0.03, 0.09),
-#'   bonds = c(-0.03, 0.00, 0.02, 0.04)
+#' set.seed(123)
+#'
+#' # Simulate joint scenarios driven by a common financial stress factor
+#' n <- 1000L
+#' stress <- rnorm(n)
+#'
+#' scenarios <- data.frame(
+#'   equity = 0.008 - 0.018 * stress + 0.04 * rnorm(n) -
+#'     0.025 * pmax(stress - 1, 0)^2,
+#'   bonds = 0.003 + 0.005 * stress + 0.015 * rnorm(n),
+#'   credit_spread = 220 * exp(0.4 * stress)
 #' )
 #'
-#' view_joint_distribution(
-#'   x = cbind(equity, bonds),
-#'   target = target,
-#'   order = 2L
+#' # Select the assets to be modelled
+#' returns <- scenarios[c("equity", "bonds")]
+#'
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # Identify joint returns observed when credit spreads exceed 300 bps
+#' target <- returns[scenarios$credit_spread > 300, ]
+#'
+#' # Match the marginal distributions individually
+#' marginal_fit <- model |>
+#'   ffp_view(
+#'     view_marginal_distribution(
+#'       x = returns,
+#'       target = target,
+#'       order = 2L
+#'     )
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Match the joint distribution, including the covariance
+#' joint_fit <- model |>
+#'   ffp_view(
+#'     view_joint_distribution(
+#'       x = returns,
+#'       target = target,
+#'       order = 2L
+#'     )
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Compute the target and posterior moments
+#' target_moments <- ffp_moments(target)
+#' marginal <- ffp_moments(marginal_fit)
+#' joint <- ffp_moments(joint_fit)
+#'
+#' # Both specifications reproduce the target means
+#' rbind(
+#'   target = target_moments$mu,
+#'   marginal = marginal$mu,
+#'   joint = joint$mu
 #' )
+#'
+#' # Both specifications reproduce the target volatilities
+#' rbind(
+#'   target = sqrt(diag(target_moments$sigma)),
+#'   marginal = sqrt(diag(marginal$sigma)),
+#'   joint = sqrt(diag(joint$sigma))
+#' )
+#'
+#' # Only the joint view explicitly constrains the covariance
+#' target_moments$sigma
+#' marginal$sigma
+#' joint$sigma
+#'
+#' # Compare the implied correlations
+#' stats::cov2cor(target_moments$sigma)
+#' stats::cov2cor(marginal$sigma)
+#' stats::cov2cor(joint$sigma)
+#'
+#' # Inspect the underlying joint moment constraints
+#' ffp_diagnostics(joint_fit)
 view_joint_distribution <- function(x, target, order = 2L) {
 
   call <- rlang::caller_env()
@@ -4178,62 +4510,146 @@ validate_joint_distribution_dimension <- function(features, arg, call = rlang::c
 
 #' Copula view
 #'
-#' Creates a moment-based distribution view on the dependence structure
-#' represented by a target copula.
+#' Creates a view on the dependence structure of two or more scenario
+#' features by matching the moments of a target copula.
 #'
-#' `x` must resolve to at least two numeric copula features. Both `x` and
-#' `target` must contain values in `[0, 1]`, with each row representing one
-#' joint copula observation.
-#'
-#' The target sample does not need to contain the same number of observations
-#' as the model scenarios. It must contain exactly one target variable for each
-#' feature in `x`.
-#'
-#' Copula marginals are uniform on `[0, 1]`. The marginal raw moments are
-#' therefore determined theoretically, while mixed cross-moments are obtained
-#' from the empirical target copula.
-#'
-#' The argument `order` determines the highest total degree of the moments used
-#' to describe the dependence structure. Supported values are `2L`, `3L`, and
-#' `4L`.
-#'
-#' If both `x` and `target` have variable names, names and order must match
-#' exactly. The package never silently reorders target variables.
-#'
-#' For data-frame and tibble inputs, a single `Date` or `POSIXt` column is
-#' treated as an observation index and is excluded from the distribution
-#' variables. The index does not need to match between `x` and `target`.
-#' Multiple temporal columns are treated as ambiguous.
-#'
-#' @param x <[`data-masking`][rlang::args_data_masking]> A numeric copula panel
-#'   or expression resolving to at least two features, with one row per model
-#'   scenario and values in `[0, 1]`.
-#' @param target A numeric empirical sample from the desired target copula.
-#'   Rows represent joint draws and values must lie in `[0, 1]`.
-#' @param order A single integer giving the highest total degree of the moments
-#'   used to represent the copula. Supported values are `2L`, `3L`, and `4L`.
+#' @param x <[`data-masking`][rlang::args_data_masking]> A numeric panel
+#'   or expression resolving to at least two features on the uniform
+#'   scale, with one row per scenario and values in `[0, 1]`.
+#'   External observations must follow the same order as the model
+#'   scenarios.
+#' @param target A numeric sample representing the desired copula.
+#'   Each row represents an equally likely joint observation with
+#'   values in `[0, 1]`. The sample may contain a different number of
+#'   observations from `x` but must contain one variable per feature.
+#'   When both inputs are named, their names and order must match.
+#' @param order The highest total degree of the raw moments and
+#'   cross-moments to match. Supported values are `2L`, `3L` and `4L`.
 #'   Defaults to `2L`.
+#'
+#' @details
+#' A copula describes the dependence structure between random variables
+#' independently of their marginal distributions.
+#'
+#' Before specifying a copula view, transform each feature to the uniform
+#' scale using its marginal cumulative distribution function or its
+#' empirical ranks.
+#'
+#' For a sample of size \eqn{T}, empirical pseudo-observations can be
+#' constructed as:
+#'
+#' \deqn{
+#'   U_t = \frac{\mathrm{rank}(X_t)}{T + 1}
+#' }
+#'
+#' where \eqn{X_t} is the observed value of a scenario feature.
+#'
+#' @section Mathematical definition:
+#'
+#' Since copula marginals are uniformly distributed on \eqn{[0, 1]},
+#' their raw moments are known analytically:
+#'
+#' \deqn{
+#'   \sum_{t=1}^{T} p_t U_t^r = \frac{1}{r + 1},
+#'   \quad r = 1, \ldots, R
+#' }
+#'
+#' where \eqn{p_t} is the posterior probability of scenario \eqn{t}
+#' and \eqn{R} is the specified order.
+#'
+#' Mixed moments are estimated from the target copula. For two features
+#' \eqn{U} and \eqn{V} and a target sample \eqn{(A, B)}, the corresponding
+#' constraints are
+#'
+#' \deqn{
+#'   \sum_{t=1}^{T} p_t U_t^i V_t^j
+#'   =
+#'   \frac{1}{N} \sum_{n=1}^{N} A_n^i B_n^j
+#' }
+#'
+#' for positive integers \eqn{i} and \eqn{j} satisfying
+#' \eqn{i + j \leq R}, where \eqn{N} is the target sample size.
+#'
+#' For example, with two features and `order = 2L`, the view matches
+#' the theoretical first and second moments of each uniform marginal
+#' and the empirical cross-moment of the target copula.
+#'
+#' Higher orders incorporate additional information about dependence.
+#' Matching a finite number of moments does not uniquely determine
+#' the entire copula.
+#'
+#' For data frames and tibbles, a single `Date` or `POSIXt` column is
+#' treated as an observation index and excluded from the calculation.
+#' The indices of `x` and `target` need not match.
 #'
 #' @return An object of class `ffp_view_copula_spec` and `ffp_view_spec`.
 #'
 #' @references
 #' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 #'
-#' @seealso [ffp_view()], [view_joint_distribution()]
+#' @seealso [ffp_view()], [view_marginal_distribution()],
+#'   [view_joint_distribution()], [view_correlation()], [ffp_moments()]
 #'
 #' @export
 #'
 #' @examples
-#' target <- data.frame(
-#'   equity = c(0.10, 0.35, 0.70, 0.90),
-#'   bonds  = c(0.20, 0.55, 0.45, 0.80)
+#' set.seed(123)
+#'
+#' # Simulate joint scenarios driven by a common financial stress factor
+#' n <- 1000L
+#' stress <- rnorm(n)
+#'
+#' scenarios <- data.frame(
+#'   equity = 0.008 - 0.018 * stress + 0.04 * rnorm(n) -
+#'     0.025 * pmax(stress - 1, 0)^2,
+#'   bonds = 0.003 + 0.005 * stress + 0.015 * rnorm(n),
+#'   credit_spread = 220 * exp(0.4 * stress)
 #' )
 #'
-#' view_copula(
-#'   x = cbind(equity, bonds),
-#'   target = target,
-#'   order = 2L
-#' )
+#' # Select the assets to be modelled
+#' returns <- scenarios[c("equity", "bonds")]
+#'
+#' # Identify joint returns observed during periods of credit stress
+#' stress_returns <- returns[scenarios$credit_spread > 300, ]
+#'
+#' # Transform observations to the uniform scale
+#' to_uniform <- function(x) {
+#'   rank(x) / (length(x) + 1)
+#' }
+#'
+#' # Construct the empirical copulas
+#' copula <- as.data.frame(lapply(returns, to_uniform))
+#' target <- as.data.frame(lapply(stress_returns, to_uniform))
+#'
+#' # Specify a model on the uniform scale
+#' model <- ffp_model(copula) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # Incorporate the dependence structure observed during credit stress
+#' fit <- model |>
+#'   ffp_view(
+#'     view_copula(
+#'       x = copula,
+#'       target = target,
+#'       order = 2L
+#'     )
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # Inspect the posterior marginal moments
+#' posterior <- ffp_moments(fit)
+#'
+#' posterior$mu
+#' diag(posterior$sigma)
+#'
+#' # Compare the implied dependence structures
+#' prior <- ffp_moments(copula)
+#'
+#' stats::cov2cor(prior$sigma)
+#' stats::cov2cor(posterior$sigma)
+#'
+#' # Inspect the underlying moment constraints
+#' ffp_diagnostics(fit)
 view_copula <- function(x, target, order = 2L) {
 
   call <- rlang::caller_env()

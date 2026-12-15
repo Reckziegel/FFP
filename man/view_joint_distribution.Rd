@@ -8,15 +8,17 @@ view_joint_distribution(x, target, order = 2L)
 }
 \arguments{
 \item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-panel or expression resolving to at least two features, with one row per
-model scenario.}
+panel or expression resolving to at least two features, with one row
+per scenario. External observations must follow the same order as
+the model scenarios.}
 
-\item{target}{A numeric empirical sample representing the desired joint
-distribution. Rows represent joint draws. The sample may contain a
-different number of observations from \code{x}, but must contain exactly one
-variable per feature in \code{x}.}
+\item{target}{A numeric sample representing the desired joint
+distribution. Each row represents an equally likely joint observation.
+The sample may contain a different number of observations from \code{x}
+but must contain one variable per feature. When both inputs are
+named, their names and order must match.}
 
-\item{order}{A single integer giving the highest total degree of the raw
+\item{order}{The highest total degree of the raw moments and
 cross-moments to match. Supported values are \code{2L}, \code{3L}, and \code{4L}.
 Defaults to \code{2L}.}
 }
@@ -25,61 +27,162 @@ An object of class \code{ffp_view_joint_distribution_spec} and
 \code{ffp_view_spec}.
 }
 \description{
-Creates a moment-based distribution view that approximates a target joint
-distribution by matching raw cross-moments.
+Creates a view on the joint distribution of two or more scenario
+features by matching the moments and cross-moments of a target sample.
 }
 \details{
-\code{x} must resolve to at least two numeric scenario features. \code{target}
-contains an empirical sample from the desired joint distribution, with one
-target variable for every feature in \code{x}. Rows of \code{target} are interpreted
-as joint draws and are treated as equally likely.
+A joint distribution view incorporates information about both the
+individual distributions of the scenario features and their dependence
+structure.
 
-The target sample does not need to contain the same number of observations
-as the model scenarios. It must, however, contain exactly the same number of
-variables as \code{x}.
+For two features \eqn{X} and \eqn{Y}, the argument \code{order} determines
+which moments are matched:
+\itemize{
+\item \code{order = 2L}: means, variances, and covariance.
+\item \code{order = 3L}: additionally matches third-order moments,
+including skewness and co-skewness.
+\item \code{order = 4L}: additionally matches fourth-order moments,
+including kurtosis and co-kurtosis.
+}
 
-The argument \code{order} determines the highest total degree of the raw
-cross-moments imposed. With the default \code{order = 2L}, the view matches all
-first moments and all unique second raw moments. For two variables
-\eqn{X_1} and \eqn{X_2}, these constraints are:
+For a target sample containing joint observations of \eqn{U} and
+\eqn{V}, the corresponding moment constraints are
 
 \deqn{
-  E[X_1],\quad
-  E[X_2],\quad
-  E[X_1^2],\quad
-  E[X_1 X_2],\quad
-  E[X_2^2]
+  \sum_{t=1}^{T} p_t X_t^i Y_t^j
+  =
+  \frac{1}{N} \sum_{n=1}^{N} U_n^i V_n^j
 }
 
-Setting \code{order = 3L} or \code{order = 4L} additionally matches all unique raw
-cross-moments of total degree three or four. Higher orders therefore impose
-substantially more information on the posterior distribution and may also
-make the Entropy Pooling problem more demanding numerically.
+for all non-negative integers \eqn{i} and \eqn{j} satisfying
+\eqn{1 \leq i + j \leq R}, where \eqn{R} is the specified order,
+\eqn{p_t} is the posterior probability of scenario \eqn{t}, and
+\eqn{N} is the target sample size.
 
-If both \code{x} and \code{target} have variable names, the names and their order must
-match exactly. The package never silently reorders target variables.
+For example, setting \code{order = 2L} matches the expectations of:
 
-For data-frame and tibble inputs, a single \code{Date} or \code{POSIXt} column is
-treated as an observation index and is excluded from the distribution
-variables. The index does not need to match between \code{x} and \code{target}.
-Multiple temporal columns are treated as ambiguous.
+\deqn{
+  X, \quad Y, \quad X^2, \quad XY, \quad Y^2
 }
+
+The cross-product \eqn{XY} captures information about the dependence
+between the two features. To match their moments individually,
+use \code{\link[=view_marginal_distribution]{view_marginal_distribution()}}.
+
+Matching a finite number of moments does not uniquely determine a
+distribution. The posterior retains the original scenarios and adjusts
+their probabilities to reproduce the specified target moments.
+
+For data frames and tibbles, a single \code{Date} or \code{POSIXt} column is
+treated as an observation index and excluded from the calculation.
+The indices of \code{x} and \code{target} need not match.
+}
+\section{Computational considerations}{
+
+
+The number of constraints increases with both the number of features
+and the specified moment order.
+
+For \eqn{K} features and a maximum order \eqn{R},
+\code{\link[=view_marginal_distribution]{view_marginal_distribution()}} generates \eqn{KR} constraints,
+while \code{view_joint_distribution()} generates \eqn{\binom{K + R}{R} - 1}.
+
+The following table illustrates how the number of constraints grows
+across different specifications:\tabular{rrrr}{
+   Order \tab Marginal (2 features) \tab Joint (2 features) \tab Joint (5 features) \cr
+   2 \tab 4 \tab 5 \tab 20 \cr
+   3 \tab 6 \tab 9 \tab 55 \cr
+   4 \tab 8 \tab 14 \tab 125 \cr
+}
+
+
+Higher-order moments may increase the numerical difficulty of the
+optimization problem. Solver settings can be customized through
+\code{\link[=entropy_solver_control]{entropy_solver_control()}}.
+}
+
 \examples{
-target <- data.frame(
-  equity = c(-0.08, -0.02, 0.03, 0.09),
-  bonds = c(-0.03, 0.00, 0.02, 0.04)
+set.seed(123)
+
+# Simulate joint scenarios driven by a common financial stress factor
+n <- 1000L
+stress <- rnorm(n)
+
+scenarios <- data.frame(
+  equity = 0.008 - 0.018 * stress + 0.04 * rnorm(n) -
+    0.025 * pmax(stress - 1, 0)^2,
+  bonds = 0.003 + 0.005 * stress + 0.015 * rnorm(n),
+  credit_spread = 220 * exp(0.4 * stress)
 )
 
-view_joint_distribution(
-  x = cbind(equity, bonds),
-  target = target,
-  order = 2L
+# Select the assets to be modelled
+returns <- scenarios[c("equity", "bonds")]
+
+model <- ffp_model(returns) |>
+  ffp_prior(prior_uniform())
+
+# Identify joint returns observed when credit spreads exceed 300 bps
+target <- returns[scenarios$credit_spread > 300, ]
+
+# Match the marginal distributions individually
+marginal_fit <- model |>
+  ffp_view(
+    view_marginal_distribution(
+      x = returns,
+      target = target,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+
+# Match the joint distribution, including the covariance
+joint_fit <- model |>
+  ffp_view(
+    view_joint_distribution(
+      x = returns,
+      target = target,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+
+# Compute the target and posterior moments
+target_moments <- ffp_moments(target)
+marginal <- ffp_moments(marginal_fit)
+joint <- ffp_moments(joint_fit)
+
+# Both specifications reproduce the target means
+rbind(
+  target = target_moments$mu,
+  marginal = marginal$mu,
+  joint = joint$mu
 )
+
+# Both specifications reproduce the target volatilities
+rbind(
+  target = sqrt(diag(target_moments$sigma)),
+  marginal = sqrt(diag(marginal$sigma)),
+  joint = sqrt(diag(joint$sigma))
+)
+
+# Only the joint view explicitly constrains the covariance
+target_moments$sigma
+marginal$sigma
+joint$sigma
+
+# Compare the implied correlations
+stats::cov2cor(target_moments$sigma)
+stats::cov2cor(marginal$sigma)
+stats::cov2cor(joint$sigma)
+
+# Inspect the underlying joint moment constraints
+ffp_diagnostics(joint_fit)
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
 \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_marginal_distribution]{view_marginal_distribution()}},
-\code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_correlation]{view_correlation()}}
+\code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_correlation]{view_correlation()}}, \code{\link[=view_copula]{view_copula()}},
+\code{\link[=ffp_moments]{ffp_moments()}}
 }

@@ -8,73 +8,155 @@ view_marginal_distribution(x, target, order = 2L)
 }
 \arguments{
 \item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-feature or expression. It may resolve to a vector or a rectangular panel
-with one row per model scenario.}
+feature or expression. It may resolve to a vector or a rectangular
+panel with one row per scenario. External observations must follow
+the same order as the model scenarios.}
 
-\item{target}{A numeric empirical sample representing the desired marginal
-distributions. It may contain a different number of observations from
-\code{x}, but must contain exactly one variable per feature in \code{x}.}
+\item{target}{A numeric sample representing the desired marginal
+distributions. Each observation is treated as equally likely.
+The sample may contain a different number of observations from \code{x}
+but must contain one variable per feature. When both inputs are
+named, their names and order must match.}
 
-\item{order}{A single integer giving the highest raw moment to match.
-Supported values are \code{2L}, \code{3L}, and \code{4L}. Defaults to \code{2L}.}
+\item{order}{The highest order of the raw moments to match.
+Supported values are \code{2L}, \code{3L} and \code{4L}. Defaults to \code{2L}.}
 }
 \value{
 An object of class \code{ffp_view_marginal_distribution_spec} and
 \code{ffp_view_spec}.
 }
 \description{
-Creates a moment-based distribution view that approximates target marginal
-distributions by matching raw moments.
+Creates a view on one or more marginal distributions by matching
+the moments of a target sample.
 }
 \details{
-\code{x} defines the scenario features whose posterior marginal distributions are
-to be adjusted. \code{target} contains an empirical sample from the desired
-marginal distributions. Target observations are treated as equally likely.
+A marginal distribution view allows the user to specify a desired
+distribution through a sample of observations rather than individual
+moment targets.
 
-The target sample does not need to contain the same number of observations as
-the model scenarios. It must, however, contain exactly one target variable for
-each feature in \code{x}.
-
-The argument \code{order} determines the highest raw moment imposed. With the
-default \code{order = 2L}, the view matches
-
-\deqn{
-  E[X_k]
+The argument \code{order} determines which characteristics of the target
+distribution are incorporated into the posterior:
+\itemize{
+\item \code{order = 2L}: mean and variance.
+\item \code{order = 3L}: mean, variance, and skewness.
+\item \code{order = 4L}: mean, variance, skewness, and kurtosis.
 }
 
-and
+For a scenario feature \eqn{X} and a target sample \eqn{Y},
+the corresponding moment constraints are:
 
 \deqn{
-  E[X_k^2].
+  \sum_{t=1}^{T} p_t X_t^r
+  =
+  \frac{1}{N} \sum_{n=1}^{N} Y_n^r,
+  \quad r = 1, \ldots, R
 }
 
-Setting \code{order = 3L} or \code{order = 4L} additionally matches the corresponding
-third or fourth raw moments. Higher orders therefore impose progressively
-more information on the posterior distribution.
+where \eqn{p_t} is the posterior probability of scenario \eqn{t},
+\eqn{N} is the target sample size, and \eqn{R} is the specified order.
 
-If both \code{x} and \code{target} have variable names, the names and their order must
-match exactly. The package never silently reorders target variables.
+When multiple features are supplied, their moments are matched
+individually. To incorporate information about cross-moments,
+use \code{\link[=view_joint_distribution]{view_joint_distribution()}}.
 
-For data-frame and tibble inputs, a single \code{Date} or \code{POSIXt} column is
-treated as an observation index and is excluded from the distribution
-variables. The index does not need to match between \code{x} and \code{target}.
-Multiple temporal columns are treated as ambiguous.
+Matching a finite number of moments does not uniquely determine a
+distribution. The posterior retains the original scenarios and adjusts
+their probabilities to reproduce the specified target moments.
+
+Higher-order moments may increase the numerical difficulty of the
+optimization problem. Solver settings can be customized through
+\code{\link[=entropy_solver_control]{entropy_solver_control()}}.
+
+For data frames and tibbles, a single \code{Date} or \code{POSIXt} column is
+treated as an observation index and excluded from the calculation.
+The indices of \code{x} and \code{target} need not match.
 }
 \examples{
-target <- data.frame(
-  equity = c(-0.06, -0.02, 0.01, 0.04, 0.08)
+set.seed(123)
+
+# Simulate joint scenarios driven by a common financial stress factor
+n <- 1000L
+stress <- rnorm(n)
+
+scenarios <- data.frame(
+  equity = 0.008 - 0.018 * stress + 0.04 * rnorm(n) -
+    0.025 * pmax(stress - 1, 0)^2,
+  bonds = 0.003 + 0.005 * stress + 0.015 * rnorm(n),
+  credit_spread = 220 * exp(0.4 * stress)
 )
 
-view_marginal_distribution(
-  x = equity,
-  target = target,
-  order = 2L
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Identify equity returns observed when credit spreads exceed 300 bps
+target <- scenarios[
+  scenarios$credit_spread > 300,
+  "equity",
+  drop = FALSE
+]
+
+# Match the mean and variance of equity returns during credit stress
+fit <- model |>
+  ffp_view(
+    view_marginal_distribution(
+      x = equity,
+      target = target,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+
+stats <- ffp_stats(fit)
+summary(stats, variable = "equity")
+
+# Higher-order moments may require additional solver iterations
+control <- entropy_solver_control(
+  max_iterations = 20000L,
+  refinement_iterations = 50L
 )
+
+# Additionally match the skewness of the target distribution
+fit <- model |>
+  ffp_view(
+    view_marginal_distribution(
+      x = equity,
+      target = target,
+      order = 3L
+    )
+  ) |>
+  ffp_fit(control = control)
+
+stats <- ffp_stats(fit)
+summary(stats, variable = "equity")
+
+# Inspect the underlying moment constraints
+ffp_diagnostics(fit)
+
+# Incorporate information about kurtosis as well
+fit <- model |>
+  ffp_view(
+    view_marginal_distribution(
+      x = equity,
+      target = target,
+      order = 4L
+    )
+  ) |>
+  ffp_fit(control = control)
+
+stats <- ffp_stats(fit)
+summary(stats, variable = "equity")
+
+# Inspect the underlying moment constraints
+ffp_diagnostics(fit)
+
+# Examine how the equity view affects other scenario variables
+summary(stats, variable = "bonds")
+summary(stats, variable = "credit_spread")
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
 \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}},
-\code{\link[=view_joint_distribution]{view_joint_distribution()}}
+\code{\link[=view_joint_distribution]{view_joint_distribution()}}, \code{\link[=view_copula]{view_copula()}}, \code{\link[=ffp_stats]{ffp_stats()}}
 }

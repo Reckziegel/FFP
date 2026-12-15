@@ -8,85 +8,104 @@ view_volatility(x, target)
 }
 \arguments{
 \item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-feature or expression. It may resolve to a vector or a rectangular panel
-with one row per scenario.}
+feature or expression. It may resolve to a vector or a rectangular
+panel with one row per scenario. External observations must follow
+the same order as the model scenarios.}
 
-\item{target}{A finite, non-negative numeric vector containing exactly one
-volatility target per feature in \code{x}.}
+\item{target}{A finite, non-negative numeric vector containing one
+volatility target per feature in \code{x}. Targets are matched by position
+and are never recycled.}
 }
 \value{
 An object of class \code{ffp_view_volatility_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates an equality view on posterior volatility using the linear Fully
-Flexible Views formulation of Meucci (2008).
+Creates a view on the volatility of one or more scenario features.
+Targets are expressed in standard deviation units.
 }
 \details{
-\code{x} can be a scenario variable, an expression evaluated from the scenario
-data, an external numeric vector or panel. External features are matched
-to model scenarios strictly by position. The package does not reorder, join,
-recycle, or otherwise align observations automatically.
-
-If \code{x} resolves to multiple features, \code{target} must contain exactly one
-volatility target per feature. Targets are matched to features by position
-and are never recycled automatically.
-}
-\section{Mathematical definition}{
-
-
-For a scenario feature \eqn{X_k}, a volatility target \eqn{\sigma_k}, and
-posterior probabilities \eqn{\tilde p}, the standard-deviation view in the
-Fully Flexible Views formulation is represented by the linear constraint
+Following Meucci (2008), a volatility target \eqn{\sigma} for a
+scenario feature \eqn{X} is expressed as a constraint on its second
+raw moment:
 
 \deqn{
-  \sum_{t=1}^{T} \tilde p_t X_{t,k}^2
-  =
-  \hat m_k^2 + \sigma_k^2,
+  \sum_{t=1}^{T} p_t X_t^2 = \mu_q^2 + \sigma^2
 }
 
-where \eqn{\hat m_k} is the reference mean of the feature computed under the
-current model prior. This is the formulation used to keep
-volatility views linear in the posterior scenario probabilities.
+where \eqn{p_t} is the posterior probability of scenario \eqn{t} and
+\eqn{\mu_q} is the expected value of \eqn{X} under the prior distribution.
 
-The \code{target} is expressed directly in standard-deviation units. The
-reference mean is an internal quantity used when the view is later compiled
-for Entropy Pooling and is not an additional user parameter.
-
-A volatility target must be non-negative. A target of zero is allowed.
+The prior mean serves as a reference when specifying the second moment.
+The posterior mean remains free to change unless explicitly constrained
+with \code{\link[=view_mean]{view_mean()}}.
 }
-
 \examples{
-scenarios <- data.frame(
-  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-  rates = c(-0.01, 0.005, 0.01, -0.005, 0.015)
+scenarios <- expand.grid(
+  equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
+  bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
 )
 
-# A volatility view on one scenario variable
-view_volatility(
-  x = equity,
-  target = 0.15
-)
+scenarios$spread <- scenarios$equity - scenarios$bonds
+scenarios
 
-# Views can act on arbitrary numeric transformations
-view_volatility(
-  x = equity - rates,
-  target = 0.10
-)
-
-# Multiple features require one explicit target per feature
-view_volatility(
-  x = scenarios,
-  target = c(0.15, 0.05)
-)
-
-# Bind the specification to an FFP model
 model <- ffp_model(scenarios) |>
-  ffp_prior(prior_uniform()) |>
-  ffp_view(view_volatility(x = equity, target = 0.15))
+  ffp_prior(prior_uniform())
+
+# Target a volatility of 3\% on equity returns
+fit <- model |>
+  ffp_view(
+    view_volatility(equity, target = 0.03)
+  ) |>
+  ffp_fit()
+
+# Compare prior and posterior statistics
+stats <- ffp_stats(fit)
+summary(stats, variable = "equity")
+
+# Inspect the underlying constraint
+ffp_diagnostics(fit)
+
+# Combine views on expected returns and volatility
+fit <- model |>
+  ffp_view(
+    view_mean(equity, target = 0),
+    view_volatility(equity, target = 0.03)
+  ) |>
+  ffp_fit()
+
+stats <- ffp_stats(fit)
+summary(stats, variable = "equity")
+
+# Target a volatility of 4\% on the equity-bond return spread
+fit <- model |>
+  ffp_view(
+    view_volatility(equity - bonds, target = 0.04)
+  ) |>
+  ffp_fit()
+
+stats <- ffp_stats(fit)
+summary(stats, variable = "spread")
+
+# Specify individual volatility targets for multiple assets
+fit <- model |>
+  ffp_view(
+    view_volatility(
+      x = cbind(equity, bonds),
+      target = c(0.035, 0.015)
+    )
+  ) |>
+  ffp_fit()
+
+# Compare volatility across assets
+stats <- ffp_stats(fit)
+summary(stats, statistic = "sd")
+
+ffp_diagnostics(fit)
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_probability]{view_probability()}}, \code{\link[=view_quantile]{view_quantile()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}},
+\code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_correlation]{view_correlation()}}
 }

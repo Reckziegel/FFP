@@ -8,85 +8,124 @@ view_correlation(x, target)
 }
 \arguments{
 \item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-panel or expression resolving to at least two features, with one row per
-scenario.}
+panel or expression resolving to at least two features, with one row
+per scenario. Each feature must have positive standard deviation
+under the prior distribution. External observations must follow
+the same order as the model scenarios.}
 
-\item{target}{A finite numeric correlation matrix with one row and column
-for every feature in \code{x}.}
+\item{target}{A finite, symmetric, positive semidefinite correlation
+matrix with unit diagonal and entries between -1 and 1. Features
+are matched by position. When both inputs are named, their names
+and order must match.}
 }
 \value{
 An object of class \code{ffp_view_correlation_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates a correlation-matrix view using the linear Fully Flexible Views
-formulation of Meucci (2008).
+Creates a view on the correlation matrix of two or more scenario
+features using their prior means and standard deviations as references.
 }
 \details{
-\code{x} must resolve to a numeric scenario panel with at least two features.
-\code{target} specifies the complete correlation matrix associated with those
-features.
-
-External features are matched to model scenarios strictly by position. The
-package does not reorder, join, recycle, or otherwise align observations
-automatically.
-}
-\section{Mathematical definition}{
-
-
-Let \code{x} resolve to \code{K} scenario features and let \eqn{C^{target}} be the
-\code{K} by \code{K} correlation matrix supplied in \code{target}.
-
-For each pair \eqn{1 \le k \le l \le K}, the Fully Flexible Views
-formulation represents the correlation view through
+Following Meucci (2008), a target correlation matrix \eqn{C}
+is expressed as a set of constraints on the second raw moments of
+the scenario features:
 
 \deqn{
-  \sum_{t=1}^{T} \tilde p_t X_{t,k} X_{t,l}
+  \sum_{t=1}^{T} p_t X_{t,i} X_{t,j}
   =
-  \hat m_k \hat m_l +
-  \hat \sigma_k \hat \sigma_l C^{target}_{k,l},
+  \mu_{q,i} \mu_{q,j} +
+  \sigma_{q,i} \sigma_{q,j} C_{i,j}
 }
 
-where \eqn{\hat m_k} and \eqn{\hat \sigma_k} are the reference mean and
-standard deviation of feature \code{k} under the model prior.
+where \eqn{p_t} is the posterior probability of scenario \eqn{t},
+and \eqn{\mu_{q,i}} and \eqn{\sigma_{q,i}} are the expected value
+and standard deviation of feature \eqn{i} under the prior distribution.
 
-The reference moments are internal quantities used when the view is later
-compiled for Entropy Pooling. They are not additional user parameters.
+The unit diagonal of the correlation matrix preserves the individual
+second raw moments. The posterior means remain free to change unless
+explicitly constrained with \code{\link[=view_mean]{view_mean()}}.
 
-The target correlations parameterize linear second-moment constraints using
-prior reference means and standard deviations.
-
-Because the correlation matrix is symmetric, only one triangular portion
-needs to be compiled. For \code{K} features, one correlation view therefore
-represents \code{K * (K + 1) / 2} mathematical constraints.
-
-\code{target} must be a valid correlation matrix: numeric, square, symmetric,
-finite, positive semidefinite, with unit diagonal and entries between
--1 and 1.
-
-Target rows and columns correspond to the features in \code{x} by position.
-When both the features and \code{target} are named, their names must already
-appear in the same order; the package never silently reorders them.
+Since the correlation matrix is symmetric, a view on \eqn{K} features
+generates \eqn{K(K+1)/2} distinct constraints.
 }
-
 \examples{
+scenarios <- expand.grid(
+  equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
+  bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
+)
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Inspect the prior correlation matrix
+prior <- ffp_moments(scenarios)
+stats::cov2cor(prior$sigma)
+
+# Express a negative correlation between equity and bond returns
 target_cor <- matrix(
   c(
-    1.00, 0.70, 0.40,
-    0.70, 1.00, 0.55,
-    0.40, 0.55, 1.00
+     1.00, -0.50,
+    -0.50,  1.00
   ),
-  nrow = 3,
+  nrow = 2,
   byrow = TRUE
 )
 
-view_correlation(
-  x = returns,
-  target = target_cor
+fit <- model |>
+  ffp_view(
+    view_correlation(x = scenarios, target = target_cor)
+  ) |>
+  ffp_fit()
+
+# Inspect the posterior correlation matrix
+posterior <- ffp_moments(fit)
+stats::cov2cor(posterior$sigma)
+
+# Compare prior and posterior volatilities
+stats <- ffp_stats(fit)
+summary(stats, statistic = "sd")
+
+# Inspect the underlying constraints
+ffp_diagnostics(fit)
+
+# Stress test a 60/40 portfolio under increasing correlations
+weights <- c(0.60, 0.40)
+
+stress_cor <- matrix(
+  c(
+    1.00, 0.80,
+    0.80, 1.00
+  ),
+  nrow = 2,
+  byrow = TRUE
+)
+
+stress_fit <- model |>
+  ffp_view(
+    view_correlation(x = scenarios, target = stress_cor)
+  ) |>
+  ffp_fit()
+
+stress <- ffp_moments(stress_fit)
+
+# Inspect the stressed correlation matrix
+stats::cov2cor(stress$sigma)
+
+# Compute portfolio volatility under each distribution
+portfolio_volatility <- function(sigma, weights) {
+  sqrt(drop(t(weights) \%*\% sigma \%*\% weights))
+}
+
+c(
+  negative = portfolio_volatility(posterior$sigma, weights),
+  prior = portfolio_volatility(prior$sigma, weights),
+  stress = portfolio_volatility(stress$sigma, weights)
 )
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_volatility]{view_volatility()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_volatility]{view_volatility()}},
+\code{\link[=view_covariance]{view_covariance()}}, \code{\link[=ffp_moments]{ffp_moments()}}
 }

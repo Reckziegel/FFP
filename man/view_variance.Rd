@@ -8,66 +8,102 @@ view_variance(x, target)
 }
 \arguments{
 \item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-feature or expression. It may resolve to a vector or a rectangular panel
-with one row per scenario.}
+feature or expression. It may resolve to a vector or a rectangular
+panel with one row per scenario. External observations must follow
+the same order as the model scenarios.}
 
-\item{target}{A finite, non-negative numeric vector containing exactly one
-variance target per feature in \code{x}.}
+\item{target}{A finite, non-negative numeric vector containing one
+variance target per feature in \code{x}. Targets are matched by position
+and are never recycled.}
 }
 \value{
 An object of class \code{ffp_view_variance_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates a variance view using the linear Fully Flexible Views formulation
-underlying \code{\link[=view_volatility]{view_volatility()}}.
+Creates a view on the variance of one or more scenario features.
+Targets are expressed in squared units of the underlying features.
 }
 \details{
-\code{x} can be a scenario variable, an expression evaluated from the scenario
-data, or an external numeric vector or panel. External features are matched
-to model scenarios strictly by position.
-
-If \code{x} resolves to multiple features, \code{target} must contain exactly one
-variance target per feature. Targets are matched to features by position
-and are never recycled automatically.
-}
-\section{Mathematical definition}{
-
-
-For a scenario feature \eqn{X_k}, variance target \eqn{v_k}, and posterior
-probabilities \eqn{\tilde p}, the view is represented by
+Following Meucci (2008), a variance target \eqn{v} for a scenario
+feature \eqn{X} is expressed as a constraint on its second raw moment:
 
 \deqn{
-  \sum_{t=1}^{T} \tilde p_t X_{t,k}^2
-  =
-  \hat m_k^2 + v_k,
+  \sum_{t=1}^{T} p_t X_t^2 = \mu_q^2 + v
 }
 
-where \eqn{\hat m_k} is the reference mean of the feature.
+where \eqn{p_t} is the posterior probability of scenario \eqn{t} and
+\eqn{\mu_q} is the expected value of \eqn{X} under the prior distribution.
 
-This is the variance-unit parameterization of the same linear second-moment
-formulation used by \code{\link[=view_volatility]{view_volatility()}}. Accordingly, \code{target} is expressed
-in squared units rather than standard-deviation units.
+The prior mean serves as a reference when specifying the second moment.
+The posterior mean remains free to change unless explicitly constrained
+with \code{\link[=view_mean]{view_mean()}}.
 
-As with \code{\link[=view_volatility]{view_volatility()}}, \code{target} parameterizes the linear second-moment
-constraint.
-
-Variance targets must be non-negative. Zero is allowed.
+A variance view with target \eqn{v} is equivalent to a volatility
+view with target \eqn{\sqrt{v}}. For example, a volatility of 3\%
+corresponds to a variance of \eqn{0.03^2 = 0.0009}.
 }
-
 \examples{
-view_variance(
-  x = equity,
-  target = 0.0225
+scenarios <- expand.grid(
+  equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
+  bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
 )
 
-view_variance(
-  x = returns,
-  target = c(0.0225, 0.0100)
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Target an equity variance consistent with 3\% volatility
+fit <- model |>
+  ffp_view(
+    view_variance(equity, target = 0.03^2)
+  ) |>
+  ffp_fit()
+
+# Inspect the posterior variances
+posterior <- ffp_moments(fit)
+diag(posterior$sigma)
+
+# Express the equivalent view in volatility units
+volatility_fit <- model |>
+  ffp_view(
+    view_volatility(equity, target = 0.03)
+  ) |>
+  ffp_fit()
+
+# Both specifications produce the same posterior probabilities
+all.equal(fit$posterior, volatility_fit$posterior)
+
+# Stress test a 50\% increase in individual asset variances
+prior <- ffp_moments(scenarios)
+prior_variance <- diag(prior$sigma)
+
+target_variance <- 1.5 * prior_variance
+
+fit <- model |>
+  ffp_view(
+    view_variance(x = scenarios, target = target_variance)
+  ) |>
+  ffp_fit()
+
+# Compare prior, target and posterior variances
+posterior <- ffp_moments(fit)
+
+rbind(
+  prior = prior_variance,
+  target = target_variance,
+  posterior = diag(posterior$sigma)
 )
+
+# Inspect the impact on individual asset volatilities
+stats <- ffp_stats(fit)
+summary(stats, statistic = "sd")
+
+# Inspect the underlying constraints
+ffp_diagnostics(fit)
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_volatility]{view_volatility()}}, \code{\link[=view_correlation]{view_correlation()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_volatility]{view_volatility()}},
+\code{\link[=view_covariance]{view_covariance()}}, \code{\link[=ffp_moments]{ffp_moments()}}
 }

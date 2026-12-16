@@ -2,7 +2,7 @@
 % Please edit documentation in R/entropy_pooling.R
 \name{entropy_pooling}
 \alias{entropy_pooling}
-\title{Entropy Pooling}
+\title{Entropy Pooling with linear constraints}
 \usage{
 entropy_pooling(
   p,
@@ -15,78 +15,263 @@ entropy_pooling(
 )
 }
 \arguments{
-\item{p}{A numeric vector of prior probabilities.}
+\item{p}{A numeric vector of non-negative prior probabilities that
+sum to one.}
 
-\item{A}{Optional matrix defining linear inequality constraints.}
+\item{A}{An optional numeric matrix of inequality constraints, with
+one row per constraint and one column per scenario. A numeric vector
+may be supplied for a single constraint.}
 
-\item{b}{Optional numeric vector containing the right-hand side of the
-inequality constraints.}
+\item{b}{A numeric vector containing one upper bound for each row
+of \code{A}.}
 
-\item{Aeq}{Optional matrix defining linear equality constraints.}
+\item{Aeq}{An optional numeric matrix of equality constraints, with
+one row per constraint and one column per scenario. A numeric vector
+may be supplied for a single constraint.}
 
-\item{beq}{Optional numeric vector containing the right-hand side of the
-equality constraints.}
+\item{beq}{A numeric vector containing one target for each row of
+\code{Aeq}.}
 
-\item{solver}{Legacy solver identifier retained for backwards compatibility.
-One of \code{"nlminb"}, \code{"solnl"}, or \code{"nloptr"}. Entropy Pooling is now solved
-by the unified FFP solver regardless of this value.}
+\item{solver}{A solver identifier retained for backward compatibility.
+One of \code{"nlminb"}, \code{"solnl"}, or \code{"nloptr"}. All three values use
+the same internal Entropy Pooling solver.}
 
-\item{...}{Legacy arguments retained for backwards compatibility.}
+\item{...}{Additional arguments retained for backward compatibility.}
 }
 \value{
-An \code{ffp} vector containing the posterior probabilities.
+An \code{ffp} vector containing the posterior probabilities in the
+original scenario order.
 }
 \description{
-Solves the relative-entropy minimization problem under linear equality and
-inequality constraints.
+Update scenario probabilities by minimizing relative entropy subject
+to linear equality and inequality constraints.
 }
 \details{
-Given prior probabilities \eqn{q}, \code{entropy_pooling()} finds posterior
-probabilities \eqn{p} that minimize the Kullback-Leibler divergence:
+Entropy Pooling incorporates information about a distribution by
+adjusting the probabilities assigned to a fixed set of scenarios.
+
+Let \eqn{\mathbf{p}} denote the prior probabilities associated with
+\eqn{J} scenarios. The posterior probabilities are obtained by solving
+the following optimization problem:
 
 \deqn{
-  \sum_t p_t \log(p_t / q_t)
+  \begin{aligned}
+  \widetilde{\mathbf{p}}
+  &=
+  \underset{\mathbf{f}}{\operatorname{argmin}}
+  \quad
+  \sum_{j=1}^{J}
+  f_j \log\left(\frac{f_j}{p_j}\right)
+  \\[6pt]
+  \text{subject to}\quad
+  & \mathbf{A}_{\mathrm{eq}}\mathbf{f}
+  = \mathbf{b}_{\mathrm{eq}}
+  \\
+  & \mathbf{A}\mathbf{f} \leq \mathbf{b}
+  \\
+  & \sum_{j=1}^{J} f_j = 1
+  \\
+  & f_j \geq 0
+  \end{aligned}
 }
 
-subject to the supplied views:
+Among all distributions satisfying the constraints, Entropy Pooling
+selects the one with the smallest relative entropy with respect to
+the prior.
+
+Probability normalization and non-negativity are handled internally.
+}
+\section{Constructing constraints}{
+
+
+Each row of a constraint matrix contains the values of a feature
+evaluated across the original scenarios.
+
+For example, a view on the expected value of a random variable
+\eqn{X} can be expressed as:
 
 \deqn{
-  A_{eq} p = b_{eq}
+  \sum_{j=1}^{J} \widetilde p_j x_j = \mu^\star
 }
 
-and:
+A view on the probability of exceeding or reaching a threshold
+\eqn{a} can be expressed as:
 
 \deqn{
-  A p \le b
+  \sum_{j=1}^{J}
+  \widetilde p_j \mathbb{1}_{\{x_j \geq a\}}
+  = \pi^\star
 }
 
-together with non-negativity and normalization of the posterior
-probabilities.
+Both views can be represented by a single system of linear equations:
 
-\code{entropy_pooling()} is the low-level matrix interface retained for
-compatibility with earlier versions of the package. New workflows should
-generally use \code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=ffp_view]{ffp_view()}}, and \code{\link[=ffp_fit]{ffp_fit()}},
-which provide a higher-level interface to the same Entropy Pooling core.
+\deqn{
+  \mathbf{A}_{\mathrm{eq}} =
+  \begin{pmatrix}
+  x_1 & \cdots & x_J \\
+  \mathbb{1}_{\{x_1 \geq a\}} & \cdots &
+  \mathbb{1}_{\{x_J \geq a\}}
+  \end{pmatrix},
+  \qquad
+  \mathbf{b}_{\mathrm{eq}} =
+  \begin{pmatrix}
+  \mu^\star \\
+  \pi^\star
+  \end{pmatrix}
 }
+
+Inequality constraints are expressed as upper bounds. A lower bound
+can be supplied by multiplying both sides of the inequality by
+negative one.
+}
+
+\section{Model-based interface}{
+
+
+\code{entropy_pooling()} provides direct access to the matrix formulation
+of the optimization problem.
+
+For most applications, \code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=ffp_view]{ffp_view()}},
+and \code{\link[=ffp_fit]{ffp_fit()}} provide a convenient way to express economic views
+and construct the corresponding constraints automatically.
+
+Both interfaces use the same internal Entropy Pooling solver.
+}
+
+\section{Alternative interfaces}{
+
+
+The same Entropy Pooling problem can be specified through three
+interfaces.
+\itemize{
+\item \strong{Matrix interface}: construct the constraint matrices explicitly
+and supply them directly to \code{entropy_pooling()}.
+\item \strong{Legacy interface}: construct individual constraints using the
+\verb{view_on_*()} functions and combine them with \code{\link[=bind_views]{bind_views()}}.
+\item \strong{Model-based interface}: specify economic views using \code{\link[=ffp_view]{ffp_view()}}
+and solve the resulting model with \code{\link[=ffp_fit]{ffp_fit()}}.
+}
+
+All three interfaces use the same internal Entropy Pooling solver
+and produce equivalent posterior probabilities when supplied with
+the same prior and mathematical constraints.
+
+The legacy interface is retained for backward compatibility.
+The model-based interface is recommended for new applications.
+}
+
 \examples{
-# setup
-ret <- diff(log(EuStockMarkets))
-n   <- nrow(ret)
+# Suppose an analyst considers six possible USD/BRL exchange rates
+scenarios <- data.frame(
+  exchange_rate = c(4.80, 5.00, 5.20, 5.40, 5.60, 5.80)
+)
 
-# View on expected returns (here is 2\% for each asset)
-mean <- rep(0.02, 4)
-
-# Prior probabilities (usually equal weight scheme)
+# Initially, all scenarios are equally likely
+n <- nrow(scenarios)
 prior <- rep(1 / n, n)
 
-# View
-views <- view_on_mean(x = ret, mean = mean)
+# The analyst expects an exchange rate of 5.45 and assigns
+# a 50\% probability to an exchange rate of 5.60 or higher
 
-# Optimization
-full_posterior <- entropy_pooling(
- p      = prior,
- Aeq    = views$Aeq,
- beq    = views$beq
+# 1. Matrix interface ------------------------------------------------
+
+# Each row represents a constraint and each column a scenario
+a_eq <- rbind(
+  scenarios$exchange_rate,
+  as.numeric(scenarios$exchange_rate >= 5.60)
 )
-full_posterior
+
+b_eq <- c(5.45, 0.50)
+
+# Inspect the constraint matrix and its corresponding targets
+a_eq
+b_eq
+
+# Solve the Entropy Pooling problem
+posterior_matrix <- entropy_pooling(
+  p = prior,
+  Aeq = a_eq,
+  beq = b_eq
+)
+
+# Verify the expected exchange rate and event probability
+drop(a_eq \%*\% as.numeric(posterior_matrix))
+
+# 2. Legacy interface ------------------------------------------------
+
+# Construct the expected exchange rate constraint
+mean_view <- view_on_mean(
+  x = as.matrix(scenarios),
+  mean = 5.45
+)
+
+# An event probability is the expected value of its indicator
+depreciation <- as.numeric(scenarios$exchange_rate >= 5.60)
+
+probability_view <- view_on_mean(
+  x = as.matrix(depreciation),
+  mean = 0.50
+)
+
+# Combine the two views into a single system of constraints
+views <- bind_views(mean_view, probability_view)
+
+# Inspect the automatically constructed matrices
+views$Aeq
+views$beq
+
+# Compare them with the manually constructed constraints
+all.equal(unname(views$Aeq), unname(a_eq))
+all.equal(as.numeric(views$beq), b_eq)
+
+posterior_legacy <- entropy_pooling(
+  p = prior,
+  Aeq = views$Aeq,
+  beq = views$beq
+)
+
+# 3. Model-based interface -------------------------------------------
+
+# Express both economic views directly
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
+  ffp_view(
+    view_mean(exchange_rate, target = 5.45),
+    view_probability(exchange_rate >= 5.60, target = 0.50)
+  ) |>
+  ffp_fit()
+
+posterior_model <- ffp_probabilities(fit)$full_confidence
+
+# 4. Compare the three interfaces ------------------------------------
+
+data.frame(
+  exchange_rate = scenarios$exchange_rate,
+  prior = prior,
+  matrix = as.numeric(posterior_matrix),
+  legacy = as.numeric(posterior_legacy),
+  model = as.numeric(posterior_model)
+) |>
+  round(6)
+
+# Equivalent constraints produce equivalent posterior probabilities
+all.equal(
+  as.numeric(posterior_matrix),
+  as.numeric(posterior_legacy),
+  tolerance = 1e-7
+)
+
+all.equal(
+  as.numeric(posterior_matrix),
+  as.numeric(posterior_model),
+  tolerance = 1e-7
+)
+}
+\references{
+Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+}
+\seealso{
+\code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_probability]{view_probability()}},
+\code{\link[=view_on_mean]{view_on_mean()}}, \code{\link[=bind_views]{bind_views()}}, \code{\link[=relative_entropy]{relative_entropy()}},
+\code{\link[=entropy_solver_control]{entropy_solver_control()}}
 }

@@ -43,82 +43,183 @@ fit_max_residual <- function(fit) {
 
 #' Summarize a fitted FFP model
 #'
-#' `summary()` provides a compact overview of a fitted Fully Flexible
-#' Probabilities model, including the solver status, probability distortion,
-#' numerical residuals, and view satisfaction.
+#' Inspect the impact of the views on the prior distribution and assess
+#' the numerical accuracy of the Entropy Pooling solution.
 #'
-#' @param object An [ffp_fit] object.
-#' @param ... Additional arguments. Currently unused.
+#' @param object An `ffp_fit` object returned by [ffp_fit()].
 #'
-#' @return An object of class `summary_ffp_fit` containing:
-#'
-#' - `n_scenarios`: number of scenarios;
-#' - `n_views`: number of semantic views;
-#' - `status`: solver status;
-#' - `kl_divergence`: Kullback-Leibler divergence of the posterior relative to
-#'   the prior;
-#' - `max_residual`: largest normalization residual, equality residual, or
-#'   inequality violation;
-#' - `n_views_satisfied`: number of views satisfied within the solver
-#'   tolerance;
-#' - `n_inequalities`: number of compiled inequality constraints;
-#' - `n_binding`: number of inequality constraints that are numerically
-#'   binding.
+#' @param ... Additional arguments, currently unused.
 #'
 #' @details
+#' The summary provides an overview of the fitted model, including the
+#' solver status, relative entropy, numerical residuals, and satisfaction
+#' of the specified views.
 #'
-#' `kl_divergence` measures the probability distortion required to move from
-#' the prior to the fitted posterior and is equal to the Entropy Pooling
-#' objective
+#' @section Kullback-Leibler divergence:
+#'
+#' Let \eqn{\mathbf{p}} denote the prior probabilities and
+#' \eqn{\widetilde{\mathbf{p}}} the full-confidence posterior probabilities.
+#'
+#' The relative entropy of the posterior with respect to the prior is:
 #'
 #' \deqn{
-#' D_{\mathrm{KL}}(p \Vert q)
-#' =
-#' \sum_t p_t \log\left(\frac{p_t}{q_t}\right)
+#'   \mathcal{E}(\widetilde{\mathbf{p}}, \mathbf{p}) =
+#'   \sum_{j=1}^{J}
+#'   \widetilde p_j
+#'   \log\left(\frac{\widetilde p_j}{p_j}\right)
 #' }
 #'
-#' It is zero when the posterior is identical to the prior and increases as
-#' the fitted probability distribution moves farther away from the prior.
+#' This is the objective function minimized by Entropy Pooling.
 #'
-#' `max_residual` is a numerical diagnostic rather than a measure of economic
-#' disagreement with the views. It is the largest normalization residual,
-#' equality residual, or inequality violation remaining after optimization.
+#' A value of zero indicates that the prior already satisfies all views.
+#' Larger values indicate that incorporating the views requires a greater
+#' departure from the prior distribution in relative entropy terms.
 #'
-#' The summary is intentionally higher level than [ffp_diagnostics()].
-#' It reports whether the fitted views are satisfied and how many inequality
-#' constraints are binding without exposing the complete mathematical
-#' representation of the Entropy Pooling problem.
+#' @section Maximum residual:
 #'
-#' A view may generate more than one mathematical constraint. For example, a
-#' quantile target generates two inequalities. Consequently, `n_views` and
-#' `n_inequalities` describe different levels of the fitted model.
+#' The maximum residual is the largest numerical discrepancy remaining
+#' after optimization across three conditions:
 #'
-#' `n_binding` applies only to inequality constraints. Equality constraints
-#' are checked for satisfaction through their residuals but are not described
-#' as binding.
+#' - Probability normalization.
+#' - Equality constraints.
+#' - Inequality constraints.
 #'
-#' @examples
-#' scenarios <- data.frame(
-#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-#'   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
-#' )
+#' For an equality constraint, the residual is the absolute difference
+#' between its two sides. For an inequality constraint, only the amount
+#' by which the inequality is violated contributes to the residual.
 #'
-#' model <- ffp_model(scenarios) |>
-#'   ffp_prior(
-#'     prior_uniform()
-#'   ) |>
-#'   ffp_view(
-#'     view_mean(equity, target = 0.02),
-#'     view_quantile(inflation, target = 0.045, level = 0.80)
-#'   )
+#' A small residual indicates that the mathematical constraints are
+#' satisfied with high numerical accuracy.
 #'
-#' fit <- ffp_fit(model)
+#' The economic implications of the views can be examined separately
+#' using [ffp_stats()], [ffp_moments()], and [ffp_risk()].
 #'
-#' summary(fit)
+#' @section Views and binding constraints:
 #'
-#' @seealso [ffp_fit()], [ffp_probabilities()], [ffp_diagnostics()]
+#' A single view may generate several mathematical constraints.
+#'
+#' For example, a ranking view on four assets specifies an ordering
+#' of their posterior expected returns:
+#'
+#' \deqn{
+#'   \mathbb{E}_{\widetilde p}[X_1]
+#'   \geq \mathbb{E}_{\widetilde p}[X_2]
+#'   \geq \mathbb{E}_{\widetilde p}[X_3]
+#'   \geq \mathbb{E}_{\widetilde p}[X_4]
+#' }
+#'
+#' This ordering generates three inequality constraints, one for
+#' each consecutive pair of assets.
+#'
+#' An inequality is binding when its two sides are equal within the
+#' numerical tolerance used to fit the model. Otherwise, a satisfied
+#' inequality has positive slack.
+#'
+#' For a ranking view, a binding constraint means that two consecutive
+#' assets have equal posterior expected returns within numerical tolerance.
+#'
+#' An inequality violated under the prior may become satisfied with
+#' positive slack after incorporating the views. Adjusting scenario
+#' probabilities to satisfy one constraint can simultaneously satisfy
+#' other constraints.
+#'
+#' The binding count includes inequality constraints only.
+#'
+#' Use [ffp_diagnostics()] to inspect individual views and constraints,
+#' including their residuals, slack, and binding status.
+#'
+#' @return
+#' An object of class `summary_ffp_fit` containing:
+#'
+#' - `n_scenarios`: number of joint scenarios.
+#' - `n_views`: number of views specified in the model.
+#' - `status`: solver status.
+#' - `kl_divergence`: relative entropy of the posterior with respect
+#'   to the prior.
+#' - `max_residual`: largest normalization residual, equality residual,
+#'   or inequality violation.
+#' - `n_views_satisfied`: number of views satisfied within the numerical
+#'   tolerance used to fit the model.
+#' - `n_inequalities`: number of inequality constraints generated by
+#'   the views.
+#' - `n_binding`: number of binding inequality constraints.
+#'
+#' @seealso
+#' [ffp_fit()], [ffp_diagnostics()], [ffp_probabilities()],
+#' [relative_entropy()], [entropy_solver_control()]
 #'
 #' @export
+#'
+#' @examples
+#' ### Sector rotation ahead of an economic slowdown ###
+#' #
+#' # Consider twelve monthly return scenarios for four equity sectors.
+#' # Consumer staples and healthcare represent defensive sectors,
+#' # while industrials and consumer discretionary are more cyclical.
+#'
+#' sectors <- data.frame(
+#'   staples = c(
+#'     2.1, -0.7, 1.4, 0.9, 1.7, 0.4,
+#'     2.6, 0.5, -1.2, 1.8, 0.6, 1.3
+#'   ),
+#'   healthcare = c(
+#'     1.6, -1.3, 1.8, 0.2, 2.3, -0.6,
+#'     2.1, 0.8, -2.1, 1.1, 0.9, 1.5
+#'   ),
+#'   industrials = c(
+#'     3.4, -2.6, 2.6, 2.5, 4.1, -3.7,
+#'     3.3, 2.4, -4.5, 2.8, 0.3, 3.4
+#'   ),
+#'   discretionary = c(
+#'     4.5, -4.1, 2.8, 3.8, 5.4, -5.3,
+#'     4.3, 2.7, -6.4, 4.0, -0.9, 4.8
+#'   )
+#' ) / 100
+#'
+#' # Cyclical sectors have historically outperformed defensive sectors
+#' prior <- ffp_moments(sectors)
+#'
+#' sort(prior$mu, decreasing = TRUE)
+#'
+#' # A portfolio manager anticipates an economic slowdown and expects
+#' # defensive sectors to outperform cyclical sectors
+#' model <- ffp_model(sectors) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' fit <- model |>
+#'   ffp_view(
+#'     view_rank(
+#'       x = sectors,
+#'       order = c(
+#'         "staples",
+#'         "healthcare",
+#'         "industrials",
+#'         "discretionary"
+#'       )
+#'     )
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # A single ranking view generates three inequality constraints
+#' summary(fit)
+#'
+#' # Compare expected monthly returns before and after the sector rotation
+#' posterior <- ffp_moments(fit)
+#'
+#' cbind(
+#'   prior = prior$mu,
+#'   posterior = posterior$mu
+#' ) |>
+#'   round(6)
+#'
+#' # Inspect each pairwise ranking constraint
+#' constraints <- ffp_diagnostics(fit, level = "constraint")
+#'
+#' constraints[c("constraint", "slack", "binding", "satisfied")]
+#'
+#' # Healthcare and industrials have equal posterior expected returns.
+#' # Their ranking constraint is binding, while the remaining two
+#' # inequalities are satisfied with positive slack.
 summary.ffp_fit <- function(object, ...) {
 
   validate_ffp_fit(object)

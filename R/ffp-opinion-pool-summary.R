@@ -1,80 +1,152 @@
 # Opinion-pool summary ----------------------------------------------------
 
-#' Summarize an FFP opinion pool
+#' Summarize the impact of opinion pooling
 #'
-#' `summary.ffp_opinion_pool()` summarizes the effect of global opinion
-#' pooling on scenario probabilities.
+#' Measure how far the full-confidence and confidence-weighted posterior
+#' distributions move from the prior.
 #'
-#' The summary compares the full-confidence Entropy Pooling posterior with
-#' the final confidence-weighted posterior using two complementary measures:
+#' @param object An `ffp_opinion_pool` object returned by
+#'   [ffp_opinion_pooling()].
 #'
-#' - Kullback-Leibler divergence from the prior;
-#' - total probability mass reallocated relative to the prior.
-#'
-#' @param object An `ffp_opinion_pool` object.
 #' @param ... Additional arguments, currently unused.
 #'
-#' @return An object of class `summary_ffp_opinion_pool`.
-#'
 #' @details
-#' The probability mass reallocated by a distribution \eqn{p} relative to the
-#' prior \eqn{q} is defined as:
+#' The summary reports two complementary measures of the change in
+#' scenario probabilities.
+#'
+#' - **Probability mass reallocated** measures how much probability
+#'   is redistributed across scenarios.
+#' - **Kullback-Leibler divergence** measures the information gained
+#'   relative to the prior distribution.
+#'
+#' Both measures are zero when the distributions coincide.
+#'
+#' @section Probability mass reallocated:
+#'
+#' Let \eqn{\mathbf{p}} denote the prior probabilities and
+#' \eqn{\widetilde{\mathbf{p}}} the full-confidence posterior probabilities.
+#'
+#' The probability mass reallocated by Entropy Pooling is the total
+#' variation distance between the two distributions:
 #'
 #' \deqn{
-#' \frac{1}{2} \sum_t |p_t - q_t|
+#'   \operatorname{TV}(\widetilde{\mathbf{p}}, \mathbf{p}) =
+#'   \frac{1}{2}
+#'   \sum_{j=1}^{J}
+#'   \left| \widetilde p_j - p_j \right|
 #' }
 #'
-#' This is the total variation distance between the two discrete probability
-#' distributions.
+#' This quantity ranges from zero to one. A value of 0.10 means that
+#' 10 percent of the total probability mass has been redistributed
+#' across scenarios.
 #'
-#' This quantity can be interpreted as the total amount of scenario
-#' probability that must be reallocated to transform the prior into the
-#' corresponding posterior distribution.
+#' The factor of one-half avoids counting the same probability mass
+#' twice, once when it leaves a scenario and again when it enters
+#' another.
 #'
-#' Under global opinion pooling:
+#' @section Kullback-Leibler divergence:
+#'
+#' The relative entropy of the full-confidence posterior with respect
+#' to the prior is:
 #'
 #' \deqn{
-#' p_c = (1-c)q + c p_{\mathrm{full}}
+#'   \mathcal{E}(\widetilde{\mathbf{p}}, \mathbf{p}) =
+#'   \sum_{j=1}^{J}
+#'   \widetilde p_j
+#'   \log\left(\frac{\widetilde p_j}{p_j}\right)
 #' }
 #'
-#' so the reallocated probability mass satisfies:
+#' Relative entropy accounts for the size of each probability change
+#' in relation to the original probability of the scenario.
+#'
+#' Consequently, two views may redistribute the same amount of probability
+#' mass while producing substantially different relative entropies.
+#' Increasing the probability of a rare event can be particularly
+#' informative relative to the prior.
+#'
+#' @section Effect of confidence:
+#'
+#' Under linear opinion pooling, the confidence-weighted posterior is:
 #'
 #' \deqn{
-#' TV(p_c, q) = c TV(p_{\mathrm{full}}, q)
+#'   \mathbf{p}_c = (1-c)\mathbf{p} + c\widetilde{\mathbf{p}}
 #' }
 #'
-#' This exact proportionality is specific to the reallocated probability mass.
-#' Kullback-Leibler divergence is also reduced as confidence moves toward zero,
-#' but it does not generally scale linearly with `confidence`.
+#' The probability mass reallocated is directly proportional to the
+#' confidence level:
 #'
-#' The summary deliberately does not report solver convergence, residuals,
-#' constraint satisfaction, or binding inequalities. Those quantities belong
-#' to the underlying full-confidence [ffp_fit] object and can be inspected with
-#' [summary()] and [ffp_diagnostics()].
+#' \deqn{
+#'   \operatorname{TV}(\mathbf{p}_c, \mathbf{p}) =
+#'   c \operatorname{TV}(\widetilde{\mathbf{p}}, \mathbf{p})
+#' }
 #'
-#' @examples
-#' scenarios <- data.frame(
-#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06)
-#' )
+#' Relative entropy also decreases as confidence approaches zero,
+#' although the relationship is generally nonlinear.
 #'
-#' model <- ffp_model(scenarios) |>
-#'   ffp_prior(
-#'     prior_uniform()
-#'   ) |>
-#'   ffp_view(
-#'     view_mean(equity, target = 0.02)
-#'   )
+#' To inspect the numerical accuracy of the underlying Entropy Pooling
+#' solution, use [ffp_diagnostics()] on the original `ffp_fit` object.
 #'
-#' fit <- ffp_fit(model)
+#' @return
+#' An object of class `summary_ffp_opinion_pool` containing:
 #'
-#' pooled <- ffp_opinion_pooling(fit, confidence = 0.75)
-#'
-#' summary(pooled)
+#' - `n_scenarios`: number of joint scenarios.
+#' - `n_views`: number of views incorporated into the model.
+#' - `confidence`: confidence assigned to the views.
+#' - `kl_full_confidence`: relative entropy of the full-confidence
+#'   posterior with respect to the prior.
+#' - `kl_posterior`: relative entropy of the confidence-weighted
+#'   posterior with respect to the prior.
+#' - `mass_reallocated_full_confidence`: probability mass redistributed
+#'   under full confidence.
+#' - `mass_reallocated_posterior`: probability mass redistributed
+#'   after opinion pooling.
 #'
 #' @seealso
-#' [ffp_opinion_pooling()], [ffp_probabilities()], [ffp_diagnostics()]
+#' [ffp_opinion_pooling()], [ffp_probabilities()], [relative_entropy()],
+#' [ffp_diagnostics()]
 #'
 #' @export
+#'
+#' @examples
+#' # Three possible outcomes of the next monetary policy meeting
+#' # Interest rate changes are expressed in basis points
+#' scenarios <- data.frame(
+#'   rate_change = c(-25, 0, 25)
+#' )
+#'
+#' # Market-implied probabilities of a rate cut, no change and a hike
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_custom(c(0.40, 0.55, 0.05)))
+#'
+#' # A dovish economist raises the probability of a rate cut
+#' # from 40% to 50%. He has 50% confidence on this view:
+#' dovish <- model |>
+#'   ffp_view(
+#'     view_probability(rate_change < 0, target = 0.50)
+#'   ) |>
+#'   ffp_fit() |>
+#'   ffp_opinion_pooling(confidence = 0.50)
+#'
+#' # A hawkish economist raises the probability of a rate hike
+#' # from 5% to 15%. He has 50% confidence on this view:
+#' hawkish <- model |>
+#'   ffp_view(
+#'     view_probability(rate_change > 0, target = 0.15)
+#'   ) |>
+#'   ffp_fit() |>
+#'   ffp_opinion_pooling(confidence = 0.50)
+#'
+#' # Compare the impact of both views
+#' summary(dovish)
+#' summary(hawkish)
+#'
+#' # Both views redistribute the same probability mass.
+#' # The hawkish view produces a larger KL divergence because
+#' # it triples the original probability of a rate hike.
+#'
+#' # Inspect how individual scenario probabilities have changed
+#' ffp_probabilities(dovish)
+#' ffp_probabilities(hawkish)
 summary.ffp_opinion_pool <- function(object, ...) {
 
   validate_ffp_opinion_pool(object)

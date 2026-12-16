@@ -9,7 +9,9 @@
 \alias{ffp_moments.xts}
 \alias{ffp_moments.data.frame}
 \alias{ffp_moments.tbl_df}
-\title{Moments Under Flexible Probabilities}
+\alias{ffp_moments.ffp_fit}
+\alias{ffp_moments.ffp_opinion_pool}
+\title{Compute probability-weighted moments}
 \usage{
 ffp_moments(x, p = NULL)
 
@@ -26,100 +28,278 @@ ffp_moments(x, p = NULL)
 \method{ffp_moments}{data.frame}(x, p = NULL)
 
 \method{ffp_moments}{tbl_df}(x, p = NULL)
+
+\method{ffp_moments}{ffp_fit}(x, p = NULL)
+
+\method{ffp_moments}{ffp_opinion_pool}(x, p = NULL)
 }
 \arguments{
-\item{x}{Scenario data, an \link{ffp_fit} or \link{ffp_opinion_pooling}. Supported
-scenario inputs include numeric vectors, matrices, data frames, tibbles,
-ts, mts, and xts objects.}
+\item{x}{Scenario data, an \code{ffp_fit} object, or an \code{ffp_opinion_pool}
+object. Supported scenario inputs include numeric vectors, matrices,
+data frames, tibbles, \code{ts}, \code{mts}, and \code{xts} objects.
+For data frames and tibbles, only numeric columns are included.}
 
-\item{p}{An optional probability vector. It may be an \code{ffp} object or a
-numeric vector that can be converted to \code{ffp}. If \code{NULL}, equal
-probabilities are used for scenario data. Do not supply \code{p} when \code{x} is
-an \link{ffp_fit} or \link{ffp_opinion_pooling}.}
+\item{p}{An optional vector of scenario probabilities. Supply an
+\code{ffp} object or a numeric vector of non-negative probabilities
+that sum to one, with one probability per scenario.
+If \code{NULL}, scenario data receive equal probabilities.
+When \code{x} is an \code{ffp_fit} or \code{ffp_opinion_pool} object, probabilities
+are obtained directly from the object and \code{p} must be omitted.}
 }
 \value{
-A list with two elements:
+A list containing two elements:
 \itemize{
-\item \code{mu}: the probability-weighted mean vector;
-\item \code{sigma}: the probability-weighted covariance matrix.
+\item \code{mu}: a numeric vector of probability-weighted means.
+\item \code{sigma}: a numeric matrix of probability-weighted covariances.
 }
 
-Variable names are preserved in \code{mu} and \code{sigma} when available.
+Variable names are preserved in both elements when available.
 }
 \description{
-Computes the probability-weighted mean vector and covariance matrix of a
-scenario distribution.
+Estimate the expected values and covariance matrix of a joint
+scenario distribution under flexible probabilities.
 }
 \details{
-\code{ffp_moments()} can be used directly with scenario data and flexible
-probabilities, or with fitted FFP objects. When an \link{ffp_fit} is supplied,
-the fitted posterior probabilities are used automatically. For
-\link{ffp_opinion_pooling} the confidence-weighted posterior is used.
+Let \eqn{\mathbf{x}_j} denote the joint realization of \eqn{N}
+variables in scenario \eqn{j}, and let \eqn{p_j} denote its
+associated probability.
 
-Let \eqn{x_t} denote the vector of variables in scenario \eqn{t} and
-\eqn{p_t} its probability. The weighted mean is:
+The probability-weighted mean vector is:
 
 \deqn{
-\mu = \sum_t p_t x_t
+  \boldsymbol{\mu}_p =
+  \sum_{j=1}^{J}
+  p_j \mathbf{x}_j.
 }
 
-The covariance matrix is:
+The corresponding covariance matrix is:
 
 \deqn{
-\Sigma =
-\sum_t
-p_t
-(x_t - \mu)
-(x_t - \mu)^\top
+  \boldsymbol{\Sigma}_p =
+  \sum_{j=1}^{J}
+  p_j
+  (\mathbf{x}_j - \boldsymbol{\mu}_p)
+  (\mathbf{x}_j - \boldsymbol{\mu}_p)^\top
 }
 
-This is the covariance matrix of the probability distribution itself. No
-degrees-of-freedom correction is applied, so the calculation corresponds to
-the maximum-likelihood convention used by \code{stats::cov.wt(method = "ML")}
-rather than the usual unbiased sample covariance estimator.
+These expressions describe the moments of the scenario distribution
+itself. No degrees-of-freedom correction is applied.
 
-For data frames and tibbles only numeric columns are included.
+Under equal probabilities, the covariance matrix therefore uses
+\eqn{J} as its denominator. This convention corresponds to
+\code{\link[stats:cov.wt]{stats::cov.wt()}} with \code{method = "ML"}.
 }
-\section{Fitted FFP objects}{
+\section{Fitted models}{
 
 
-For an \link{ffp_fit}, \code{ffp_moments()} evaluates the moments using the
-full-confidence posterior probabilities produced by \code{\link[=ffp_fit]{ffp_fit()}}.
+The probability distribution used to compute the moments depends
+on the supplied object.
+\itemize{
+\item Scenario data use the probabilities supplied through \code{p}, or equal
+probabilities when \code{p} is omitted.
+\item An \code{ffp_fit} object uses the full-confidence posterior probabilities
+\eqn{\widetilde{\mathbf{p}}}.
+\item An \code{ffp_opinion_pool} object uses the confidence-weighted posterior
+probabilities \eqn{\mathbf{p}_c}.
+}
 
-For \link{ffp_opinion_pooling}, it instead uses the confidence-weighted posterior
-produced by \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+Because probabilities are assigned to joint scenarios, a view on
+one variable can affect the expected values, variances, and
+covariances of other variables.
+}
 
-In both cases the scenario support is taken directly from the underlying
-fitted model, so an external probability vector must not be supplied.
+\section{Portfolio construction}{
+
+
+When scenario variables represent asset returns, their probability-
+weighted moments can be used directly in portfolio optimization.
+
+For a portfolio with weights \eqn{\mathbf{w}}, the expected return
+and variance are
+
+\deqn{
+  \mathbb{E}_p[R_{\mathrm{portfolio}}] =
+  \mathbf{w}^\top \boldsymbol{\mu}_p
+}
+
+and
+
+\deqn{
+  \operatorname{Var}_p(R_{\mathrm{portfolio}}) =
+  \mathbf{w}^\top
+  \boldsymbol{\Sigma}_p
+  \mathbf{w}.
+}
+
+The efficient frontier consists of portfolios offering the highest
+expected return for a given level of risk.
+
+An investor with mean-variance preferences and risk aversion
+\eqn{\gamma > 0} may select a portfolio by maximizing
+
+\deqn{
+  \mathbf{w}^\top \boldsymbol{\mu}_p
+  -
+  \frac{\gamma}{2}
+  \mathbf{w}^\top
+  \boldsymbol{\Sigma}_p
+  \mathbf{w}.
+}
+
+Changing scenario probabilities can affect both expected returns
+and covariances. Consequently, incorporating a view may shift the
+entire efficient frontier, even when the view concerns a variable
+outside the investment universe.
 }
 
 \examples{
-scenarios <- data.frame(
-  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-  bonds = c(0.03, 0.02, 0.01, 0.00, -0.01)
-)
+# Inflation expectations and bond allocation
+#
+# Suppose a portfolio manager considers eight possible annual
+# return scenarios for nominal and inflation-linked bonds.
 
-# Equal-probability moments
-ffp_moments(scenarios)
+returns <- data.frame(
+  nominal = c(11, 9, 7, 6, 5, 4, -1, -5),
+  linked = c(2, 4, 1, 6, -2, 3, 5, 9)
+) / 100
 
-# Flexible-probability moments
-p <- c(0.10, 0.15, 0.20, 0.25, 0.30)
+# Annual inflation associated with each return scenario
+inflation <- c(1.5, 2, 2.5, 3, 3.5, 4, 5.5, 7) / 100
 
-ffp_moments(scenarios, p = p)
+# 1. Prior moments ---------------------------------------------------
 
-# Posterior moments from a fitted model
-fit <- scenarios |>
-  ffp_model() |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
+# Compute moments under equal probabilities
+prior <- ffp_moments(returns)
+
+prior$mu
+prior$sigma
+
+# Alternatively, supply scenario probabilities directly
+p <- c(0.05, 0.10, 0.10, 0.15, 0.15, 0.15, 0.15, 0.15)
+
+ffp_moments(returns, p = p)
+
+# 2. Incorporate inflation expectations -----------------------------
+
+# Under equal probabilities, inflation exceeds 5\% in two
+# of the eight scenarios
+model <- ffp_model(returns) |>
+  ffp_prior(prior_uniform())
+
+# Suppose the manager assigns a 50\% probability to this event
+fit <- model |>
   ffp_view(
-    view_mean(equity, target = 0.02)
+    view_probability(inflation > 0.05, target = 0.50)
   ) |>
   ffp_fit()
 
-ffp_moments(fit)
+# Consider a confidence level of 50\% in the inflation view
+pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
+
+full_confidence <- ffp_moments(fit)
+confidence_weighted <- ffp_moments(pooled)
+
+# 3. Compare distribution moments -----------------------------------
+
+cbind(
+  prior = prior$mu,
+  confidence_weighted = confidence_weighted$mu,
+  full_confidence = full_confidence$mu
+)
+
+prior$sigma
+confidence_weighted$sigma
+full_confidence$sigma
+
+# 4. Construct the portfolio opportunity sets -----------------------
+
+# Consider a fully invested, long-only portfolio of the two bonds.
+# Evaluate allocations in increments of one percentage point and
+# include the minimum-variance portfolio explicitly.
+portfolio_set <- function(moments, risk_aversion = 8) {
+  mu <- moments$mu
+  sigma <- moments$sigma
+  # Minimum-variance weight of inflation-linked bonds
+  spread_variance <- sigma[1, 1] + sigma[2, 2] - 2 * sigma[1, 2]
+  min_variance_weight <- (sigma[1, 1] - sigma[1, 2]) / spread_variance
+  min_variance_weight <- max(0, min(1, min_variance_weight))
+  linked <- sort(unique(c(seq(0, 1, by = 0.01), min_variance_weight)))
+  weights <- cbind(nominal = 1 - linked, linked = linked)
+  # Portfolio moments
+  expected_return <- drop(weights \%*\% mu)
+  variance <- rowSums((weights \%*\% sigma) * weights)
+  # Mean-variance preferences
+  utility <- expected_return - risk_aversion * variance / 2
+  # The efficient frontier extends from the minimum-variance
+  # portfolio toward the asset with the higher expected return
+  efficient <- (linked - min_variance_weight) * (mu[2] - mu[1]) >= 0
+  data.frame(
+    nominal = 1 - linked,
+    linked = linked,
+    expected_return = expected_return,
+    volatility = sqrt(variance),
+    efficient = efficient,
+    optimal = seq_along(linked) == which.max(utility)
+  )
+}
+
+# Construct the opportunity set under each probability distribution
+portfolios <- dplyr::bind_rows(
+  "Prior" = portfolio_set(prior),
+  "Confidence-weighted posterior" = portfolio_set(confidence_weighted),
+  "Full-confidence posterior" = portfolio_set(full_confidence),
+  .id = "distribution"
+)
+
+portfolios$distribution <- factor(
+  portfolios$distribution,
+  levels = c("Prior", "Confidence-weighted posterior", "Full-confidence posterior")
+)
+
+# 5. Compare optimal allocations ------------------------------------
+
+optimal <- portfolios[portfolios$optimal, ]
+optimal[c("distribution", "nominal", "linked", "expected_return", "volatility")]
+
+# 6. Visualize the efficient frontiers ------------------------------
+
+library(ggplot2)
+
+ggplot(
+  portfolios,
+  aes(x = volatility, y = expected_return, colour = distribution)
+) +
+  geom_path(alpha = 0.20) +
+  geom_path(data = portfolios[portfolios$efficient, ], linewidth = 1.1) +
+  geom_point(data = optimal, size = 3.5) +
+  scale_colour_manual(
+    values = c(
+      "Prior" = "#3366A6",
+      "Confidence-weighted posterior" = "#D98C10",
+      "Full-confidence posterior" = "#16856B"
+    )
+  ) +
+  scale_x_continuous(labels = scales::label_percent(accuracy = 0.1)) +
+  scale_y_continuous(labels = scales::label_percent(accuracy = 0.1)) +
+  labs(
+    title    = "Inflation expectations and the efficient frontier",
+    subtitle = "Nominal and inflation-linked bonds",
+    x = "Annual volatility",
+    y = "Expected annual return",
+    colour = NULL,
+    caption = paste(
+      "Solid curves represent efficient portfolios.",
+      "Points indicate maximum-utility allocations."
+    )
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
 }
 \seealso{
-\code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}
+\code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ffp_risk]{ffp_risk()}}, \code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}},
+\code{\link[stats:cov.wt]{stats::cov.wt()}}
 }

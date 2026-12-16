@@ -2,102 +2,105 @@
 % Please edit documentation in R/ffp-probabilities.R
 \name{ffp_probabilities}
 \alias{ffp_probabilities}
-\title{Extract FFP probabilities}
+\title{Extract scenario probabilities}
 \usage{
 ffp_probabilities(fit)
 }
 \arguments{
-\item{fit}{An \link{ffp_fit} object or an \code{ffp_opinion_pool} object.}
+\item{fit}{An \code{\link[=ffp_fit]{ffp_fit()}} or \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} result.}
 }
 \value{
-For an \link{ffp_fit} object, a tibble with one row per scenario and exactly
-five columns:
+A tibble with one row per scenario and the following columns:
 \itemize{
-\item \code{scenario}: one-based scenario position;
-\item \code{index}: the original scenario index, when available, or \code{NA} otherwise;
-\item \code{prior}: prior scenario probability;
-\item \code{full_confidence}: full-confidence posterior from Entropy Pooling;
-\item \code{difference}: full-confidence posterior minus prior probability.
+\item \code{scenario}: scenario position in the original data.
+\item \code{index}: original scenario index, when available, or \code{NA} otherwise.
+\item \code{prior}: prior probability, \eqn{p_j}.
+\item \code{full_confidence}: full-confidence posterior probability,
+\eqn{\widetilde p_j}.
+\item \code{difference}: change in probability, \eqn{\widetilde p_j - p_j}.
 }
 
-For an \code{ffp_opinion_pool} object, the same five columns are returned,
-followed by:
+For an \code{ffp_opinion_pool} object, an additional column is returned:
 \itemize{
-\item \code{posterior}: confidence-weighted posterior probability.
+\item \code{posterior}: confidence-weighted posterior probability,
+\eqn{p_{c,j}}.
 }
 }
 \description{
-\code{ffp_probabilities()} extracts the probability path associated with each
-scenario from fitted Fully Flexible Probabilities objects and
-opinion-pooled distributions.
+Compare the probabilities assigned to each scenario before and after
+incorporating views.
 }
 \details{
-For an \link{ffp_fit} object, the function compares the prior with the
-full-confidence posterior obtained by Entropy Pooling.
+Let \eqn{p_j} denote the prior probability of scenario \eqn{j} and
+\eqn{\widetilde p_j} its full-confidence posterior probability.
 
-For an \code{ffp_opinion_pool} object, the function preserves the same columns
-and appends the confidence-weighted posterior as the final column.
-
-Fully Flexible Probabilities keep the original joint scenarios fixed and
-modify only the probabilities assigned to them.
-
-For an \link{ffp_fit} object, \code{full_confidence} is the posterior obtained by
-solving the Entropy Pooling problem under full confidence in the views.
-
-For an \code{ffp_opinion_pool} object, \code{posterior} is obtained by global opinion
-pooling:
+The change in probability assigned to each scenario is:
 
 \deqn{
-p_c = (1-c)q + c p_{\mathrm{full}}
+  \Delta p_j = \widetilde p_j - p_j
 }
 
-where \eqn{q} is the prior, \eqn{p_{\mathrm{full}}} is the full-confidence
-posterior, and \eqn{c} is the global confidence level.
+Positive values identify scenarios that gain probability after
+incorporating the views. Negative values identify scenarios that
+lose probability.
 
-\code{difference} always means:
+Since both distributions have unit probability mass:
 
 \deqn{
-p_{\mathrm{full}, t} - q_t
+  \sum_{j=1}^{J} \Delta p_j = 0
 }
 
-Its meaning does not change after opinion pooling.
+When opinion pooling is applied with confidence \eqn{c}, the
+confidence-weighted posterior probability is:
 
-Therefore, for an \code{ffp_opinion_pool}, \code{difference} continues to describe the
-full-confidence Entropy Pooling update rather than the final
-confidence-weighted posterior. The latter is reported separately in
-\code{posterior}.
+\deqn{
+  p_{c,j} = (1-c)p_j + c\widetilde p_j
+}
 
-When an index was identified by \code{\link[=ffp_model]{ffp_model()}}, its original values and class
-are preserved in the \code{index} column. When no index is available, \code{index}
-contains \code{NA_real_} for every scenario.
-
-The function deliberately does not report posterior-to-prior ratios.
-Exact zero prior probabilities are valid in FFP models, so such ratios are
-not generally defined.
+The \code{difference} column always measures the full-confidence probability
+update. The confidence-weighted change can be obtained by subtracting
+\code{prior} from \code{posterior}.
 }
 \examples{
+# Ten historical scenarios for annual GDP growth
 scenarios <- data.frame(
-  date = as.Date("2026-01-01") + 0:4,
-  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06)
+  year = as.Date(paste0(2010:2019, "-12-31")),
+  gdp_growth = c(
+    0.030, 0.025, -0.015, 0.018, 0.022,
+    0.035, 0.012, -0.025, 0.028, 0.020
+  )
 )
 
+# Under a uniform prior, two out of ten scenarios imply a recession
 model <- ffp_model(scenarios) |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
+  ffp_prior(prior_uniform())
+
+# Increase the probability of a recession from 20\% to 50\%
+fit <- model |>
   ffp_view(
-    view_mean(equity, target = 0.02)
-  )
+    view_probability(gdp_growth < 0, target = 0.50)
+  ) |>
+  ffp_fit()
 
-fit <- ffp_fit(model)
-
+# Inspect how probability is redistributed across scenarios
 ffp_probabilities(fit)
 
-pooled <- ffp_opinion_pooling(fit, confidence = 0.5)
+# Assign 50\% confidence to the recession view
+pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 
-ffp_probabilities(pooled)
+probabilities <- ffp_probabilities(pooled)
+probabilities
+
+# Compare recession probabilities across the three distributions
+recession <- scenarios$gdp_growth < 0
+
+c(
+  prior = sum(probabilities$prior[recession]),
+  full_confidence = sum(probabilities$full_confidence[recession]),
+  posterior = sum(probabilities$posterior[recession])
+)
 
 }
 \seealso{
-\code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}
+\code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ens]{ens()}}
 }

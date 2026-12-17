@@ -93,7 +93,7 @@ Each scenario belongs to exactly one interval, so that:
 \sum_{k=1}^{K} m_k = 1
 }
 
-By default, the number of intervals is:
+By default, the number of intervals is
 
 \deqn{
 K = \max\left(1,

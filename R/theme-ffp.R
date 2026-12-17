@@ -7,6 +7,8 @@
 #'
 #' @return A complete ggplot2 theme.
 #'
+#' @seealso [scale_colour_ffp()] for probability distribution colours.
+#'
 #' @export
 #'
 #' @examples
@@ -28,7 +30,6 @@
 #'   ) +
 #'   theme_ffp()
 theme_ffp <- function(base_size = 11, base_family = "sans") {
-
   ggplot2::theme_minimal(
     base_size = base_size,
     base_family = base_family
@@ -73,6 +74,8 @@ theme_ffp <- function(base_size = 11, base_family = "sans") {
         hjust = 0
       ),
       legend.position = "bottom",
+      legend.justification.top = "left",
+      legend.box.spacing = grid::unit(6, "pt"),
       legend.title = ggplot2::element_text(
         face = "bold"
       ),

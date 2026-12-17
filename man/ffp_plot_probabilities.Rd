@@ -4,19 +4,29 @@
 \alias{ffp_plot_probabilities}
 \title{Plot Scenario Probabilities}
 \usage{
-ffp_plot_probabilities(object, distributions = NULL, facet = TRUE, ...)
+ffp_plot_probabilities(
+  object,
+  distributions = NULL,
+  facet = TRUE,
+  show_info = TRUE,
+  ...
+)
 }
 \arguments{
 \item{object}{An \code{\link[=ffp_model]{ffp_model()}} object with an assigned prior,
 an \code{\link[=ffp_fit]{ffp_fit()}} object, or an \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} object.}
 
 \item{distributions}{An optional character vector selecting the
-probability distributions to display. Available values are
-\code{"prior"}, \code{"full_confidence"}, and \code{"posterior"}.
-When \code{NULL}, all available distributions are displayed.}
+distributions to display. Available values are \code{"prior"},
+\code{"full_confidence"}, and \code{"posterior"}. When \code{NULL}, all available
+distributions are displayed.}
 
-\item{facet}{A logical value indicating whether distributions
-should be displayed in separate panels. Defaults to \code{TRUE}.}
+\item{facet}{A logical value indicating whether to display distributions
+in separate panels. Defaults to \code{TRUE}.}
+
+\item{show_info}{A logical value indicating whether to display the
+number of scenarios, the effective number of scenarios (ENS), and
+summary statistics of the scenario probabilities. Defaults to \code{TRUE}.}
 
 \item{...}{Additional arguments. Currently unused.}
 }
@@ -24,98 +34,115 @@ should be displayed in separate panels. Defaults to \code{TRUE}.}
 A \code{ggplot} object.
 }
 \description{
-Visualize how probability is distributed across scenarios and
-how scenario weights change when views are incorporated.
+Visualize how views change the probability assigned to each scenario.
 }
 \details{
-Each point along a line represents the probability assigned to
-an individual scenario.
+Each point along a line represents the probability assigned to an
+individual scenario.
 
 When a complete, unique temporal index is available, probabilities
 are plotted against their corresponding dates. Otherwise, the
 horizontal axis represents scenario positions.
 
-The available distributions depend on the modeling stage:
+The available distributions depend on the modeling stage.
 \itemize{
 \item An \code{ffp_model} displays the prior probabilities.
-\item An \code{ffp_fit} also includes the full-confidence posterior.
-\item An \code{ffp_opinion_pool} additionally includes the
-confidence-weighted posterior.
+\item An \code{ffp_fit} also includes the probabilities implied by the views
+under full confidence.
+\item An \code{ffp_opinion_pool} additionally includes the confidence-weighted
+posterior probabilities.
 }
 
 Separate panels share the same probability scale to facilitate
 comparisons across distributions.
+
+When \code{show_info = TRUE}, the mean, median, and standard deviation
+describe the scenario probabilities. These statistics summarize
+how probability is distributed across scenarios.
+
+Use \code{\link[=theme_ffp]{theme_ffp()}} and \code{\link[=scale_colour_ffp]{scale_colour_ffp()}} to customize the appearance
+of the plot.
 }
 \examples{
-# Simulate exchange rate returns with a period of elevated volatility
-set.seed(123)
+library(ggplot2)
 
-n <- 500
-
+# Hypothetical weekly withdrawals from natural gas storage,
+# measured in billion cubic feet (Bcf)
 scenarios <- data.frame(
-  date = as.Date("2023-01-01") + seq_len(n) - 1L,
-  fx = c(
-    rnorm(200, mean = 0.0002, sd = 0.006),
-    rnorm(100, mean = 0.0015, sd = 0.020),
-    rnorm(200, mean = 0.0002, sd = 0.008)
+  date = seq(
+    from = as.Date("2025-11-07"),
+    by = "week",
+    length.out = 24
+  ),
+  withdrawal = c(
+    84,  92, 117, 161, 138, 104,
+    173, 112, 98, 126, 142, 109,
+    158, 130, 121, 101, 96, 89,
+    122, 114, 100, 93, 75, 79
   )
 )
 
-# Positive returns represent depreciation of the domestic currency
-
-# Assign equal probability to all observations
-model <- ffp_model(scenarios) |>
-  ffp_prior(prior_uniform())
-
-ffp_plot_probabilities(model)
-
 # Give greater weight to recent observations
 model <- ffp_model(scenarios) |>
-  ffp_prior(prior_exp_decay(half_life = 100))
+  ffp_prior(prior_exp_decay(half_life = 12))
 
 ffp_plot_probabilities(model)
 
-# A currency strategist assigns a 15\% probability to a daily
-# depreciation greater than 2\%
+# Suppose an energy analyst expects colder weather and assigns
+# a 30\% probability to weekly withdrawals exceeding 150 Bcf
 fit <- model |>
   ffp_view(
-    view_probability(fx > 0.02, target = 0.15)
+    view_probability(withdrawal > 150, target = 0.30)
   ) |>
   ffp_fit()
 
-# Identify the scenarios that receive greater probability
-ffp_plot_probabilities(fit)
+# Identify the weeks that receive greater probability
+ffp_plot_probabilities(fit) +
+  theme_ffp() +
+  scale_colour_ffp()
 
-# Assign 60\% confidence to the strategist's assessment
-pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
+# Assign 50\% confidence to the analyst's assessment
+pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 
-ffp_plot_probabilities(pooled)
+# Compare the three distributions on a common probability scale
+ffp_plot_probabilities(pooled) +
+  theme_ffp() +
+  scale_colour_ffp()
 
-# Compare the prior and confidence-weighted posterior
-ffp_plot_probabilities(
-  pooled,
-  distributions = c("prior", "posterior")
-)
-
-# Overlay the selected distributions
+# Overlay the prior and the confidence-weighted posterior
 ffp_plot_probabilities(
   pooled,
   distributions = c("prior", "posterior"),
   facet = FALSE
+) +
+  theme_ffp() +
+  scale_colour_ffp(palette = "institutional")
+
+# Estimate the probability of a large withdrawal under
+# each distribution
+large_withdrawal <- scenarios$withdrawal > 150
+
+probabilities <- ffp_probabilities(pooled)
+
+c(
+  prior = sum(probabilities$prior[large_withdrawal]),
+  full_confidence = sum(probabilities$full_confidence[large_withdrawal]),
+  posterior = sum(probabilities$posterior[large_withdrawal])
 )
 
-#' # Customize the plot with ggplot2
-ffp_plot_probabilities(pooled) +
+# Customize the plot for a research report
+ffp_plot_probabilities(
+  pooled,
+  facet = FALSE,
+  show_info = FALSE
+) +
   labs(
-    title = "Exchange rate depreciation risk",
-    subtitle = "Scenario probabilities under alternative distributions",
-    caption = "Source: Simulated data"
+    title = "Natural gas storage risk",
+    subtitle = "Scenario probabilities under a colder winter outlook",
+    caption = "Source: Hypothetical weekly withdrawals"
   ) +
-  theme(
-    plot.title = element_text(face = "bold", size = 14),
-    plot.subtitle = element_text(color = "grey40"),
-    panel.spacing.y = grid::unit(1, "lines")
-  )
+  theme_classic() +
+  scale_colour_brewer(palette = "Dark2")
 }
 \seealso{
 \code{\link[=ffp_probabilities]{ffp_probabilities()}} for the underlying scenario probabilities.

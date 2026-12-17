@@ -62,7 +62,7 @@
 #' \sum_{k=1}^{K} m_k = 1
 #' }
 #'
-#' By default, the number of intervals is:
+#' By default, the number of intervals is
 #'
 #' \deqn{
 #' K = \max\left(1,
@@ -266,7 +266,6 @@ ffp_plot_distribution <- function(
     feature = feature
   )
 
-  histogram <- NULL
   bandwidth <- NULL
 
   if (type == "histogram") {
@@ -332,13 +331,13 @@ ffp_plot_distribution <- function(
     selected = selected,
     statistics = statistics,
     quantiles = quantiles,
-    bandwidth = bandwidth,
-    histogram = histogram
+    bandwidth = bandwidth
   )
 
   add_distribution_markers(
     plot = plot,
     markers = markers,
+    type = type,
     hide_colour = facet || length(selected) == 1L
   )
 }
@@ -421,8 +420,7 @@ distribution_plot_markers <- function(
     selected,
     statistics,
     quantiles,
-    bandwidth,
-    histogram
+    bandwidth
 ) {
   labels <- unname(
     distribution_plot_statistic_labels(
@@ -472,29 +470,8 @@ distribution_plot_markers <- function(
       value = unname(positions)
     )
 
-    if (!is.null(histogram)) {
-      bins <- histogram[
-        histogram$distribution == key,
-      ]
-
-      bins <- bins[order(bins$bin), ]
-
-      breaks <- c(
-        bins$lower,
-        bins$upper[[nrow(bins)]]
-      )
-
-      index <- cut(
-        data$value,
-        breaks = breaks,
-        labels = FALSE,
-        include.lowest = TRUE,
-        right = TRUE
-      )
-
-      data$height <- bins$mass[index]
-    } else {
-      data$height <- weighted_density_at(
+    if (!is.null(bandwidth)) {
+      data$density <- weighted_density_at(
         values = values,
         probabilities = p,
         x = data$value,
@@ -522,8 +499,45 @@ distribution_plot_markers <- function(
 add_distribution_markers <- function(
     plot,
     markers,
+    type,
     hide_colour
 ) {
+  if (type == "histogram") {
+    plot <- plot +
+      ggplot2::geom_vline(
+        data = markers,
+        mapping = ggplot2::aes(
+          xintercept = .data$value,
+          colour = .data$distribution,
+          linetype = .data$statistic
+        ),
+        linewidth = 0.5,
+        show.legend = c(
+          colour = FALSE,
+          linetype = TRUE
+        )
+      )
+  } else {
+    plot <- plot +
+      ggplot2::geom_segment(
+        data = markers,
+        mapping = ggplot2::aes(
+          x = .data$value,
+          xend = .data$value,
+          y = 0,
+          yend = .data$density,
+          colour = .data$distribution,
+          linetype = .data$statistic
+        ),
+        inherit.aes = FALSE,
+        linewidth = 0.5,
+        show.legend = c(
+          colour = FALSE,
+          linetype = TRUE
+        )
+      )
+  }
+
   styles <- c(
     "dashed",
     "dotted",
@@ -533,23 +547,6 @@ add_distribution_markers <- function(
   )
 
   plot <- plot +
-    ggplot2::geom_segment(
-      data = markers,
-      mapping = ggplot2::aes(
-        x = .data$value,
-        xend = .data$value,
-        y = 0,
-        yend = .data$height,
-        colour = .data$distribution,
-        linetype = .data$statistic
-      ),
-      inherit.aes = FALSE,
-      linewidth = 0.5,
-      show.legend = c(
-        colour = FALSE,
-        linetype = TRUE
-      )
-    ) +
     ggplot2::scale_linetype_manual(
       name = NULL,
       values = rep_len(

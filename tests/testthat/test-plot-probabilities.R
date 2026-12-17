@@ -35,16 +35,24 @@ make_probability_plot_pool <- function(confidence = 0.60) {
 }
 
 
+probability_grobs <- function(plot) {
+  tree <- grid::grid.force(
+    ggplot2::ggplotGrob(plot)
+  )
+
+  grid::grid.ls(
+    tree,
+    print = FALSE
+  )$name
+}
+
+
 # Output contract ---------------------------------------------------------
 
-test_that("ffp_plot_probabilities returns ggplot objects", {
+test_that("probability plots return valid ggplot objects", {
   model <- make_probability_plot_model()
   fit <- make_probability_plot_fit()
-
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0.60
-  )
+  pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
 
   objects <- list(model, fit, pooled)
 
@@ -53,46 +61,24 @@ test_that("ffp_plot_probabilities returns ggplot objects", {
 
     expect_true(inherits(plot, "ggplot"))
 
+    expect_length(plot$layers, 1L)
+
+    expect_true(
+      inherits(plot$layers[[1L]]$geom, "GeomLine")
+    )
+
     expect_no_error(
       ggplot2::ggplot_build(plot)
+    )
+
+    expect_no_error(
+      ggplot2::ggplotGrob(plot)
     )
   })
 })
 
 
-test_that("probability plots use line geometries", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
-  )
-
-  expect_length(plot$layers, 1L)
-
-  expect_true(
-    inherits(plot$layers[[1L]]$geom, "GeomLine")
-  )
-})
-
-
-test_that("plot data contains one observation per scenario and distribution", {
-  model <- make_probability_plot_model()
-  fit <- make_probability_plot_fit()
-
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0.60
-  )
-
-  model_plot <- ffp_plot_probabilities(model)
-  fit_plot <- ffp_plot_probabilities(fit)
-  pooled_plot <- ffp_plot_probabilities(pooled)
-
-  expect_identical(nrow(model_plot$data), 10L)
-  expect_identical(nrow(fit_plot$data), 20L)
-  expect_identical(nrow(pooled_plot$data), 30L)
-})
-
-
-test_that("plot data contains the expected variables", {
+test_that("probability plots contain the expected variables", {
   plot <- ffp_plot_probabilities(
     make_probability_plot_pool()
   )
@@ -110,52 +96,53 @@ test_that("plot data contains the expected variables", {
 
   expect_type(plot$data$probability, "double")
   expect_true(is.factor(plot$data$distribution))
+
+  expect_identical(
+    plot$labels$title,
+    "Scenario probabilities"
+  )
+
+  expect_identical(
+    plot$labels$y,
+    "Probability"
+  )
 })
 
 
 # Automatic distribution selection ---------------------------------------
 
-test_that("models display only the prior distribution", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_model()
-  )
+test_that("available distributions reflect the modeling stage", {
+  model <- make_probability_plot_model()
+  fit <- make_probability_plot_fit()
+  pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
 
-  expect_identical(
-    levels(plot$data$distribution),
-    "prior"
-  )
+  objects <- list(model, fit, pooled)
 
-  expect_true(
-    all(plot$data$distribution == "prior")
-  )
-})
-
-
-test_that("fitted models display prior and full-confidence distributions", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_fit()
-  )
-
-  expect_identical(
-    levels(plot$data$distribution),
-    c("prior", "full_confidence")
-  )
-
-  expect_false(
-    any(plot$data$distribution == "posterior")
-  )
-})
-
-
-test_that("opinion pools display all available distributions", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
-  )
-
-  expect_identical(
-    levels(plot$data$distribution),
+  expected <- list(
+    "prior",
+    c("prior", "full_confidence"),
     c("prior", "full_confidence", "posterior")
   )
+
+  purrr::walk2(objects, expected, function(object, distributions) {
+    plot <- ffp_plot_probabilities(object)
+
+    expect_identical(
+      levels(plot$data$distribution),
+      distributions
+    )
+
+    expect_equal(
+      nrow(plot$data),
+      10L * length(distributions)
+    )
+
+    expect_false(anyNA(plot$data$probability))
+
+    expect_true(
+      all(is.finite(plot$data$probability))
+    )
+  })
 })
 
 
@@ -171,25 +158,6 @@ test_that("pending views do not introduce unavailable distributions", {
     levels(plot$data$distribution),
     "prior"
   )
-})
-
-
-test_that("unavailable probabilities are excluded from plot data", {
-  model <- make_probability_plot_model()
-  fit <- make_probability_plot_fit()
-  pooled <- make_probability_plot_pool()
-
-  objects <- list(model, fit, pooled)
-
-  purrr::walk(objects, function(object) {
-    plot <- ffp_plot_probabilities(object)
-
-    expect_false(anyNA(plot$data$probability))
-
-    expect_true(
-      all(is.finite(plot$data$probability))
-    )
-  })
 })
 
 
@@ -211,47 +179,28 @@ test_that("plotted probabilities agree with ffp_probabilities", {
   purrr::walk(distributions, function(distribution) {
     selected <- plot$data$distribution == distribution
 
+    weights <- plot$data$probability[selected]
+
     expect_identical(
       plot$data$scenario[selected],
       probabilities$scenario
     )
 
     expect_equal(
-      plot$data$probability[selected],
+      weights,
       probabilities[[distribution]],
       tolerance = 1e-12
     )
-  })
-})
 
-
-test_that("each plotted distribution sums to one", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
-  )
-
-  totals <- plot$data |>
-    dplyr::group_by(distribution) |>
-    dplyr::summarise(
-      total = sum(probability),
-      .groups = "drop"
+    expect_equal(
+      sum(weights),
+      1,
+      tolerance = 1e-10
     )
 
-  expect_equal(
-    totals$total,
-    rep(1, 3L),
-    tolerance = 1e-10
-  )
-})
-
-
-test_that("plotted probabilities respect probability bounds", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
-  )
-
-  expect_true(all(plot$data$probability >= 0))
-  expect_true(all(plot$data$probability <= 1))
+    expect_true(all(weights >= 0))
+    expect_true(all(weights <= 1))
+  })
 })
 
 
@@ -262,16 +211,16 @@ test_that("uniform priors produce horizontal probability lines", {
 
   plot <- ffp_plot_probabilities(model)
 
-  expect_equal(
-    plot$data$probability,
-    rep(0.10, 10L)
-  )
-
   built <- ggplot2::ggplot_build(plot)
 
   expect_equal(
+    plot$data$probability,
+    rep(0.10, 10)
+  )
+
+  expect_equal(
     built$data[[1L]]$y,
-    rep(0.10, 10L)
+    rep(0.10, 10)
   )
 })
 
@@ -299,12 +248,12 @@ test_that("zero probabilities are preserved in plot data", {
 
   plot <- ffp_plot_probabilities(model)
 
+  built <- ggplot2::ggplot_build(plot)
+
   expect_identical(
     plot$data$probability,
     p
   )
-
-  built <- ggplot2::ggplot_build(plot)
 
   expect_equal(
     built$data[[1L]]$y,
@@ -334,80 +283,66 @@ test_that("the probability plot preserves the event probability imposed by a vie
 
 
 test_that("posterior probability lines respect opinion pooling", {
-  confidence <- 0.60
+  fit <- make_probability_plot_fit()
 
-  pooled <- make_probability_plot_pool(
-    confidence = confidence
-  )
+  purrr::walk(c(0, 0.25, 0.60, 1), function(confidence) {
+    pooled <- ffp_opinion_pooling(
+      fit,
+      confidence = confidence
+    )
 
-  plot <- ffp_plot_probabilities(pooled)
+    plot <- ffp_plot_probabilities(pooled)
 
-  data <- plot$data
+    data <- plot$data
 
-  prior <- data$probability[
-    data$distribution == "prior"
-  ]
+    prior <- data$probability[
+      data$distribution == "prior"
+    ]
 
-  full_confidence <- data$probability[
-    data$distribution == "full_confidence"
-  ]
+    full_confidence <- data$probability[
+      data$distribution == "full_confidence"
+    ]
 
-  posterior <- data$probability[
-    data$distribution == "posterior"
-  ]
+    posterior <- data$probability[
+      data$distribution == "posterior"
+    ]
 
-  expected <- (1 - confidence) * prior +
-    confidence * full_confidence
+    expected <- (1 - confidence) * prior +
+      confidence * full_confidence
 
-  expect_equal(
-    posterior,
-    expected,
-    tolerance = 1e-12
-  )
+    expect_equal(
+      posterior,
+      expected,
+      tolerance = 1e-12
+    )
+  })
 })
 
 
-# Explicit distribution selection -----------------------------------------
+# Explicit distribution selection ----------------------------------------
 
-test_that("users can select a single distribution", {
+test_that("users can select a subset of distributions", {
   pooled <- make_probability_plot_pool()
+
+  selected <- c("prior", "posterior")
 
   plot <- ffp_plot_probabilities(
     pooled,
-    distributions = "posterior"
+    distributions = selected
   )
 
   expect_identical(
     levels(plot$data$distribution),
-    "posterior"
-  )
-
-  expect_identical(nrow(plot$data), 10L)
-
-  expect_equal(
-    plot$data$probability,
-    ffp_probabilities(pooled)$posterior
-  )
-})
-
-
-test_that("users can select multiple distributions", {
-  pooled <- make_probability_plot_pool()
-
-  plot <- ffp_plot_probabilities(
-    pooled,
-    distributions = c("prior", "posterior")
+    selected
   )
 
   expect_identical(
-    levels(plot$data$distribution),
-    c("prior", "posterior")
+    nrow(plot$data),
+    20L
   )
-
-  expect_identical(nrow(plot$data), 20L)
 
   expect_false(
-    any(plot$data$distribution == "full_confidence")
+    "full_confidence" %in% plot$data$distribution
   )
 })
 
@@ -461,36 +396,23 @@ test_that("explicit selection of all distributions matches automatic selection",
 })
 
 
-# Temporal and scenario indices -------------------------------------------
+# Scenario indices --------------------------------------------------------
 
-test_that("probability plots preserve Date indices", {
-  scenarios <- make_probability_plot_scenarios()
-
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_model()
-  )
-
-  expect_s3_class(plot$data$position, "Date")
-
-  expect_identical(
-    plot$data$position,
-    scenarios$date
-  )
-
-  expect_identical(plot$labels$x, "Date")
-})
-
-
-test_that("temporal indices are preserved across distributions", {
+test_that("probability plots preserve Date indices across distributions", {
   scenarios <- make_probability_plot_scenarios()
 
   plot <- ffp_plot_probabilities(
     make_probability_plot_pool()
   )
 
-  distributions <- levels(plot$data$distribution)
+  expect_s3_class(plot$data$position, "Date")
 
-  purrr::walk(distributions, function(distribution) {
+  expect_identical(
+    plot$labels$x,
+    "Date"
+  )
+
+  purrr::walk(levels(plot$data$distribution), function(distribution) {
     selected <- plot$data$distribution == distribution
 
     expect_identical(
@@ -501,7 +423,7 @@ test_that("temporal indices are preserved across distributions", {
 })
 
 
-test_that("scenario positions are used when no temporal index exists", {
+test_that("scenario positions are used without a temporal index", {
   scenarios <- data.frame(
     x = c(-2, -1, 0, 1, 2)
   )
@@ -516,7 +438,14 @@ test_that("scenario positions are used when no temporal index exists", {
     seq_len(5L)
   )
 
-  expect_identical(plot$labels$x, "Scenario")
+  expect_identical(
+    plot$labels$x,
+    "Scenario"
+  )
+
+  expect_true(
+    inherits(plot$layers[[1L]]$geom, "GeomLine")
+  )
 })
 
 
@@ -540,97 +469,98 @@ test_that("character indices preserve numerical scenario positions", {
     seq_len(5L)
   )
 
-  expect_identical(plot$labels$x, "Scenario")
-})
-
-
-test_that("simulated scenarios retain line geometries", {
-  scenarios <- data.frame(
-    x = c(-2, -1, 0, 1, 2)
-  )
-
-  model <- ffp_model(scenarios) |>
-    ffp_prior(prior_uniform())
-
-  plot <- ffp_plot_probabilities(model)
-
-  expect_true(
-    inherits(plot$layers[[1L]]$geom, "GeomLine")
-  )
-})
-
-
-# Faceting ---------------------------------------------------------------
-
-test_that("a single distribution does not require facets", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_model()
-  )
-
-  built <- ggplot2::ggplot_build(plot)
-
   expect_identical(
-    nrow(built$layout$layout),
-    1L
-  )
-
-  expect_true(
-    inherits(plot$facet, "FacetNull")
+    plot$labels$x,
+    "Scenario"
   )
 })
 
 
-test_that("fitted models produce two panels by default", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_fit()
+test_that("temporal indices must be complete and unique", {
+  date <- as.Date("2025-01-01") + 0:3
+
+  time <- as.POSIXct(date, tz = "UTC")
+
+  probabilities <- tibble::tibble(
+    scenario = 1:4,
+    index = date,
+    prior = rep(0.25, 4)
   )
 
-  built <- ggplot2::ggplot_build(plot)
+  for (index in list(date, time)) {
+    probabilities$index <- index
 
-  expect_identical(
-    nrow(built$layout$layout),
-    2L
+    data <- ffp_probability_plot_data(
+      probabilities,
+      distributions = "prior"
+    )
+
+    expect_identical(
+      data$position,
+      index
+    )
+  }
+
+  invalid <- list(
+    as.character(date),
+    date[c(1, 1, 3, 4)],
+    time[c(1, NA, 3, 4)]
   )
+
+  for (index in invalid) {
+    probabilities$index <- index
+
+    data <- ffp_probability_plot_data(
+      probabilities,
+      distributions = "prior"
+    )
+
+    expect_identical(
+      data$position,
+      1:4
+    )
+  }
 })
 
 
-test_that("opinion pools produce three panels by default", {
+# Facets ------------------------------------------------------------------
+
+test_that("the number of panels reflects the selected distributions", {
+  model <- make_probability_plot_model()
+  fit <- make_probability_plot_fit()
+  pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
+
+  objects <- list(model, fit, pooled)
+
+  purrr::walk2(objects, 1:3, function(object, panels) {
+    plot <- ffp_plot_probabilities(object)
+
+    built <- ggplot2::ggplot_build(plot)
+
+    expect_identical(
+      nrow(built$layout$layout),
+      panels
+    )
+  })
+})
+
+
+test_that("facets are arranged vertically and share both scales", {
   plot <- ffp_plot_probabilities(
     make_probability_plot_pool()
   )
 
   built <- ggplot2::ggplot_build(plot)
 
+  layout <- built$layout$layout
+
   expect_identical(
-    nrow(built$layout$layout),
+    nrow(layout),
     3L
   )
-})
 
-
-test_that("facets are arranged vertically", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
-  )
-
-  built <- ggplot2::ggplot_build(plot)
-
-  layout <- built$layout$layout
-
-  expect_equal(layout$ROW, 1:3)
-  expect_equal(layout$COL, rep(1, 3L))
-})
-
-
-test_that("facets share horizontal and vertical scales", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
-  )
-
-  built <- ggplot2::ggplot_build(plot)
-
-  layout <- built$layout$layout
-
+  expect_length(unique(layout$COL), 1L)
+  expect_length(unique(layout$ROW), 3L)
   expect_length(unique(layout$SCALE_X), 1L)
   expect_length(unique(layout$SCALE_Y), 1L)
 })
@@ -647,23 +577,6 @@ test_that("selecting two distributions produces two panels", {
   expect_identical(
     nrow(built$layout$layout),
     2L
-  )
-})
-
-
-test_that("selecting one distribution removes unnecessary facets", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool(),
-    distributions = "posterior"
-  )
-
-  expect_true(
-    inherits(plot$facet, "FacetNull")
-  )
-
-  expect_identical(
-    plot$labels$subtitle,
-    "Posterior"
   )
 })
 
@@ -716,96 +629,16 @@ test_that("overlaid lines preserve individual scenario probabilities", {
     tolerance = 1e-12
   )
 
-  expect_identical(nrow(layer), 30L)
-})
-
-
-test_that("faceting does not change the underlying probability data", {
-  pooled <- make_probability_plot_pool()
-
-  faceted <- ffp_plot_probabilities(
-    pooled,
-    facet = TRUE
-  )
-
-  overlaid <- ffp_plot_probabilities(
-    pooled,
-    facet = FALSE
-  )
-
   expect_identical(
-    faceted$data,
-    overlaid$data
+    nrow(layer),
+    30L
   )
 })
 
 
-# Colors and labels -------------------------------------------------------
+# Information and subtitles -----------------------------------------------
 
-test_that("each distribution has a distinct color", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool(),
-    facet = FALSE
-  )
-
-  built <- ggplot2::ggplot_build(plot)
-
-  expect_length(
-    unique(built$data[[1L]]$colour),
-    3L
-  )
-})
-
-
-test_that("distribution colors remain stable after selection", {
-  pooled <- make_probability_plot_pool()
-
-  complete <- ffp_plot_probabilities(
-    pooled,
-    facet = FALSE
-  )
-
-  selected <- ffp_plot_probabilities(
-    pooled,
-    distributions = "posterior"
-  )
-
-  complete_layer <- ggplot2::ggplot_build(
-    complete
-  )$data[[1L]]
-
-  selected_layer <- ggplot2::ggplot_build(
-    selected
-  )$data[[1L]]
-
-  posterior_group <- max(complete_layer$group)
-
-  expected_color <- unique(
-    complete_layer$colour[
-      complete_layer$group == posterior_group
-    ]
-  )
-
-  expect_identical(
-    unique(selected_layer$colour),
-    expected_color
-  )
-})
-
-
-test_that("probability plots use a descriptive vertical axis label", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
-  )
-
-  expect_identical(
-    plot$labels$y,
-    "Probability"
-  )
-})
-
-
-test_that("individual distributions have descriptive subtitles", {
+test_that("single distributions keep their names with and without statistics", {
   pooled <- make_probability_plot_pool()
 
   labels <- c(
@@ -814,91 +647,273 @@ test_that("individual distributions have descriptive subtitles", {
     posterior = "Posterior"
   )
 
-  purrr::walk(names(labels), function(distribution) {
+  for (key in names(labels)) {
     plot <- ffp_plot_probabilities(
       pooled,
-      distributions = distribution
+      distributions = key
+    )
+
+    plain <- ffp_plot_probabilities(
+      pooled,
+      distributions = key,
+      show_info = FALSE
+    )
+
+    expect_true(
+      inherits(plot$facet, "FacetNull")
     )
 
     expect_identical(
-      plot$labels$subtitle,
-      unname(labels[[distribution]])
+      levels(plot$data$distribution),
+      key
     )
-  })
+
+    expect_true(
+      startsWith(
+        plot$labels$subtitle,
+        paste0(labels[[key]], "  |  10 scenarios")
+      )
+    )
+
+    expect_match(
+      plot$labels$subtitle,
+      "ENS ",
+      fixed = TRUE
+    )
+
+    expect_identical(
+      plain$labels$subtitle,
+      labels[[key]]
+    )
+
+    expect_identical(
+      plot$data,
+      plain$data
+    )
+
+    expect_false(
+      "ffp-info" %in% probability_grobs(plot)
+    )
+  }
 })
 
 
-# ggplot2 customization ---------------------------------------------------
+test_that("facet labels and the information guide follow show_info", {
+  pooled <- make_probability_plot_pool()
 
-test_that("probability plots support additional ggplot2 layers", {
+  for (flag in c(TRUE, FALSE)) {
+    panels <- ffp_plot_probabilities(
+      pooled,
+      show_info = flag
+    )
+
+    overlay <- ffp_plot_probabilities(
+      pooled,
+      facet = FALSE,
+      show_info = flag
+    )
+
+    expected <- if (flag) "10 scenarios" else NULL
+
+    expect_identical(
+      panels$labels$subtitle,
+      expected
+    )
+
+    expect_identical(
+      overlay$labels$subtitle,
+      expected
+    )
+
+    expect_identical(
+      panels$data,
+      overlay$data
+    )
+
+    expect_false(
+      "ffp-info" %in% probability_grobs(panels)
+    )
+
+    expect_identical(
+      "ffp-info" %in% probability_grobs(overlay),
+      flag
+    )
+
+    strips <- panels$facet$params$labeller(
+      data.frame(distribution = "prior")
+    )
+
+    expect_length(
+      strips,
+      if (flag) 2L else 1L
+    )
+
+    if (flag) {
+      expect_match(
+        strips[[2]][[1]][[2]],
+        "ENS ",
+        fixed = TRUE
+      )
+    } else {
+      expect_identical(
+        strips[[1]],
+        "Prior"
+      )
+    }
+  }
+})
+
+
+test_that("a custom subtitle leaves the information guide available and removable", {
   plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
+    make_probability_plot_pool(),
+    facet = FALSE
+  ) +
+    ggplot2::labs(
+      subtitle = "FX stress"
+    ) +
+    theme_ffp() +
+    scale_color_ffp()
+
+  expect_identical(
+    plot$labels$subtitle,
+    "FX stress"
+  )
+
+  expect_true(
+    "ffp-info" %in% probability_grobs(plot)
+  )
+
+  expect_identical(
+    plot$theme$legend.justification.top,
+    "left"
+  )
+
+  expect_identical(
+    plot$theme$legend.position,
+    "bottom"
+  )
+
+  without <- plot +
+    ggplot2::guides(
+      ffp_info = "none"
+    )
+
+  expect_false(
+    "ffp-info" %in% probability_grobs(without)
+  )
+
+  expect_identical(
+    without$data,
+    plot$data
+  )
+})
+
+
+# Themes and colour scales ------------------------------------------------
+
+test_that("probability plots leave colour scales and themes to the user", {
+  plot <- ffp_plot_probabilities(
+    make_probability_plot_pool(),
+    facet = FALSE
+  )
+
+  expect_null(
+    plot$scales$get_scales("colour")
+  )
+
+  expect_null(
+    plot$theme$legend.position
+  )
+
+  expect_null(
+    plot$theme$panel.grid.minor
+  )
+})
+
+
+test_that("probability plots support custom ggplot2 layers and labels", {
+  plot <- ffp_plot_probabilities(
+    make_probability_plot_pool(),
+    facet = FALSE
   )
 
   customized <- plot +
+    ggplot2::theme_classic() +
+    ggplot2::scale_colour_manual(
+      values = c("red", "blue", "green")
+    ) +
     ggplot2::geom_hline(
       yintercept = 0.10,
       linetype = "dashed"
+    ) +
+    ggplot2::labs(
+      title = "FX risk",
+      subtitle = "Scenario probabilities",
+      x = "Week",
+      y = "Weight"
     )
 
-  expect_true(inherits(customized, "ggplot"))
+  expect_identical(customized$labels$title, "FX risk")
+  expect_identical(customized$labels$subtitle, "Scenario probabilities")
+  expect_identical(customized$labels$x, "Week")
+  expect_identical(customized$labels$y, "Weight")
 
   expect_length(customized$layers, 2L)
 
   expect_no_error(
     ggplot2::ggplot_build(customized)
   )
-})
-
-
-test_that("probability plots support custom labels", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
-  ) +
-    ggplot2::labs(
-      title = "Currency depreciation risk",
-      subtitle = "Scenario probabilities",
-      x = "Observation date",
-      y = "Scenario weight"
-    )
-
-  expect_identical(
-    plot$labels$title,
-    "Currency depreciation risk"
-  )
-
-  expect_identical(
-    plot$labels$subtitle,
-    "Scenario probabilities"
-  )
-
-  expect_identical(
-    plot$labels$x,
-    "Observation date"
-  )
-
-  expect_identical(
-    plot$labels$y,
-    "Scenario weight"
-  )
-})
-
-
-test_that("probability plots support custom themes", {
-  plot <- ffp_plot_probabilities(
-    make_probability_plot_pool()
-  ) +
-    ggplot2::theme_classic()
-
-  expect_true(inherits(plot, "ggplot"))
 
   expect_no_error(
-    ggplot2::ggplot_build(plot)
+    ggplot2::ggplotGrob(customized)
   )
 })
 
 
-# Special cases -----------------------------------------------------------
+test_that("FFP palettes preserve distribution colours after selection", {
+  pooled <- make_probability_plot_pool()
+
+  for (palette in c("classic", "institutional")) {
+    complete <- ffp_plot_probabilities(
+      pooled,
+      facet = FALSE
+    ) +
+      scale_color_ffp(palette)
+
+    selected <- ffp_plot_probabilities(
+      pooled,
+      distributions = "posterior"
+    ) +
+      scale_color_ffp(palette)
+
+    layer <- ggplot2::ggplot_build(
+      complete
+    )$data[[1L]]
+
+    single <- ggplot2::ggplot_build(
+      selected
+    )$data[[1L]]
+
+    expect_length(
+      unique(layer$colour),
+      3L
+    )
+
+    expect_identical(
+      unique(single$colour),
+      ffp_colour_palette(palette)[["posterior"]]
+    )
+
+    expect_identical(
+      unique(single$colour),
+      unique(layer$colour[layer$group == 3L])
+    )
+  }
+})
+
+
+# Edge cases --------------------------------------------------------------
 
 test_that("a single scenario is represented by a point", {
   probabilities <- tibble::tibble(
@@ -923,59 +938,19 @@ test_that("a single scenario is represented by a point", {
     inherits(plot$layers[[1L]]$geom, "GeomPoint")
   )
 
+  expect_match(
+    plot$labels$subtitle,
+    "1 scenario",
+    fixed = TRUE
+  )
+
   expect_no_error(
     ggplot2::ggplot_build(plot)
   )
 })
 
 
-test_that("zero confidence preserves the prior probability line", {
-  pooled <- make_probability_plot_pool(confidence = 0)
-
-  plot <- ffp_plot_probabilities(pooled)
-
-  data <- plot$data
-
-  prior <- data$probability[
-    data$distribution == "prior"
-  ]
-
-  posterior <- data$probability[
-    data$distribution == "posterior"
-  ]
-
-  expect_equal(
-    posterior,
-    prior,
-    tolerance = 1e-12
-  )
-})
-
-
-test_that("full confidence preserves the full-confidence probability line", {
-  pooled <- make_probability_plot_pool(confidence = 1)
-
-  plot <- ffp_plot_probabilities(pooled)
-
-  data <- plot$data
-
-  full_confidence <- data$probability[
-    data$distribution == "full_confidence"
-  ]
-
-  posterior <- data$probability[
-    data$distribution == "posterior"
-  ]
-
-  expect_equal(
-    posterior,
-    full_confidence,
-    tolerance = 1e-12
-  )
-})
-
-
-# Validation --------------------------------------------------------------
+# Input validation --------------------------------------------------------
 
 test_that("models without a prior cannot be plotted", {
   model <- ffp_model(
@@ -990,20 +965,18 @@ test_that("models without a prior cannot be plotted", {
 
 
 test_that("unsupported objects are rejected", {
-  expect_error(
-    ffp_plot_probabilities(list()),
-    class = "ffp_error_invalid_fit"
+  invalid <- list(
+    list(),
+    1:5,
+    data.frame(x = 1:5)
   )
 
-  expect_error(
-    ffp_plot_probabilities(1:5),
-    class = "ffp_error_invalid_fit"
-  )
-
-  expect_error(
-    ffp_plot_probabilities(data.frame(x = 1:5)),
-    class = "ffp_error_invalid_fit"
-  )
+  purrr::walk(invalid, function(object) {
+    expect_error(
+      ffp_plot_probabilities(object),
+      class = "ffp_error_invalid_fit"
+    )
+  })
 })
 
 
@@ -1037,37 +1010,24 @@ test_that("unavailable distributions are rejected", {
 })
 
 
-test_that("unknown distributions are rejected", {
+test_that("unknown and duplicated distributions are rejected", {
   pooled <- make_probability_plot_pool()
 
-  expect_error(
-    ffp_plot_probabilities(
-      pooled,
-      distributions = "unknown"
-    ),
-    class = "ffp_error_invalid_plot_distributions"
+  invalid <- list(
+    "unknown",
+    c("prior", "invalid"),
+    c("prior", "prior")
   )
 
-  expect_error(
-    ffp_plot_probabilities(
-      pooled,
-      distributions = c("prior", "invalid")
-    ),
-    class = "ffp_error_invalid_plot_distributions"
-  )
-})
-
-
-test_that("duplicated distributions are rejected", {
-  pooled <- make_probability_plot_pool()
-
-  expect_error(
-    ffp_plot_probabilities(
-      pooled,
-      distributions = c("prior", "prior")
-    ),
-    class = "ffp_error_invalid_plot_distributions"
-  )
+  purrr::walk(invalid, function(distributions) {
+    expect_error(
+      ffp_plot_probabilities(
+        pooled,
+        distributions = distributions
+      ),
+      class = "ffp_error_invalid_plot_distributions"
+    )
+  })
 })
 
 
@@ -1115,6 +1075,31 @@ test_that("facet requires a single logical value", {
         pooled,
         facet = facet
       )
+    )
+  })
+})
+
+
+test_that("show_info requires a single logical value", {
+  pooled <- make_probability_plot_pool()
+
+  invalid <- list(
+    NULL,
+    NA,
+    1,
+    0,
+    "TRUE",
+    logical(),
+    c(TRUE, FALSE)
+  )
+
+  purrr::walk(invalid, function(show_info) {
+    expect_error(
+      ffp_plot_probabilities(
+        pooled,
+        show_info = show_info
+      ),
+      "show_info"
     )
   })
 })

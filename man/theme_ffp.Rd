@@ -36,3 +36,6 @@ ggplot(yields, aes(maturity, yield)) +
   ) +
   theme_ffp()
 }
+\seealso{
+\code{\link[=scale_colour_ffp]{scale_colour_ffp()}} for probability distribution colours.
+}

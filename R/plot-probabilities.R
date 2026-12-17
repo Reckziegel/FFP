@@ -1,35 +1,45 @@
 #' Plot Scenario Probabilities
 #'
-#' Visualize how probability is distributed across scenarios and
-#' how scenario weights change when views are incorporated.
+#' Visualize how views change the probability assigned to each scenario.
 #'
 #' @param object An [ffp_model()] object with an assigned prior,
 #'   an [ffp_fit()] object, or an [ffp_opinion_pooling()] object.
 #' @param distributions An optional character vector selecting the
-#'   probability distributions to display. Available values are
-#'   `"prior"`, `"full_confidence"`, and `"posterior"`.
-#'   When `NULL`, all available distributions are displayed.
-#' @param facet A logical value indicating whether distributions
-#'   should be displayed in separate panels. Defaults to `TRUE`.
+#'   distributions to display. Available values are `"prior"`,
+#'   `"full_confidence"`, and `"posterior"`. When `NULL`, all available
+#'   distributions are displayed.
+#' @param facet A logical value indicating whether to display distributions
+#'   in separate panels. Defaults to `TRUE`.
+#' @param show_info A logical value indicating whether to display the
+#'   number of scenarios, the effective number of scenarios (ENS), and
+#'   summary statistics of the scenario probabilities. Defaults to `TRUE`.
 #' @param ... Additional arguments. Currently unused.
 #'
 #' @details
-#' Each point along a line represents the probability assigned to
-#' an individual scenario.
+#' Each point along a line represents the probability assigned to an
+#' individual scenario.
 #'
 #' When a complete, unique temporal index is available, probabilities
 #' are plotted against their corresponding dates. Otherwise, the
 #' horizontal axis represents scenario positions.
 #'
-#' The available distributions depend on the modeling stage:
+#' The available distributions depend on the modeling stage.
 #'
-#' - An `ffp_model` displays the prior probabilities.
-#' - An `ffp_fit` also includes the full-confidence posterior.
-#' - An `ffp_opinion_pool` additionally includes the
-#'   confidence-weighted posterior.
+#' * An `ffp_model` displays the prior probabilities.
+#' * An `ffp_fit` also includes the probabilities implied by the views
+#'   under full confidence.
+#' * An `ffp_opinion_pool` additionally includes the confidence-weighted
+#'   posterior probabilities.
 #'
 #' Separate panels share the same probability scale to facilitate
 #' comparisons across distributions.
+#'
+#' When `show_info = TRUE`, the mean, median, and standard deviation
+#' describe the scenario probabilities. These statistics summarize
+#' how probability is distributed across scenarios.
+#'
+#' Use [theme_ffp()] and [scale_colour_ffp()] to customize the appearance
+#' of the plot.
 #'
 #' @return A `ggplot` object.
 #'
@@ -44,79 +54,90 @@
 #' @export
 #'
 #' @examples
-#' # Simulate exchange rate returns with a period of elevated volatility
-#' set.seed(123)
+#' library(ggplot2)
 #'
-#' n <- 500
-#'
+#' # Hypothetical weekly withdrawals from natural gas storage,
+#' # measured in billion cubic feet (Bcf)
 #' scenarios <- data.frame(
-#'   date = as.Date("2023-01-01") + seq_len(n) - 1L,
-#'   fx = c(
-#'     rnorm(200, mean = 0.0002, sd = 0.006),
-#'     rnorm(100, mean = 0.0015, sd = 0.020),
-#'     rnorm(200, mean = 0.0002, sd = 0.008)
+#'   date = seq(
+#'     from = as.Date("2025-11-07"),
+#'     by = "week",
+#'     length.out = 24
+#'   ),
+#'   withdrawal = c(
+#'     84,  92, 117, 161, 138, 104,
+#'     173, 112, 98, 126, 142, 109,
+#'     158, 130, 121, 101, 96, 89,
+#'     122, 114, 100, 93, 75, 79
 #'   )
 #' )
 #'
-#' # Positive returns represent depreciation of the domestic currency
-#'
-#' # Assign equal probability to all observations
-#' model <- ffp_model(scenarios) |>
-#'   ffp_prior(prior_uniform())
-#'
-#' ffp_plot_probabilities(model)
-#'
 #' # Give greater weight to recent observations
 #' model <- ffp_model(scenarios) |>
-#'   ffp_prior(prior_exp_decay(half_life = 100))
+#'   ffp_prior(prior_exp_decay(half_life = 12))
 #'
 #' ffp_plot_probabilities(model)
 #'
-#' # A currency strategist assigns a 15% probability to a daily
-#' # depreciation greater than 2%
+#' # Suppose an energy analyst expects colder weather and assigns
+#' # a 30% probability to weekly withdrawals exceeding 150 Bcf
 #' fit <- model |>
 #'   ffp_view(
-#'     view_probability(fx > 0.02, target = 0.15)
+#'     view_probability(withdrawal > 150, target = 0.30)
 #'   ) |>
 #'   ffp_fit()
 #'
-#' # Identify the scenarios that receive greater probability
-#' ffp_plot_probabilities(fit)
+#' # Identify the weeks that receive greater probability
+#' ffp_plot_probabilities(fit) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
 #'
-#' # Assign 60% confidence to the strategist's assessment
-#' pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
+#' # Assign 50% confidence to the analyst's assessment
+#' pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 #'
-#' ffp_plot_probabilities(pooled)
+#' # Compare the three distributions on a common probability scale
+#' ffp_plot_probabilities(pooled) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
 #'
-#' # Compare the prior and confidence-weighted posterior
-#' ffp_plot_probabilities(
-#'   pooled,
-#'   distributions = c("prior", "posterior")
-#' )
-#'
-#' # Overlay the selected distributions
+#' # Overlay the prior and the confidence-weighted posterior
 #' ffp_plot_probabilities(
 #'   pooled,
 #'   distributions = c("prior", "posterior"),
 #'   facet = FALSE
+#' ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp(palette = "institutional")
+#'
+#' # Estimate the probability of a large withdrawal under
+#' # each distribution
+#' large_withdrawal <- scenarios$withdrawal > 150
+#'
+#' probabilities <- ffp_probabilities(pooled)
+#'
+#' c(
+#'   prior = sum(probabilities$prior[large_withdrawal]),
+#'   full_confidence = sum(probabilities$full_confidence[large_withdrawal]),
+#'   posterior = sum(probabilities$posterior[large_withdrawal])
 #' )
 #'
-#' #' # Customize the plot with ggplot2
-#' ffp_plot_probabilities(pooled) +
+#' # Customize the plot for a research report
+#' ffp_plot_probabilities(
+#'   pooled,
+#'   facet = FALSE,
+#'   show_info = FALSE
+#' ) +
 #'   labs(
-#'     title = "Exchange rate depreciation risk",
-#'     subtitle = "Scenario probabilities under alternative distributions",
-#'     caption = "Source: Simulated data"
+#'     title = "Natural gas storage risk",
+#'     subtitle = "Scenario probabilities under a colder winter outlook",
+#'     caption = "Source: Hypothetical weekly withdrawals"
 #'   ) +
-#'   theme(
-#'     plot.title = element_text(face = "bold", size = 14),
-#'     plot.subtitle = element_text(color = "grey40"),
-#'     panel.spacing.y = grid::unit(1, "lines")
-#'   )
+#'   theme_classic() +
+#'   scale_colour_brewer(palette = "Dark2")
 ffp_plot_probabilities <- function(
     object,
     distributions = NULL,
     facet = TRUE,
+    show_info = TRUE,
     ...
 ) {
   rlang::check_dots_empty()
@@ -137,7 +158,8 @@ ffp_plot_probabilities <- function(
 
   ffp_probability_plot(
     data = data,
-    facet = facet
+    facet = facet,
+    show_info = show_info
   )
 }
 
@@ -159,11 +181,7 @@ ffp_plot_probability_selection <- function(
     probabilities,
     distributions
 ) {
-  choices <- c(
-    "prior",
-    "full_confidence",
-    "posterior"
-  )
+  choices <- names(ffp_colour_labels())
 
   available <- choices[
     vapply(
@@ -173,7 +191,7 @@ ffp_plot_probability_selection <- function(
     )
   ]
 
-  if (length(available) == 0L) {
+  if (!length(available)) {
     ffp_abort(
       c(
         "The model does not contain a prior distribution.",
@@ -190,6 +208,11 @@ ffp_plot_probability_selection <- function(
     return(available)
   }
 
+  error_class <- c(
+    "ffp_error_invalid_plot_distributions",
+    "ffp_error_invalid_plot"
+  )
+
   valid <- is.character(distributions) &&
     is.null(dim(distributions)) &&
     length(distributions) > 0L &&
@@ -202,10 +225,7 @@ ffp_plot_probability_selection <- function(
         "{.arg distributions} must be a non-empty character vector.",
         "i" = "Available distributions are {.val {available}}."
       ),
-      class = c(
-        "ffp_error_invalid_plot_distributions",
-        "ffp_error_invalid_plot"
-      ),
+      class = error_class,
       .envir = environment()
     )
   }
@@ -213,10 +233,7 @@ ffp_plot_probability_selection <- function(
   if (anyDuplicated(distributions) > 0L) {
     ffp_abort(
       "{.arg distributions} must contain unique values.",
-      class = c(
-        "ffp_error_invalid_plot_distributions",
-        "ffp_error_invalid_plot"
-      )
+      class = error_class
     )
   }
 
@@ -232,10 +249,7 @@ ffp_plot_probability_selection <- function(
         "x" = "Unavailable distributions: {.val {unavailable}}.",
         "i" = "Available distributions: {.val {available}}."
       ),
-      class = c(
-        "ffp_error_invalid_plot_distributions",
-        "ffp_error_invalid_plot"
-      ),
+      class = error_class,
       .envir = environment()
     )
   }
@@ -287,58 +301,55 @@ ffp_probability_plot_data <- function(
 }
 
 
-# Distribution labels and colors ------------------------------------------
+# Compatibility helpers ---------------------------------------------------
 
 ffp_probability_plot_labels <- function() {
-  c(
-    prior = "Prior",
-    full_confidence = "Full confidence",
-    posterior = "Posterior"
-  )
+  ffp_colour_labels()
 }
 
 
 ffp_probability_plot_colors <- function() {
-  c(
-    prior = "#64748B",
-    full_confidence = "#2563EB",
-    posterior = "#D97706"
-  )
+  ffp_colour_palette("classic")
 }
 
 
 # Plot builder ------------------------------------------------------------
 
 #' @importFrom rlang .data
-ffp_probability_plot <- function(data, facet) {
+ffp_probability_plot <- function(
+    data,
+    facet,
+    show_info = TRUE
+) {
   distributions <- levels(data$distribution)
 
-  labels <- ffp_probability_plot_labels()
-  colors <- ffp_probability_plot_colors()
-
   single <- length(distributions) == 1L
+
+  panels <- facet && !single
 
   temporal <- inherits(
     data$position,
     c("Date", "POSIXct", "POSIXlt")
   )
 
-  x_label <- if (temporal) {
-    "Date"
-  } else {
-    "Scenario"
-  }
+  info <- ffp_plot_info(
+    probabilities = split(
+      data$probability,
+      data$distribution
+    ),
+    facet = panels,
+    show_info = show_info
+  )
 
-  subtitle <- if (single) {
-    unname(labels[distributions])
-  } else {
-    NULL
-  }
+  subtitle <- info$subtitle
 
-  legend_position <- if (facet || single) {
-    "none"
-  } else {
-    "bottom"
+  if (single) {
+    label <- unname(info$labels[distributions])
+
+    subtitle <- paste(
+      c(label, subtitle),
+      collapse = "  |  "
+    )
   }
 
   plot <- ggplot2::ggplot(
@@ -350,10 +361,6 @@ ffp_probability_plot <- function(data, facet) {
       group = .data$distribution
     )
   ) +
-    ggplot2::scale_colour_manual(
-      values = colors,
-      labels = labels
-    ) +
     ggplot2::scale_y_continuous(
       labels = scales::label_percent(),
       limits = c(0, NA),
@@ -362,20 +369,13 @@ ffp_probability_plot <- function(data, facet) {
       )
     ) +
     ggplot2::labs(
-      x = x_label,
+      title = "Scenario probabilities",
+      subtitle = subtitle,
+      x = if (temporal) "Date" else "Scenario",
       y = "Probability",
-      colour = NULL,
-      subtitle = subtitle
+      colour = NULL
     ) +
-    ggplot2::theme_minimal() +
-    ggplot2::theme(
-      panel.grid.minor = ggplot2::element_blank(),
-      strip.text = ggplot2::element_text(
-        face = "bold",
-        hjust = 0
-      ),
-      legend.position = legend_position
-    )
+    ffp_info_guide(info)
 
   if (length(unique(data$scenario)) == 1L) {
     plot <- plot +
@@ -387,13 +387,20 @@ ffp_probability_plot <- function(data, facet) {
       )
   }
 
-  if (facet && !single) {
+  if (panels) {
     plot <- plot +
       ggplot2::facet_wrap(
         ggplot2::vars(distribution),
         ncol = 1L,
         scales = "fixed",
-        labeller = ggplot2::as_labeller(labels)
+        labeller = ffp_info_labeller(info$labels)
+      )
+  }
+
+  if (panels || single) {
+    plot <- plot +
+      ggplot2::guides(
+        colour = "none"
       )
   }
 

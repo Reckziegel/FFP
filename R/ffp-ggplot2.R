@@ -1,713 +1,280 @@
-# Plot helpers ------------------------------------------------------------
-
-
-.ffp_plot_theme <- function() {
-  ggplot2::theme_minimal(base_size = 10) +
-    ggplot2::theme(
-      plot.title = ggplot2::element_text(
-        face = "bold",
-        size = 13,
-        color = "#1A1A1A",
-        margin = ggplot2::margin(b = 5)
-      ),
-      plot.subtitle = ggplot2::element_text(
-        size = 10,
-        color = "#555555",
-        margin = ggplot2::margin(b = 10)
-      ),
-      plot.caption = ggplot2::element_text(
-        size = 8,
-        color = "#888888",
-        hjust = 0
-      ),
-      panel.grid.major.x = ggplot2::element_blank(),
-      panel.grid.minor = ggplot2::element_blank(),
-      panel.grid.major.y = ggplot2::element_line(
-        color = "#EEEEEE",
-        linewidth = 0.2
-      ),
-      axis.title = ggplot2::element_text(
-        size = 10,
-        color = "#333333"
-      ),
-      axis.text = ggplot2::element_text(
-        size = 9,
-        color = "#666666"
-      ),
-      legend.position = "right",
-      plot.margin = ggplot2::margin(10, 15, 10, 15)
-    )
-}
-
-
-.ffp_annotation_theme <- function() {
-  ggplot2::theme(
-    plot.title = ggplot2::element_text(
-      face = "bold",
-      size = 13,
-      color = "#1A1A1A",
-      margin = ggplot2::margin(b = 5)
-    ),
-    plot.subtitle = ggplot2::element_text(
-      size = 10,
-      color = "#555555",
-      margin = ggplot2::margin(b = 8)
-    ),
-    plot.caption = ggplot2::element_text(
-      size = 8,
-      color = "#888888",
-      hjust = 0,
-      margin = ggplot2::margin(t = 5)
-    )
-  )
-}
-
-
-.ffp_effective_scenarios <- function(p) {
-  1 / sum(p^2)
-}
-
-
-.ffp_validate_probabilities <- function(p, label = "Probabilities") {
-  if (!length(p)) {
-    stop(
-      sprintf("%s cannot be empty.", label),
-      call. = FALSE
-    )
-  }
-
-  if (any(!is.finite(p))) {
-    stop(
-      sprintf("%s must contain only finite values.", label),
-      call. = FALSE
-    )
-  }
-
-  if (any(p < 0)) {
-    stop(
-      sprintf("%s cannot contain negative values.", label),
-      call. = FALSE
-    )
-  }
-
-  total <- sum(p)
-
-  if (!isTRUE(all.equal(total, 1, tolerance = 1e-8))) {
-    stop(
-      sprintf(
-        "%s must sum to 1. Current sum: %.12f.",
-        label,
-        total
-      ),
-      call. = FALSE
-    )
-  }
-
-  invisible(p)
-}
-
-
-.ffp_prior_data <- function(prior) {
-  if (inherits(prior, "ffp")) {
-    return(as.numeric(vctrs::vec_data(prior)))
-  }
-
-  as.numeric(prior)
-}
-
-
-.ffp_largest_shifts <- function(data, n = 3L) {
-  if (n <= 0L || !nrow(data)) {
-    return(data[0, , drop = FALSE])
-  }
-
-  positive <- which(
-    is.finite(data$change) &
-      data$change > 0
-  )
-
-  negative <- which(
-    is.finite(data$change) &
-      data$change < 0
-  )
-
-  if (length(positive)) {
-    positive <- positive[
-      order(
-        data$change[positive],
-        decreasing = TRUE
-      )
-    ]
-
-    positive <- head(positive, n)
-  }
-
-  if (length(negative)) {
-    negative <- negative[
-      order(
-        data$change[negative],
-        decreasing = FALSE
-      )
-    ]
-
-    negative <- head(negative, n)
-  }
-
-  idx <- c(positive, negative)
-
-  out <- data[idx, , drop = FALSE]
-
-  out$label_vjust <- ifelse(
-    out$change > 0,
-    -0.8,
-    1.6
-  )
-
-  out
-}
-
-
-# Distribution plot -------------------------------------------------------
-
-
-.ffp_plot_distribution <- function(object, color = TRUE) {
-  p_data <- as.numeric(vctrs::vec_data(object))
-
-  plot_data <- tibble::tibble(
-    id = seq_along(p_data),
-    probability = p_data
-  )
-
-  mean_prob <- mean(p_data)
-  median_prob <- median(p_data)
-  sd_prob <- stats::sd(p_data)
-
-  if (color) {
-    p <- ggplot2::ggplot(
-      data = plot_data,
-      mapping = ggplot2::aes(
-        x = .data$id,
-        y = .data$probability,
-        color = .data$probability
-      )
-    ) +
-      ggplot2::geom_line(
-        linewidth = 0.6,
-        alpha = 0.8
-      ) +
-      ggplot2::scale_color_gradient(
-        low = "#3498DB",
-        high = "#E74C3C",
-        labels = scales::percent_format(
-          accuracy = 0.01
-        ),
-        guide = ggplot2::guide_colorbar(
-          title = "Probability"
-        )
-      )
-
-    caption <- "Red: High probability | Blue: Low probability"
-  } else {
-    p <- ggplot2::ggplot(
-      data = plot_data,
-      mapping = ggplot2::aes(
-        x = .data$id,
-        y = .data$probability
-      )
-    ) +
-      ggplot2::geom_line(
-        linewidth = 0.6,
-        alpha = 0.8,
-        color = "#2E86AB"
-      )
-
-    caption <- NULL
-  }
-
-  p +
-    ggplot2::geom_vline(
-      xintercept = which.max(p_data),
-      linetype = "dashed",
-      color = "#2E3440",
-      alpha = 0.4,
-      linewidth = 0.5
-    ) +
-    ggplot2::scale_y_continuous(
-      labels = scales::percent_format(
-        accuracy = 0.01
-      ),
-      expand = ggplot2::expansion(
-        mult = c(0.05, 0.10)
-      )
-    ) +
-    ggplot2::scale_x_continuous(
-      expand = ggplot2::expansion(
-        mult = c(0.01, 0.01)
-      )
-    ) +
-    ggplot2::labs(
-      title = "Flexible Forward Probabilities",
-      subtitle = sprintf(
-        paste0(
-          "Mean: %.2f%% | ",
-          "Median: %.2f%% | ",
-          "Std Dev: %.2f%%"
-        ),
-        mean_prob * 100,
-        median_prob * 100,
-        sd_prob * 100
-      ),
-      x = "Scenario Index",
-      y = "Probability",
-      caption = caption
-    ) +
-    .ffp_plot_theme()
-}
-
-
-# Comparison plot ---------------------------------------------------------
-
-
-.ffp_plot_comparison <- function(
-    object,
-    prior,
-    change = c("relative", "absolute", "log_ratio"),
-    n_highlight = 3L
-) {
-  change <- match.arg(change)
-
-  posterior <- as.numeric(
-    vctrs::vec_data(object)
-  )
-
-  prior <- .ffp_prior_data(prior)
-
-  # Validation ------------------------------------------------------------
-
-  if (length(prior) != length(posterior)) {
-    stop(
-      paste0(
-        "`prior` and `object` must contain the same ",
-        "number of scenarios."
-      ),
-      call. = FALSE
-    )
-  }
-
-  .ffp_validate_probabilities(
-    posterior,
-    "Posterior probabilities"
-  )
-
-  .ffp_validate_probabilities(
-    prior,
-    "Prior probabilities"
-  )
-
-  if (
-    change %in% c("relative", "log_ratio") &&
-    any(prior == 0)
-  ) {
-    stop(
-      paste0(
-        "`prior` contains zero probabilities, so ",
-        "`change = \"", change, "\"` is undefined. ",
-        "Use `change = \"absolute\"` instead."
-      ),
-      call. = FALSE
-    )
-  }
-
-  n_highlight <- as.integer(n_highlight)
-
-  if (
-    length(n_highlight) != 1L ||
-    is.na(n_highlight) ||
-    n_highlight < 0L
-  ) {
-    stop(
-      "`n_highlight` must be a non-negative integer.",
-      call. = FALSE
-    )
-  }
-
-  id <- seq_along(posterior)
-
-  # Summary statistics ----------------------------------------------------
-
-  n_eff_prior <- .ffp_effective_scenarios(prior)
-
-  n_eff_posterior <- .ffp_effective_scenarios(
-    posterior
-  )
-
-  mass_reallocated <- 0.5 * sum(
-    abs(posterior - prior)
-  )
-
-  subtitle <- sprintf(
-    paste0(
-      "Prior vs Posterior | ",
-      "Effective scenarios: %.0f -> %.0f | ",
-      "Probability mass reallocated: %s"
-    ),
-    n_eff_prior,
-    n_eff_posterior,
-    scales::percent(
-      mass_reallocated,
-      accuracy = 0.1
-    )
-  )
-
-  # Prior / posterior data ------------------------------------------------
-
-  probability_data <- rbind(
-    tibble::tibble(
-      id = id,
-      probability = prior,
-      distribution = "Prior"
-    ),
-    tibble::tibble(
-      id = id,
-      probability = posterior,
-      distribution = "Posterior"
-    )
-  )
-
-  probability_data$distribution <- factor(
-    probability_data$distribution,
-    levels = c("Prior", "Posterior")
-  )
-
-  # Panel 1: prior vs posterior -------------------------------------------
-
-  p_probability <- ggplot2::ggplot(
-    probability_data,
-    ggplot2::aes(
-      x = .data$id,
-      y = .data$probability,
-      color = .data$distribution
-    )
-  ) +
-    ggplot2::geom_line(
-      linewidth = 0.55,
-      alpha = 0.85
-    ) +
-    ggplot2::scale_color_manual(
-      values = c(
-        "Prior" = "#AEB4BC",
-        "Posterior" = "#2E86AB"
-      ),
-      name = NULL
-    ) +
-    ggplot2::scale_y_continuous(
-      labels = scales::percent_format(
-        accuracy = 0.01
-      ),
-      expand = ggplot2::expansion(
-        mult = c(0.05, 0.10)
-      )
-    ) +
-    ggplot2::scale_x_continuous(
-      expand = ggplot2::expansion(
-        mult = c(0.01, 0.01)
-      )
-    ) +
-    ggplot2::labs(
-      x = NULL,
-      y = "Probability"
-    ) +
-    .ffp_plot_theme() +
-    ggplot2::theme(
-      legend.position = "top",
-      legend.justification = "left",
-      axis.text.x = ggplot2::element_blank(),
-      axis.ticks.x = ggplot2::element_blank(),
-      plot.margin = ggplot2::margin(
-        5, 15, 0, 15
-      )
-    )
-
-  # Probability change ----------------------------------------------------
-
-  change_value <- switch(
-    change,
-
-    relative = {
-      posterior / prior - 1
-    },
-
-    absolute = {
-      posterior - prior
-    },
-
-    log_ratio = {
-      log(posterior / prior)
-    }
-  )
-
-  change_data <- tibble::tibble(
-    id = id,
-    prior = prior,
-    posterior = posterior,
-    change = change_value
-  )
-
-  change_data$direction <- ifelse(
-    change_data$change > 0,
-    "Upweighted",
-    ifelse(
-      change_data$change < 0,
-      "Downweighted",
-      "Unchanged"
-    )
-  )
-
-  change_data$direction <- factor(
-    change_data$direction,
-    levels = c(
-      "Upweighted",
-      "Downweighted",
-      "Unchanged"
-    )
-  )
-
-  highlight_data <- .ffp_largest_shifts(
-    change_data,
-    n = n_highlight
-  )
-
-  # Axis formatting according to selected change -------------------------
-
-  if (change == "relative") {
-    change_y_lab <- "Change from Prior"
-
-    change_labels <- scales::percent_format(
-      accuracy = 1
-    )
-  } else if (change == "absolute") {
-    change_y_lab <- "Probability Change"
-
-    change_labels <- scales::percent_format(
-      accuracy = 0.01
-    )
-  } else {
-    change_y_lab <- "Log(Post / Prior)"
-
-    change_labels <- scales::number_format(
-      accuracy = 0.1
-    )
-  }
-
-  # Panel 2: probability shifts -------------------------------------------
-
-  p_change <- ggplot2::ggplot(
-    change_data,
-    ggplot2::aes(
-      x = .data$id
-    )
-  ) +
-    ggplot2::geom_hline(
-      yintercept = 0,
-      color = "#555555",
-      linewidth = 0.4
-    ) +
-    ggplot2::geom_segment(
-      ggplot2::aes(
-        xend = .data$id,
-        y = 0,
-        yend = .data$change,
-        color = .data$direction
-      ),
-      linewidth = 0.35,
-      alpha = 0.70
-    ) +
-    ggplot2::scale_color_manual(
-      values = c(
-        "Upweighted" = "#3498DB",
-        "Downweighted" = "#E74C3C",
-        "Unchanged" = "#B8B8B8"
-      ),
-      name = NULL
-    ) +
-    ggplot2::scale_y_continuous(
-      labels = change_labels,
-      expand = ggplot2::expansion(
-        mult = c(0.15, 0.15)
-      )
-    ) +
-    ggplot2::scale_x_continuous(
-      expand = ggplot2::expansion(
-        mult = c(0.01, 0.01)
-      )
-    ) +
-    ggplot2::labs(
-      x = "Scenario Index",
-      y = change_y_lab
-    ) +
-    .ffp_plot_theme() +
-    ggplot2::theme(
-      legend.position = "none",
-      plot.margin = ggplot2::margin(
-        0, 15, 5, 15
-      )
-    )
-
-  # Highlight the largest shifts -----------------------------------------
-
-  if (nrow(highlight_data)) {
-    p_change <- p_change +
-      ggplot2::geom_point(
-        data = highlight_data,
-        mapping = ggplot2::aes(
-          x = .data$id,
-          y = .data$change,
-          color = .data$direction
-        ),
-        size = 2,
-        show.legend = FALSE
-      ) +
-      ggplot2::geom_text(
-        data = highlight_data,
-        mapping = ggplot2::aes(
-          x = .data$id,
-          y = .data$change,
-          label = .data$id,
-          vjust = .data$label_vjust
-        ),
-        size = 2.7,
-        color = "#444444",
-        check_overlap = TRUE,
-        show.legend = FALSE
-      )
-  }
-
-  # Combine panels --------------------------------------------------------
-
-  patchwork::wrap_plots(
-    p_probability,
-    p_change,
-    ncol = 1,
-    heights = c(2, 1)
-  ) +
-    patchwork::plot_annotation(
-      title = "Flexible Forward Probabilities",
-      subtitle = subtitle,
-      caption = paste0(
-        "Blue: probability increased | ",
-        "Red: probability decreased | ",
-        "Labels identify the largest shifts"
-      ),
-      theme = .ffp_annotation_theme()
-    )
-}
-
-
-# Autoplot ----------------------------------------------------------------
-
-
-#' Inspection of a `ffp` object with ggplot2
+#' Plot Flexible Probabilities
 #'
-#' Extends the `autoplot` method for the `ffp` class. When `prior` is not
-#' supplied, the current probability distribution is displayed. When `prior`
-#' is supplied, the method compares prior and posterior probabilities and
-#' displays the probability shifts induced by entropy pooling.
+#' Visualize the probability assigned to each scenario or compare
+#' two probability distributions over the same set of scenarios.
 #'
-#' @param object An object of class `ffp`.
-#' @param color A logical flag indicating whether probabilities should be
-#' colored using a probability gradient when `prior = NULL`.
-#' @param prior An optional `ffp` object or numeric vector containing prior
-#' probabilities. If supplied, a prior-versus-posterior comparison is shown.
-#' @param change Character string indicating how probability changes should
-#' be represented. One of `"relative"`, `"absolute"`, or `"log_ratio"`.
-#' @param n_highlight Number of largest upward and downward probability
-#' shifts to identify in the comparison plot. Default is 3.
-#' @param ... Additional arguments reserved for future use.
+#' @param object An `ffp` probability vector.
+#' @param x An `ffp` probability vector.
+#' @param color A logical value indicating whether scenario probabilities
+#'   should be mapped to a continuous colour scale. Defaults to `TRUE`.
+#'   Applies only when `prior = NULL`.
+#' @param prior An optional `ffp` object or numeric probability vector
+#'   representing the prior distribution. Must have the same length
+#'   and scenario ordering as `object`.
+#' @param facet A logical value indicating whether to display the prior
+#'   and posterior probabilities in separate panels. Defaults to `FALSE`.
+#' @param show_info A logical value indicating whether to display the
+#'   number of scenarios, the effective number of scenarios (ENS), and
+#'   summary statistics of the scenario probabilities. Defaults to `TRUE`.
+#' @param ... Additional arguments passed to `autoplot()` by `plot()`.
+#'   Currently unused by `autoplot.ffp()`.
 #'
-#' @return A `ggplot2` object when `prior = NULL`, or a `patchwork` object
-#' containing the comparison panels when `prior` is supplied.
+#' @details
+#' Each observation represents the probability assigned to an individual
+#' scenario.
 #'
-#' @export
+#' When `prior` is supplied, the probabilities in `object` are interpreted
+#' as posterior probabilities. Both distributions are displayed on a
+#' common probability scale.
+#'
+#' The effective number of scenarios is computed using [ens()].
+#'
+#' Use [theme_ffp()] to customize the appearance of the plot.
+#' For individual probability vectors, use [scale_colour_ffp_gradient()].
+#' For comparisons, use [scale_colour_ffp()].
+#'
+#' When working with an `ffp_model`, `ffp_fit`, or `ffp_opinion_pool`
+#' object, [ffp_plot_probabilities()] automatically retrieves the
+#' available probability distributions.
+#'
+#' @return `autoplot()` returns a `ggplot` object.
+#'   `plot()` displays the graph and returns it invisibly.
+#'
+#' @seealso
+#' [ffp_plot_probabilities()] for model-based probability plots.
+#'
+#' [ffp_plot_distribution()] for the distribution of a scenario variable.
+#'
+#' [ens()] for the effective number of scenarios.
 #'
 #' @importFrom ggplot2 autoplot
+#' @importFrom rlang .data
 #' @rdname autoplot
+#' @export
 #'
 #' @examples
 #' library(ggplot2)
 #'
-#' # Flexible probabilities
-#' posterior <- exp_decay(EuStockMarkets, 0.001)
+#' # Hypothetical monthly returns on a commodity portfolio
+#' returns <- c(
+#'   -0.12, -0.08, -0.05, -0.03, -0.01,
+#'   0.00, 0.01, 0.02, 0.04, 0.06,
+#'   0.08, 0.10
+#' )
 #'
-#' # Distribution only
+#' n <- length(returns)
+#'
+#' # Assign equal probability to all scenarios
+#' prior <- as_ffp(rep(1 / n, n))
+#'
+#' # Suppose an analyst expects a monthly return of -2%
+#' posterior <- entropy_pooling(
+#'   p = prior,
+#'   Aeq = rbind(
+#'     rep(1, n),
+#'     returns
+#'   ),
+#'   beq = c(1, -0.02)
+#' )
+#'
+#' # Inspect the updated scenario probabilities
 #' autoplot(posterior)
 #'
-#' # Without color gradient
-#' autoplot(posterior, color = FALSE)
+#' # Use darker shades for scenarios with higher probabilities
+#' autoplot(posterior) +
+#'   theme_ffp() +
+#'   scale_colour_ffp_gradient(
+#'     labels = scales::label_percent()
+#'   )
 #'
-#' \dontrun{
-#' # Prior versus posterior
-#' autoplot(
-#'   posterior,
-#'   prior = prior
-#' )
+#' # Display a monochromatic probability line
+#' autoplot(posterior, color = FALSE) +
+#'   theme_ffp()
 #'
-#' # Absolute probability change
+#' # Compare prior and posterior probabilities
+#' autoplot(posterior, prior = prior) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
+#'
+#' # Display the distributions in separate panels
 #' autoplot(
 #'   posterior,
 #'   prior = prior,
-#'   change = "absolute"
-#' )
+#'   facet = TRUE
+#' ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp(palette = "institutional")
 #'
-#' # Log probability ratio
-#' autoplot(
-#'   posterior,
-#'   prior = prior,
-#'   change = "log_ratio"
-#' )
-#' }
+#' # Express the same view using the model-based workflow
+#' scenarios <- data.frame(commodity = returns)
+#'
+#' fit <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_uniform()) |>
+#'   ffp_view(
+#'     view_mean(commodity, target = -0.02)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' autoplot(fit) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
 autoplot.ffp <- function(
     object,
     color = TRUE,
     prior = NULL,
-    change = c(
-      "relative",
-      "absolute",
-      "log_ratio"
-    ),
-    n_highlight = 3L,
-    ...
+    ...,
+    facet = FALSE,
+    show_info = TRUE
 ) {
-  if (is.null(prior)) {
+  rlang::check_dots_empty()
+
+  validate_probability_plot_facet(facet)
+
+  if (!rlang::is_bool(color)) {
+    cli::cli_abort(
+      "{.arg color} must be either TRUE or FALSE."
+    )
+  }
+
+  weights <- as.numeric(
+    vctrs::vec_data(object)
+  )
+
+  if (!length(weights)) {
+    cli::cli_abort(
+      "{.arg object} must contain at least one probability."
+    )
+  }
+
+  if (!is.null(prior)) {
     return(
-      .ffp_plot_distribution(
-        object = object,
-        color = color
+      ffp_compare_probabilities(
+        weights = weights,
+        prior = prior,
+        facet = facet,
+        show_info = show_info
       )
     )
   }
 
-  .ffp_plot_comparison(
-    object = object,
-    prior = prior,
-    change = change,
-    n_highlight = n_highlight
+  info <- ffp_plot_info(
+    probabilities = list(object),
+    show_info = show_info
+  )
+
+  data <- tibble::tibble(
+    id = seq_along(weights),
+    probability = weights
+  )
+
+  plot <- ggplot2::ggplot(
+    data,
+    ggplot2::aes(
+      x = .data$id,
+      y = .data$probability,
+      group = 1
+    )
+  )
+
+  if (color) {
+    plot <- plot +
+      ggplot2::aes(
+        colour = .data$probability
+      ) +
+      ggplot2::labs(
+        colour = "Probability"
+      )
+  }
+
+  if (length(weights) == 1L) {
+    plot <- plot +
+      ggplot2::geom_point()
+  } else {
+    plot <- plot +
+      ggplot2::geom_line(
+        linewidth = 0.45
+      )
+  }
+
+  plot +
+    ggplot2::scale_y_continuous(
+      labels = scales::label_percent(),
+      limits = c(0, NA),
+      expand = ggplot2::expansion(
+        mult = c(0.02, 0.08)
+      )
+    ) +
+    ggplot2::labs(
+      title = "Scenario probabilities",
+      subtitle = info$subtitle,
+      x = "Scenario",
+      y = "Probability"
+    )
+}
+
+
+# Probability comparison --------------------------------------------------
+
+ffp_compare_probabilities <- function(
+    weights,
+    prior,
+    facet,
+    show_info
+) {
+  if (is_ffp(prior)) {
+    prior <- vctrs::vec_data(prior)
+  }
+
+  if (
+    !is.numeric(prior) ||
+    !is.null(dim(prior)) ||
+    any(!is.finite(prior)) ||
+    any(prior < 0) ||
+    abs(sum(prior) - 1) > 1e-8
+  ) {
+    cli::cli_abort(
+      paste(
+        "{.arg prior} must be a non-negative probability vector",
+        "summing to one."
+      )
+    )
+  }
+
+  if (length(prior) != length(weights)) {
+    cli::cli_abort(
+      "{.arg prior} and {.arg object} must have the same length."
+    )
+  }
+
+  probabilities <- tibble::tibble(
+    scenario = seq_along(weights),
+    index = NA_real_,
+    prior = as.numeric(prior),
+    posterior = weights
+  )
+
+  data <- ffp_probability_plot_data(
+    probabilities = probabilities,
+    distributions = c("prior", "posterior")
+  )
+
+  ffp_probability_plot(
+    data = data,
+    facet = facet,
+    show_info = show_info
   )
 }
 
 
-# Plot --------------------------------------------------------------------
-
+# Base plotting interface -------------------------------------------------
 
 #' @rdname autoplot
 #' @importFrom graphics plot
 #' @exportS3Method
-plot.ffp <- function(object, ...) {
-  p <- ggplot2::autoplot(
-    object,
-    ...
-  )
+plot.ffp <- function(x, ...) {
+  plot <- ggplot2::autoplot(x, ...)
 
-  print(p)
+  print(plot)
 
-  invisible(p)
+  invisible(plot)
 }

@@ -3,77 +3,139 @@
 \name{autoplot.ffp}
 \alias{autoplot.ffp}
 \alias{plot.ffp}
-\title{Inspection of a \code{ffp} object with ggplot2}
+\title{Plot Flexible Probabilities}
 \usage{
 \method{autoplot}{ffp}(
   object,
   color = TRUE,
   prior = NULL,
-  change = c("relative", "absolute", "log_ratio"),
-  n_highlight = 3L,
-  ...
+  ...,
+  facet = FALSE,
+  show_info = TRUE
 )
 
-\method{plot}{ffp}(object, ...)
+\method{plot}{ffp}(x, ...)
 }
 \arguments{
-\item{object}{An object of class \code{ffp}.}
+\item{object}{An \code{ffp} probability vector.}
 
-\item{color}{A logical flag indicating whether probabilities should be
-colored using a probability gradient when \code{prior = NULL}.}
+\item{color}{A logical value indicating whether scenario probabilities
+should be mapped to a continuous colour scale. Defaults to \code{TRUE}.
+Applies only when \code{prior = NULL}.}
 
-\item{prior}{An optional \code{ffp} object or numeric vector containing prior
-probabilities. If supplied, a prior-versus-posterior comparison is shown.}
+\item{prior}{An optional \code{ffp} object or numeric probability vector
+representing the prior distribution. Must have the same length
+and scenario ordering as \code{object}.}
 
-\item{change}{Character string indicating how probability changes should
-be represented. One of \code{"relative"}, \code{"absolute"}, or \code{"log_ratio"}.}
+\item{...}{Additional arguments passed to \code{autoplot()} by \code{plot()}.
+Currently unused by \code{autoplot.ffp()}.}
 
-\item{n_highlight}{Number of largest upward and downward probability
-shifts to identify in the comparison plot. Default is 3.}
+\item{facet}{A logical value indicating whether to display the prior
+and posterior probabilities in separate panels. Defaults to \code{FALSE}.}
 
-\item{...}{Additional arguments reserved for future use.}
+\item{show_info}{A logical value indicating whether to display the
+number of scenarios, the effective number of scenarios (ENS), and
+summary statistics of the scenario probabilities. Defaults to \code{TRUE}.}
+
+\item{x}{An \code{ffp} probability vector.}
 }
 \value{
-A \code{ggplot2} object when \code{prior = NULL}, or a \code{patchwork} object
-containing the comparison panels when \code{prior} is supplied.
+\code{autoplot()} returns a \code{ggplot} object.
+\code{plot()} displays the graph and returns it invisibly.
 }
 \description{
-Extends the \code{autoplot} method for the \code{ffp} class. When \code{prior} is not
-supplied, the current probability distribution is displayed. When \code{prior}
-is supplied, the method compares prior and posterior probabilities and
-displays the probability shifts induced by entropy pooling.
+Visualize the probability assigned to each scenario or compare
+two probability distributions over the same set of scenarios.
+}
+\details{
+Each observation represents the probability assigned to an individual
+scenario.
+
+When \code{prior} is supplied, the probabilities in \code{object} are interpreted
+as posterior probabilities. Both distributions are displayed on a
+common probability scale.
+
+The effective number of scenarios is computed using \code{\link[=ens]{ens()}}.
+
+Use \code{\link[=theme_ffp]{theme_ffp()}} to customize the appearance of the plot.
+For individual probability vectors, use \code{\link[=scale_colour_ffp_gradient]{scale_colour_ffp_gradient()}}.
+For comparisons, use \code{\link[=scale_colour_ffp]{scale_colour_ffp()}}.
+
+When working with an \code{ffp_model}, \code{ffp_fit}, or \code{ffp_opinion_pool}
+object, \code{\link[=ffp_plot_probabilities]{ffp_plot_probabilities()}} automatically retrieves the
+available probability distributions.
 }
 \examples{
 library(ggplot2)
 
-# Flexible probabilities
-posterior <- exp_decay(EuStockMarkets, 0.001)
+# Hypothetical monthly returns on a commodity portfolio
+returns <- c(
+  -0.12, -0.08, -0.05, -0.03, -0.01,
+  0.00, 0.01, 0.02, 0.04, 0.06,
+  0.08, 0.10
+)
 
-# Distribution only
+n <- length(returns)
+
+# Assign equal probability to all scenarios
+prior <- as_ffp(rep(1 / n, n))
+
+# Suppose an analyst expects a monthly return of -2\%
+posterior <- entropy_pooling(
+  p = prior,
+  Aeq = rbind(
+    rep(1, n),
+    returns
+  ),
+  beq = c(1, -0.02)
+)
+
+# Inspect the updated scenario probabilities
 autoplot(posterior)
 
-# Without color gradient
-autoplot(posterior, color = FALSE)
+# Use darker shades for scenarios with higher probabilities
+autoplot(posterior) +
+  theme_ffp() +
+  scale_colour_ffp_gradient(
+    labels = scales::label_percent()
+  )
 
-\dontrun{
-# Prior versus posterior
-autoplot(
-  posterior,
-  prior = prior
-)
+# Display a monochromatic probability line
+autoplot(posterior, color = FALSE) +
+  theme_ffp()
 
-# Absolute probability change
+# Compare prior and posterior probabilities
+autoplot(posterior, prior = prior) +
+  theme_ffp() +
+  scale_colour_ffp()
+
+# Display the distributions in separate panels
 autoplot(
   posterior,
   prior = prior,
-  change = "absolute"
-)
+  facet = TRUE
+) +
+  theme_ffp() +
+  scale_colour_ffp(palette = "institutional")
 
-# Log probability ratio
-autoplot(
-  posterior,
-  prior = prior,
-  change = "log_ratio"
-)
+# Express the same view using the model-based workflow
+scenarios <- data.frame(commodity = returns)
+
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
+  ffp_view(
+    view_mean(commodity, target = -0.02)
+  ) |>
+  ffp_fit()
+
+autoplot(fit) +
+  theme_ffp() +
+  scale_colour_ffp()
 }
+\seealso{
+\code{\link[=ffp_plot_probabilities]{ffp_plot_probabilities()}} for model-based probability plots.
+
+\code{\link[=ffp_plot_distribution]{ffp_plot_distribution()}} for the distribution of a scenario variable.
+
+\code{\link[=ens]{ens()}} for the effective number of scenarios.
 }

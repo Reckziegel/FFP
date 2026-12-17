@@ -2,54 +2,57 @@
 % Please edit documentation in R/ffp-stats.R
 \name{summary.ffp_stats}
 \alias{summary.ffp_stats}
-\title{Summarize FFP Distribution Statistics}
+\title{Inspect Distribution Statistics}
 \usage{
 \method{summary}{ffp_stats}(object, variable = NULL, statistic = NULL, ...)
 }
 \arguments{
-\item{object}{An \link{ffp_stats} object.}
+\item{object}{An object returned by \code{\link[=ffp_stats]{ffp_stats()}}.}
 
-\item{variable}{Optional single variable name to summarize.}
+\item{variable}{A single variable name.}
 
-\item{statistic}{Optional statistic name. Supported values are \code{"mean"},
-\code{"sd"}, \code{"skewness"}, \code{"kurtosis"}, \code{"quantile"}, and
-\code{"expected_shortfall"}.}
+\item{statistic}{A single statistic name. One of \code{"mean"}, \code{"sd"},
+\code{"skewness"}, or \code{"excess_kurtosis"}.}
 
 \item{...}{Additional arguments. Currently unused.}
 }
 \value{
 An object of class \code{summary_ffp_stats}. Use
-\code{tibble::as_tibble()} to extract the underlying table.
+\code{\link[tibble:as_tibble]{tibble::as_tibble()}} to extract the comparison table.
 }
 \description{
-Extracts a focused view of an \link{ffp_stats} object by either variable or
-statistic.
+Inspect all statistics for one variable or compare a single statistic
+across variables.
 }
 \details{
-Supply exactly one of \code{variable} or \code{statistic}. Selecting a variable shows
-all available statistics for that variable, while selecting a statistic
-compares that statistic across all variables.
+Supply exactly one of \code{variable} or \code{statistic}.
 
-For comparison objects created from an \link{ffp_fit} or \code{ffp_opinion_pool}, the
-corresponding prior and posterior distributions are shown side by side.
+For fitted models and opinion pools, changes are measured relative
+to the prior distribution.
+
+Let \eqn{s} denote a distribution statistic. Its change under
+full confidence is:
+
+\deqn{
+\Delta s_{\mathrm{full}} =
+s(\widetilde{p}) - s(p)
+}
+
+After opinion pooling, the corresponding change is:
+
+\deqn{
+\Delta s_c = s(p_c) - s(p)
+}
 }
 \examples{
-x <- matrix(
-  c(
-    -0.04, 0.02,
-    -0.01, 0.01,
-     0.02, 0.00,
-     0.05, 0.03
-  ),
-  ncol = 2,
-  byrow = TRUE,
-  dimnames = list(NULL, c("equity", "bonds"))
+returns <- data.frame(
+  equities = c(-0.08, -0.02, 0.01, 0.04, 0.06),
+  bonds = c(0.03, 0.01, 0.00, -0.01, -0.02)
 )
 
-stats <- ffp_stats(x)
+stats <- ffp_stats(returns)
 
-summary(stats, variable = "equity")
-
+summary(stats, variable = "equities")
 summary(stats, statistic = "sd")
 }
 \seealso{

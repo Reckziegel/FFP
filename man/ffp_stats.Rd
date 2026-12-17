@@ -5,175 +5,170 @@
 \alias{ffp_stats.default}
 \alias{ffp_stats.ffp_fit}
 \alias{ffp_stats.ffp_opinion_pool}
-\title{Distribution Statistics Under Flexible Probabilities}
+\title{Compute Weighted Distribution Statistics}
 \usage{
 ffp_stats(x, ...)
 
-\method{ffp_stats}{default}(x, p = NULL, prob = 0.01, ...)
+\method{ffp_stats}{default}(x, p = NULL, ...)
 
-\method{ffp_stats}{ffp_fit}(x, prob = 0.01, ...)
+\method{ffp_stats}{ffp_fit}(x, ...)
 
-\method{ffp_stats}{ffp_opinion_pool}(x, prob = 0.01, ...)
+\method{ffp_stats}{ffp_opinion_pool}(x, ...)
 }
 \arguments{
-\item{x}{Scenario data or an object supported by an \code{ffp_stats()} method,
-such as an \link{ffp_fit} or \code{ffp_opinion_pool}.}
+\item{x}{A numeric vector, matrix, data frame, \code{\link[=ffp_fit]{ffp_fit()}} object,
+or \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} object. Rows represent scenarios and
+columns represent variables. Non-numeric data frame columns are
+ignored.}
 
-\item{...}{Additional arguments passed to methods.}
+\item{...}{Additional arguments. Currently unused.}
 
-\item{p}{An optional probability vector for scenario data. It may be an
-\code{ffp} object or a numeric vector that can be converted to \code{ffp}. If
-\code{NULL}, equal probabilities are used.}
-
-\item{prob}{A single number strictly between 0 and 1 defining the lower-tail
-probability used for \code{quantile} and \code{expected_shortfall}. Defaults to
-\code{0.01}.}
+\item{p}{An optional probability vector with one probability per
+scenario. Probabilities must be non-negative and sum to one.
+When \code{NULL}, scenarios receive equal probabilities. Available only
+when \code{x} contains scenario data.}
 }
 \value{
-An object of class \code{ffp_stats}.
+A tibble of class \code{ffp_stats} with one row per variable
+and probability distribution.
 
-For a single probability distribution, the object contains the marginal
-statistics and effective-number-of-scenarios diagnostics.
+The columns \code{mean}, \code{sd}, \code{skewness}, and \code{excess_kurtosis}
+contain the weighted statistics.
 
-For an \link{ffp_fit}, it additionally contains prior statistics, posterior
-statistics, their change computed as posterior minus prior, and the
-effective number of scenarios under both distributions.
-
-For an \code{ffp_opinion_pool}, it compares the prior, full-confidence posterior,
-and confidence-weighted posterior.
-
-Use \code{tibble::as_tibble()} to extract the statistics in tabular form and
-\code{summary()} to inspect one variable or one statistic at a time.
-}
-\description{
-Computes marginal distribution statistics under flexible scenario
-probabilities.
-}
-\details{
-\code{ffp_stats()} can be used directly with scenario data and a probability
-vector, or with fitted FFP objects.
-
-When \code{x} is an \link{ffp_fit}, \code{ffp_stats()} compares the empirical distribution
-implied by the prior probabilities with the distribution implied by the
-fitted posterior probabilities.
-
-Because both distributions use exactly the same scenario support, every
-reported difference is caused exclusively by the change in scenario
-probabilities produced by Entropy Pooling.
-
-Changes are reported as posterior minus prior.
-
-When \code{x} is an \code{ffp_opinion_pool}, three probability distributions are
-compared:
+For fitted models and opinion pools, the \code{distribution} column
+identifies the probabilities used in each calculation:
 \itemize{
-\item the original prior;
-\item the full-confidence posterior produced by \code{\link[=ffp_fit]{ffp_fit()}};
-\item the confidence-weighted posterior produced by
+\item \code{prior}: the original prior probabilities.
+\item \code{full_confidence}: the probabilities obtained from \code{\link[=ffp_fit]{ffp_fit()}}.
+\item \code{posterior}: the probabilities obtained from
 \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
 }
 
-\code{full_confidence_change} and \code{posterior_change} are both measured relative
-to the original prior.
+The \code{posterior} statistics are \code{NA_real_} until opinion pooling
+is performed.
+
+Use \code{summary()} to inspect a specific variable or statistic.
+The results can also be manipulated directly with \code{dplyr}.
 }
-\section{Statistics}{
-
-
-Statistics are computed separately for each numeric scenario variable using
-the supplied flexible probabilities.
-
-The reported statistics are:
-\itemize{
-\item \code{mean}: probability-weighted mean;
-\item \code{sd}: probability-weighted standard deviation;
-\item \code{skewness}: standardized third central moment;
-\item \code{kurtosis}: standardized fourth central moment;
-\item \code{quantile}: lower-tail discrete quantile at probability \code{prob};
-\item \code{expected_shortfall}: probability-weighted mean of exactly the lower
-\code{prob} probability mass.
+\description{
+Compute the mean, standard deviation, skewness, and excess kurtosis
+of each variable under flexible probabilities.
 }
+\details{
+Let \eqn{x_j} denote the realization of a variable in scenario
+\eqn{j}, with probability \eqn{p_j}.
 
-\code{kurtosis} is Pearson kurtosis, so a Gaussian distribution has theoretical
-kurtosis 3 rather than 0. Skewness and kurtosis are returned as \code{NA} for
-degenerate variables with zero standard deviation.
-
-Quantiles are evaluated on the discrete scenario distribution without
-interpolation. Expected shortfall uses exactly the requested tail
-probability, including only the required fraction of the probability mass
-located at the quantile when necessary.
-}
-
-\section{Effective number of scenarios}{
-
-
-The effective number of scenarios (ENS) measures how concentrated the
-probability distribution is and is computed as:
+The mean and standard deviation are:
 
 \deqn{
-ENS = \exp\left(-\sum_t p_t \log p_t\right)
+\mu = \sum_{j=1}^{J} p_j x_j
 }
 
-A uniform distribution over \code{T} scenarios has \code{ENS = T}. More concentrated
-probability distributions have lower ENS.
-
-For comparisons, \code{ens_retained} reports posterior ENS relative to prior ENS.
+\deqn{
+\sigma =
+\sqrt{\sum_{j=1}^{J} p_j (x_j - \mu)^2}
 }
 
-\section{Scenario data}{
+Skewness and excess kurtosis describe the shape of the distribution.
+For \eqn{\sigma > 0}, they are defined as:
 
-
-When \code{x} is supplied directly, numeric vectors, matrices, and tabular data
-are supported. For data frames and tibbles, only numeric columns are used;
-non-numeric columns such as dates are excluded from the statistics.
-
-Scenario values must be finite and variable names must be unique and
-non-empty.
+\deqn{
+\gamma_1 =
+\sum_{j=1}^{J} p_j
+\left(\frac{x_j - \mu}{\sigma}\right)^3
 }
 
+\deqn{
+\gamma_2 =
+\sum_{j=1}^{J} p_j
+\left(\frac{x_j - \mu}{\sigma}\right)^4 - 3
+}
+
+A normal distribution has zero skewness and zero excess kurtosis.
+Both statistics are undefined when the standard deviation is zero
+and are returned as \code{NA_real_}.
+
+All statistics describe the probability distribution represented
+by the scenarios. No finite-sample corrections are applied.
+}
 \examples{
-# Statistics under equal probabilities
-scenarios <- data.frame(
-  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-  bonds = c(0.03, 0.02, 0.01, 0.00, -0.01)
+# Compare two strategies with opposite return asymmetries
+strategies <- data.frame(
+  trend_following = c(
+    -0.012, -0.008, -0.005, -0.003, 0.001,
+    0.004, 0.008, 0.012, 0.025, 0.065
+  ),
+  carry = c(
+    -0.065, -0.025, -0.012, -0.008, -0.004,
+    -0.001, 0.003, 0.005, 0.008, 0.012
+  )
 )
 
-stats <- ffp_stats(scenarios, prob = 0.20)
-stats
+ffp_stats(strategies)
 
-# Extract a `tidy` tibble
-tibble::as_tibble(stats)
+# Assign greater probability to the first two scenarios
+p <- c(0.20, 0.20, rep(0.075, 8))
 
-# Supply flexible probabilities directly
-p <- c(0.10, 0.15, 0.20, 0.25, 0.30)
+ffp_stats(strategies, p = p)
 
-weighted_stats <- ffp_stats(scenarios, p = p, prob = 0.20)
-weighted_stats
+# Suppose market disruptions benefit trend following
+# but generate losses for the carry strategy
+set.seed(123)
 
-# Extract a `tidy` tibble
-tibble::as_tibble(weighted_stats)
+n <- 1000
+disruption <- rbinom(n, size = 1, prob = 0.10)
 
-# Compare the prior and posterior distributions of a fitted FFP model
-fit <- scenarios |>
-  ffp_model() |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
+scenarios <- data.frame(
+  trend_following = rnorm(n, mean = 0.003, sd = 0.020) +
+    disruption * rnorm(n, mean = 0.035, sd = 0.025),
+  carry = rnorm(n, mean = 0.007, sd = 0.012) -
+    disruption * rnorm(n, mean = 0.060, sd = 0.030),
+  disruption = disruption
+)
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# A manager assigns a 25\% probability to a market disruption
+fit <- model |>
   ffp_view(
-    view_mean(equity, target = 0.02)
+    view_probability(disruption == 1, target = 0.25)
   ) |>
   ffp_fit()
 
-fit_stats <- ffp_stats(fit, prob = 0.20)
-fit_stats
+# Compare the prior and full-confidence distributions
+ffp_stats(fit)
 
-# Extract a `tidy` tibble
-tibble::as_tibble(fit_stats)
+# Inspect the impact of the view on the carry strategy
+ffp_stats(fit) |>
+  summary(variable = "carry")
 
-# Inspect all statistics for one variable
-summary(fit_stats, variable = "equity")
+# Assign 60\% confidence to the manager's assessment
+pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
 
-# Or compare one statistic across variables
-summary(fit_stats, statistic = "mean")
+stats <- ffp_stats(pooled)
+stats
+
+# Compare changes in return asymmetry
+summary(stats, statistic = "skewness")
+
+# Extract the posterior statistics for both strategies
+stats |>
+  dplyr::filter(distribution == "posterior", variable != "disruption")
+
+# Compare expected returns across distributions
+stats |>
+  dplyr::filter(variable != "disruption") |>
+  dplyr::select(variable, distribution, mean) |>
+  tidyr::pivot_wider(
+    names_from = distribution,
+    values_from = mean
+  )
 }
 \seealso{
-\code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ffp_risk]{ffp_risk()}}, \code{\link[=ffp_moments]{ffp_moments()}}, \code{\link[=ens]{ens()}}
+\code{\link[=ffp_moments]{ffp_moments()}} for multivariate moments.
+
+\code{\link[=ffp_risk]{ffp_risk()}} for tail risk measures.
+
+\code{\link[=ffp_ens]{ffp_ens()}} for the effective number of scenarios.
 }

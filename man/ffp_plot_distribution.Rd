@@ -2,138 +2,241 @@
 % Please edit documentation in R/plot-distribution.R
 \name{ffp_plot_distribution}
 \alias{ffp_plot_distribution}
-\title{Plot a distribution under Flexible Probabilities}
+\title{Plot a Distribution Under Flexible Probabilities}
 \usage{
 ffp_plot_distribution(
   object,
   feature = NULL,
   distributions = NULL,
-  statistics = c("mean", "median"),
-  quantiles = 0.05,
+  type = c("histogram", "density"),
+  facet = FALSE,
+  bins = NULL,
   adjust = 1,
+  statistics = NULL,
+  quantiles = NULL,
   ...
 )
 }
 \arguments{
-\item{object}{An \link{ffp_fit} or \code{ffp_opinion_pool} object.}
+\item{object}{An \code{\link[=ffp_model]{ffp_model()}} object with an assigned prior,
+an \code{\link[=ffp_fit]{ffp_fit()}} object, or an \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} object.}
 
-\item{feature}{A single character string identifying the numeric scenario
-feature to plot.}
+\item{feature}{A single character string identifying the numeric
+scenario variable to plot.}
 
-\item{distributions}{Optional character vector selecting the distributions
-to display. Supported values depend on \code{object} and include \code{"prior"},
-\code{"full_confidence"}, and, for an \code{ffp_opinion_pool}, \code{"posterior"}.
-If \code{NULL}, all distributions available in \code{object} are shown.}
+\item{distributions}{An optional character vector selecting the
+distributions to display. Available values are \code{"prior"},
+\code{"full_confidence"}, and \code{"posterior"}. When \code{NULL}, all
+available distributions are displayed.}
 
-\item{statistics}{Optional character vector selecting location statistics
-to display. Supported values are \code{"mean"} and \code{"median"}. Use \code{NULL} to
-omit them.}
+\item{type}{The graphical representation. Either \code{"histogram"}
+for a weighted empirical histogram or \code{"density"} for a
+weighted Gaussian kernel density estimate.}
 
-\item{quantiles}{Optional numeric vector containing quantile probabilities
-strictly between 0 and 1. By default, the 5 percent quantile is shown.
-Use \code{NULL} to omit quantiles.}
+\item{facet}{A logical value indicating whether distributions
+should be displayed in separate panels. Defaults to \code{FALSE}.}
 
-\item{adjust}{A single positive number multiplying the common kernel density
-bandwidth. Values below 1 reduce smoothing and values above 1 increase
-smoothing.}
+\item{bins}{An optional positive integer specifying the number
+of equally spaced histogram intervals. When \code{NULL}, the number
+of intervals is determined from the number of scenarios.
+Available only for histograms.}
 
-\item{...}{Reserved for future extensions. Must currently be empty.}
+\item{adjust}{A positive number multiplying the common kernel
+bandwidth. Larger values produce smoother density estimates.
+Defaults to \code{1}. Applies only to density plots.}
+
+\item{statistics}{An optional character vector specifying the
+location statistics to display. Supported values are \code{"mean"}
+and \code{"median"}. Defaults to \code{NULL}.}
+
+\item{quantiles}{An optional numeric vector of unique probabilities
+strictly between zero and one. For example, \code{c(0.05, 0.95)}
+displays the 5th and 95th percentiles. Defaults to \code{NULL}.}
+
+\item{...}{Additional arguments. Currently unused.}
 }
 \value{
-A \code{ggplot2} object.
+A \code{ggplot} object.
 }
 \description{
-Visualizes the marginal distribution of a numeric scenario feature under
-Flexible Probabilities.
+Visualize how flexible probabilities affect the distribution
+of a scenario variable.
 }
 \details{
-For an \link{ffp_fit} object, the plot compares the prior distribution with the
-full-confidence distribution obtained through Entropy Pooling.
+Flexible probabilities change the contribution of each scenario
+to the distribution while preserving its original realization.
 
-For an \code{ffp_opinion_pool} object, the plot additionally includes the
-confidence-weighted posterior obtained through opinion pooling.
+The available distributions depend on the modeling stage:
+\itemize{
+\item An \code{ffp_model} displays the prior distribution.
+\item An \code{ffp_fit} also includes the full-confidence posterior.
+\item An \code{ffp_opinion_pool} additionally includes the
+confidence-weighted posterior.
+}
+\subsection{Weighted histograms}{
 
-The distributions are represented by weighted Gaussian kernel density
-estimates. All distributions in the same plot use the same scenario
-support, bandwidth, and evaluation grid. Therefore, differences between
-curves arise exclusively from differences in scenario probabilities.
+Let \eqn{x_j} denote the realization of a variable in scenario
+\eqn{j}, with probability \eqn{p_j}.
 
-Fully Flexible Probabilities leave the original scenarios unchanged and
-modify only their probabilities. The kernel density estimate therefore has
-the form
+The height of each histogram interval \eqn{B_k} represents
+its probability mass:
 
 \deqn{
-\hat f_p(x)
-=
-\sum_{t=1}^{T}
-p_t
-\frac{1}{h}
-K\left(\frac{x-x_t}{h}\right),
+m_k =
+\sum_{j=1}^{J}
+p_j \mathbf{1}_{\{x_j \in B_k\}}
 }
 
-where \eqn{p_t} are the scenario probabilities and \eqn{h} is a common
-bandwidth shared by all distributions shown in the figure.
+Each scenario belongs to exactly one interval, so that:
 
-Mean, median, and requested quantiles are computed directly under each
-probability distribution. Their vertical segments extend from zero to the
-corresponding weighted density curve.
+\deqn{
+\sum_{k=1}^{K} m_k = 1
+}
 
-Because the same kernel and bandwidth are used throughout, an opinion-pooled
-posterior also preserves the linear pooling identity at the density level.
+By default, the number of intervals is:
+
+\deqn{
+K = \max\left(1,
+\operatorname{round}(10\log J)\right)
+}
+
+A constant variable is represented by a single interval.
+All distributions share the same interval boundaries.
+}
+
+\subsection{Weighted densities}{
+
+The weighted Gaussian kernel density estimate is:
+
+\deqn{
+\widehat{f}(x) =
+\frac{1}{h}
+\sum_{j=1}^{J}
+p_j
+\phi\left(\frac{x-x_j}{h}\right)
+}
+
+where \eqn{\phi} is the standard normal density and \eqn{h}
+is the kernel bandwidth.
+
+All distributions share the same bandwidth and evaluation grid.
+The bandwidth is computed from the scenario values using
+\code{\link[stats:bw.nrd0]{stats::bw.nrd0()}} and multiplied by \code{adjust}.
+}
+
+\subsection{Statistics and quantiles}{
+
+Location statistics and quantiles are computed directly from
+the scenario values and their respective probabilities.
+They are independent of the histogram intervals and kernel
+bandwidth.
+}
 }
 \examples{
+# Suppose an economist considers three possible inflation regimes
+set.seed(123)
+
+n <- 5000
+
+regime <- sample(
+  c("disinflation", "baseline", "persistent"),
+  size = n,
+  replace = TRUE,
+  prob = c(0.20, 0.65, 0.15)
+)
+
+inflation_mean <- c(
+  disinflation = 0.025,
+  baseline = 0.040,
+  persistent = 0.065
+)
+
+inflation_sd <- c(
+  disinflation = 0.005,
+  baseline = 0.007,
+  persistent = 0.009
+)
+
 scenarios <- data.frame(
-  equity = c(
-    -0.08,
-    -0.03,
-    0.01,
-    0.04,
-    0.06
+  inflation = rnorm(
+    n,
+    mean = inflation_mean[regime],
+    sd = inflation_sd[regime]
   )
 )
 
-fit <- ffp_model(scenarios) |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
+# Inspect the prior distribution of twelve-month inflation
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+ffp_plot_distribution(
+  model,
+  feature = "inflation"
+)
+
+# The economist assigns a 40\% probability to inflation above 5.5\%
+fit <- model |>
   ffp_view(
-    view_mean(
-      equity,
-      target = 0.02
-    )
+    view_probability(inflation > 0.055, target = 0.40)
   ) |>
   ffp_fit()
 
+# Examine how probability shifts toward higher inflation outcomes
 ffp_plot_distribution(
   fit,
-  feature = "equity"
+  feature = "inflation"
 )
 
-pooled <- ffp_opinion_pooling(
-  fit,
-  confidence = 0.75
-)
+# Assign 60\% confidence to the economist's assessment
+pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
 
+# Compare all three distributions
 ffp_plot_distribution(
   pooled,
-  feature = "equity"
+  feature = "inflation"
 )
 
+# Compare the prior and confidence-weighted posterior
 ffp_plot_distribution(
   pooled,
-  feature = "equity",
-  distributions = c(
-    "prior",
-    "posterior"
-  ),
-  statistics = "mean",
-  quantiles = c(
-    0.01,
-    0.05
+  feature = "inflation",
+  distributions = c("prior", "posterior"),
+  bins = 50
+) +
+  ggplot2::geom_vline(
+    xintercept = 0.055,
+    linetype = "dashed",
+    colour = "grey35"
+  ) +
+  ggplot2::scale_x_continuous(
+    labels = scales::label_percent()
+  ) +
+  ggplot2::labs(
+    title = "Inflation persistence risk",
+    x = "Twelve-month inflation"
   )
+
+# Compare smoothed distributions
+ffp_plot_distribution(
+  pooled,
+  feature = "inflation",
+  type = "density"
 )
 
+# Examine how the mean and upper quantile change
+ffp_plot_distribution(
+  pooled,
+  feature = "inflation",
+  type = "density",
+  statistics = "mean",
+  quantiles = 0.95,
+  facet = TRUE
+)
 }
 \seealso{
-\code{\link[=ffp_probabilities]{ffp_probabilities()}}, \code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}
+\code{\link[=ffp_plot_probabilities]{ffp_plot_probabilities()}} for individual scenario probabilities.
+
+\code{\link[=ffp_stats]{ffp_stats()}} for weighted descriptive statistics.
+
+\code{\link[=ffp_risk]{ffp_risk()}} for tail risk measures.
 }

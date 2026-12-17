@@ -1,501 +1,623 @@
-#' Tail Risk Under Flexible Probabilities
+#' Compute Tail Risk Measures
 #'
-#' Computes loss-oriented tail-risk measures under flexible scenario
-#' probabilities.
+#' Compute Value at Risk (VaR) and Expected Shortfall (ES) under
+#' flexible probabilities.
 #'
-#' `ffp_risk()` can be used directly with scenario data and a probability
-#' vector, or with fitted FFP objects. When applied to an [ffp_fit], it compares
-#' tail risk under the prior and posterior probability distributions while
-#' keeping the scenario support fixed.
+#' @param x A numeric vector, matrix, data frame, [ffp_fit()] object,
+#'   or [ffp_opinion_pooling()] object. Rows represent scenarios and
+#'   columns represent variables. Non-numeric data frame columns are
+#'   ignored.
+#' @param p An optional probability vector with one probability per
+#'   scenario. Probabilities must be non-negative and sum to one.
+#'   When `NULL`, scenarios receive equal probabilities. Available only
+#'   when `x` contains scenario data.
+#' @param tail_prob A single number strictly between zero and one
+#'   specifying the probability mass in the lower tail of the return
+#'   distribution. For example, `0.05` corresponds to a 95% VaR
+#'   confidence level. Defaults to `0.01`.
+#' @param ... Additional arguments. Currently unused.
 #'
-#' @param x Scenario data or an object supported by an `ffp_risk()` method,
-#'   such as an [ffp_fit] or [ffp_opinion_pooling].
-#' @param ... Additional arguments passed to methods.
-#' @param p An optional probability vector for scenario data. It may be an
-#'   `ffp` object or a numeric vector that can be converted to `ffp`. If
-#'   `NULL`, equal probabilities are used.
-#' @param confidence A single number strictly between 0 and 1 defining the
-#'   confidence level of the tail-risk measures. Defaults to `0.99`.
-#'
-#' @return An object of class `ffp_risk`.
-#'
-#' For a single probability distribution, the object contains marginal
-#' value-at-risk and expected-shortfall estimates together with
-#' effective-number-of-scenarios diagnostics.
-#'
-#' For an [ffp_fit], it additionally contains tail-risk measures under the
-#' prior and posterior distributions, their changes computed as posterior
-#' minus prior, and effective-scenario diagnostics for both distributions.
-#'
-#' For [ffp_opinion_pooling], it compares the prior, full-confidence posterior,
-#' and confidence-weighted posterior.
-#'
-#' Use `tibble::as_tibble()` to extract the risk measures in tabular form.
-#'
-#' @section Tail definition:
-#'
-#' `ffp_risk()` assumes that lower scenario values represent worse outcomes,
-#' as is customary for returns or profit-and-loss observations.
-#'
-#' For confidence level `confidence`, the corresponding lower-tail probability
-#' is:
+#' @details
+#' Let \eqn{x_j} denote the return in scenario \eqn{j}, with
+#' probability \eqn{p_j}. The cumulative distribution function is:
 #'
 #' \deqn{
-#' 1 - \mathrm{confidence}
+#' F(x) = \sum_{j=1}^{J} p_j
+#' \mathbf{1}_{\{x_j \leq x\}}
 #' }
 #'
-#' Value at risk is the negative of the corresponding lower-tail quantile:
+#' For a lower-tail probability \eqn{\alpha}, define the quantile:
 #'
 #' \deqn{
-#' VaR_c = -Q_{1-c}(X)
+#' q_\alpha = \inf\{x : F(x) \geq \alpha\}
 #' }
 #'
-#' Expected shortfall is the negative of the probability-weighted mean of
-#' exactly the lower `1 - confidence` probability mass.
+#' Value at Risk is the loss associated with this quantile:
 #'
-#' Both measures use the discrete scenario distribution directly. Quantiles
-#' are not interpolated between scenario values, and expected shortfall
-#' includes only the required fraction of the probability mass located at the
-#' quantile when necessary.
+#' \deqn{
+#' \mathrm{VaR}_\alpha = -q_\alpha
+#' }
 #'
-#' @section Loss-oriented sign convention:
+#' Expected Shortfall measures the average loss over the worst
+#' \eqn{\alpha} probability mass:
 #'
-#' `value_at_risk` and `expected_shortfall` are reported using a loss-oriented
-#' sign convention. Negative lower-tail returns therefore appear as positive
-#' risk values.
+#' \deqn{
+#' \mathrm{ES}_\alpha =
+#' -\frac{1}{\alpha}
+#' \int_0^\alpha q_u \, du
+#' }
 #'
-#' Risk measures are not truncated at zero. Consequently, a negative
-#' `value_at_risk` or `expected_shortfall` means that even the relevant lower
-#' tail consists of positive outcomes.
+#' When a scenario at the quantile contributes more probability than
+#' needed to complete the tail, only the required probability mass
+#' enters the Expected Shortfall calculation.
 #'
-#' @section Effective number of scenarios:
+#' Both measures follow a loss convention. Positive values represent
+#' losses and negative values represent gains. Neither measure is
+#' truncated at zero.
 #'
-#' The returned object also reports the effective number of scenarios (ENS)
-#' implied by the probability distribution. For comparisons, `ens_retained`
-#' measures posterior ENS relative to prior ENS.
+#' @return A tibble of class `ffp_risk` with one row per variable
+#'   and probability distribution.
 #'
-#' @seealso [ffp_stats()], [ffp_fit()], [ffp_opinion_pooling()], [ens()]
+#'   The columns `value_at_risk` and `expected_shortfall` contain
+#'   the risk measures in the same units as the input returns.
+#'
+#'   For fitted models and opinion pools, the `distribution` column
+#'   identifies the probabilities used in each calculation:
+#'
+#'   - `prior`: the original prior probabilities.
+#'   - `full_confidence`: the probabilities obtained from [ffp_fit()].
+#'   - `posterior`: the probabilities obtained from
+#'     [ffp_opinion_pooling()].
+#'
+#'   The `posterior` risk measures are `NA_real_` until opinion
+#'   pooling is performed.
+#'
+#'   Use `summary()` to inspect a specific variable or risk measure.
+#'   The results can also be manipulated directly with `dplyr`.
+#'
+#' @seealso
+#' [ffp_stats()] for descriptive statistics.
+#'
+#' [ffp_ens()] for the effective number of scenarios.
+#'
+#' [ffp_probabilities()] for scenario probabilities.
 #'
 #' @export
 #'
 #' @examples
+#' # Suppose inflationary pressures lead to tighter monetary policy,
+#' # while recessionary conditions prompt monetary easing.
+#' #
+#' # Consider 20 hypothetical scenarios for equities and long-term
+#' # government bonds under these two policy regimes.
 #' scenarios <- data.frame(
-#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-#'   bonds = c(0.03, 0.02, 0.01, 0.00, -0.01)
+#'   hawkish = rep(c(1, 0), each = 10),
+#'   equities = c(
+#'     -0.09, -0.05, -0.03, -0.01, 0.00,
+#'      0.02,  0.03,  0.04,  0.05, 0.06,
+#'     -0.16, -0.10, -0.04,  0.00, 0.02,
+#'      0.04,  0.05,  0.07,  0.08, 0.10
+#'   ),
+#'   bonds = c(
+#'     -0.08, -0.06, -0.05, -0.04, -0.02,
+#'      0.01, -0.01,  0.03,  0.00,  0.02,
+#'      0.08,  0.06,  0.05,  0.04,  0.03,
+#'      0.02,  0.01,  0.00, -0.01, -0.03
+#'   )
 #' )
 #'
-#' # Tail risk under equal probabilities
-#' risk <- ffp_risk(scenarios, confidence = 0.80)
+#' returns <- scenarios[c("equities", "bonds")]
 #'
-#' risk
-#' tibble::as_tibble(risk)
+#' # Compare tail risk across all equally likely scenarios
+#' ffp_risk(returns, tail_prob = 0.20)
 #'
-#' # Supply flexible probabilities directly
-#' p <- c(0.10, 0.15, 0.20, 0.25, 0.30)
+#' # How does tail risk differ across monetary policy regimes?
+#' hawkish <- scenarios$hawkish == 1
+#' dovish <- scenarios$hawkish == 0
 #'
-#' weighted_risk <- ffp_risk(scenarios, p = p, confidence = 0.80)
+#' p_hawkish <- hawkish / sum(hawkish)
+#' p_dovish <- dovish / sum(dovish)
 #'
-#' weighted_risk
-#' tibble::as_tibble(weighted_risk)
+#' dplyr::bind_rows(
+#'   hawkish = ffp_risk(returns, p = p_hawkish, tail_prob = 0.20),
+#'   dovish = ffp_risk(returns, p = p_dovish, tail_prob = 0.20),
+#'   .id = "regime"
+#' ) |>
+#'   dplyr::arrange(variable, regime)
 #'
-#' # Compare prior and posterior tail risk from a fitted model
-#' fit <- scenarios |>
-#'   ffp_model() |>
-#'   ffp_prior(
-#'     prior_uniform()
-#'   ) |>
+#' # A portfolio manager believes that persistent inflation makes
+#' # a hawkish monetary policy regime more likely.
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # Increase the probability of a hawkish regime from 50% to 80%
+#' fit <- model |>
 #'   ffp_view(
-#'     view_mean(equity, target = 0.02)
+#'     view_probability(hawkish == 1, target = 0.80)
 #'   ) |>
 #'   ffp_fit()
 #'
-#' fit_risk <- ffp_risk(fit, confidence = 0.80)
+#' # Compare the prior and full-confidence risk measures
+#' ffp_risk(fit, tail_prob = 0.20) |>
+#'   dplyr::filter(variable != "hawkish")
 #'
-#' fit_risk
+#' # Assign 50% confidence to the manager's assessment
+#' pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 #'
-#' # Extract a `tidy` tibble
-#' tibble::as_tibble(fit_risk)
+#' risk <- ffp_risk(pooled, tail_prob = 0.20)
+#'
+#' # Compare the impact of the view on long-term bonds
+#' summary(risk, variable = "bonds")
+#'
+#' # Compare Expected Shortfall across assets and distributions
+#' risk |>
+#'   dplyr::filter(variable != "hawkish") |>
+#'   dplyr::select(variable, distribution, expected_shortfall) |>
+#'   tidyr::pivot_wider(
+#'     names_from = distribution,
+#'     values_from = expected_shortfall
+#'   )
+#'
+#' # Equity VaR remains unchanged, even though the severity
+#' # of losses in the lower tail changes
+#' risk |>
+#'   dplyr::filter(variable == "equities")
 ffp_risk <- function(x, ...) {
   UseMethod("ffp_risk")
 }
 
+
+# Methods -----------------------------------------------------------------
+
 #' @rdname ffp_risk
 #' @export
-ffp_risk.default <- function(x, p = NULL, confidence = 0.99, ...) {
+ffp_risk.default <- function(x, p = NULL, tail_prob = 0.01, ...) {
+  rlang::check_dots_empty()
+
+  tail_prob <- ffp_risk_validate_tail_prob(tail_prob)
 
   x <- ffp_stats_prepare_data(x)
-  confidence <- ffp_risk_validate_confidence(confidence)
 
-  p <- ffp_stats_prepare_probabilities(p = p, n_scenarios = nrow(x))
-
-  new_ffp_risk_single(
-    risk = ffp_risk_compute(x = x, p = p, confidence = confidence),
+  p <- ffp_stats_prepare_probabilities(
     p = p,
-    confidence = confidence,
+    n_scenarios = nrow(x)
+  )
+
+  new_ffp_risk(
+    data = ffp_risk_compute(
+      x = x,
+      p = p,
+      tail_prob = tail_prob
+    ),
     n_scenarios = nrow(x),
-    n_variables = ncol(x)
+    tail_prob = tail_prob
   )
 }
+
 
 #' @rdname ffp_risk
-#'
-#' @details
-#' When `x` is an `ffp_opinion_pool`, tail risk is reported for three
-#' distributions: the original prior, the full-confidence posterior from
-#' [ffp_fit()], and the confidence-weighted posterior from
-#' [ffp_opinion_pooling()].
-#'
-#' The `confidence` argument of `ffp_risk()` controls the tail probability used
-#' for VaR and expected shortfall. It is distinct from the opinion confidence
-#' stored in the `ffp_opinion_pool` object.
-#'
-#' Both `full_confidence_change` and `posterior_change` are measured relative
-#' to the original prior distribution.
-#'
 #' @export
-ffp_risk.ffp_opinion_pool <- function(x, confidence = 0.99, ...) {
-  validate_ffp_opinion_pool(x)
-
-  ffp_risk_opinion_pool(
-    x = x$fit$model$scenarios,
-    prior = x$prior,
-    full_confidence = x$full_confidence_posterior,
-    posterior = x$posterior,
-    opinion_confidence = x$confidence,
-    confidence = confidence
-  )
-}
-
-ffp_risk_opinion_pool <- function(x, prior, full_confidence, posterior, opinion_confidence, confidence = 0.99) {
-  x <- ffp_stats_prepare_data(x)
-
-  confidence <- ffp_risk_validate_confidence(confidence)
-
-  n_scenarios <- nrow(x)
-  n_variables <- ncol(x)
-
-  prior           <- ffp_stats_prepare_probabilities(p = prior,n_scenarios = n_scenarios)
-  full_confidence <- ffp_stats_prepare_probabilities(p = full_confidence, n_scenarios = n_scenarios)
-  posterior       <- ffp_stats_prepare_probabilities(p = posterior, n_scenarios = n_scenarios)
-
-  prior_risk           <- ffp_risk_compute(x = x, p = prior, confidence = confidence)
-  full_confidence_risk <- ffp_risk_compute(x = x, p = full_confidence, confidence = confidence)
-  posterior_risk       <- ffp_risk_compute(x = x, p = posterior, confidence = confidence)
-
-  new_ffp_risk_opinion_pool(
-    prior = prior_risk,
-    full_confidence = full_confidence_risk,
-    posterior = posterior_risk,
-    prior_p = prior,
-    full_confidence_p = full_confidence,
-    posterior_p = posterior,
-    opinion_confidence = opinion_confidence,
-    confidence = confidence,
-    n_scenarios = n_scenarios,
-    n_variables = n_variables
-  )
-}
-
-new_ffp_risk_opinion_pool <- function(prior, full_confidence, posterior, prior_p, full_confidence_p, posterior_p, opinion_confidence, confidence, n_scenarios, n_variables) {
-
-  prior_ens           <- ens(prior_p)
-  full_confidence_ens <- ens(full_confidence_p)
-  posterior_ens       <- ens(posterior_p)
-
-  structure(
-    list(
-      type = "opinion_pool",
-      prior = prior,
-      full_confidence = full_confidence,
-      posterior = posterior,
-      full_confidence_change = ffp_risk_change(prior = prior, posterior = full_confidence),
-      posterior_change = ffp_risk_change(prior = prior, posterior = posterior),
-      effective_scenarios = tibble::tibble(
-        distribution = c("prior", "full_confidence", "posterior"),
-        ens = c(prior_ens, full_confidence_ens, posterior_ens),
-        scenario_share = c(prior_ens, full_confidence_ens, posterior_ens) / n_scenarios),
-      full_confidence_ens_retained = full_confidence_ens / prior_ens,
-      ens_retained = posterior_ens / prior_ens,
-      confidence = confidence,
-      opinion_confidence = opinion_confidence,
-      tail_probability = 1 - confidence,
-      n_scenarios = n_scenarios,
-      n_variables = n_variables
-    ),
-    class = "ffp_risk"
-  )
-}
-
-ffp_risk_compute <- function(x, p, confidence) {
-
-  p <- vctrs::vec_data(p)
-
-  tail_probability <- 1 - confidence
-
-  tail_stats <- vapply(
-    seq_len(ncol(x)),
-    function(column) {
-      ffp_stats_lower_tail(x = x[, column], p = p, prob = tail_probability)
-    },
-    FUN.VALUE = c(quantile = 0, expected_shortfall = 0)
-  )
-
-  tibble::tibble(
-    variable = colnames(x),
-    value_at_risk = -unname(tail_stats["quantile", ]),
-    expected_shortfall = -unname(tail_stats["expected_shortfall", ])
-  )
-}
-
-ffp_risk_validate_confidence <- function(confidence) {
-  valid <- is.numeric(confidence) && is.null(dim(confidence)) && length(confidence) == 1L && !is.na(confidence) && is.finite(confidence)
-
-  if (!valid) {
-    cli::cli_abort(
-      "{.arg confidence} must be a single finite number."
-    )
-  }
-
-  confidence <- as.double(confidence)
-
-  if (confidence <= 0 || confidence >= 1) {
-    cli::cli_abort(
-      "{.arg confidence} must be strictly between 0 and 1."
-    )
-  }
-
-  confidence
-}
-
-new_ffp_risk_single <- function(risk, p, confidence, n_scenarios, n_variables) {
-
-  effective_scenarios <- ens(p)
-
-  structure(
-    list(
-      type = "single",
-      risk = risk,
-      confidence = confidence,
-      tail_probability = 1 - confidence,
-      effective_scenarios = effective_scenarios,
-      scenario_share = effective_scenarios / n_scenarios,
-      n_scenarios = n_scenarios,
-      n_variables = n_variables
-    ),
-    class = "ffp_risk"
-  )
-}
-
-#' @rdname ffp_risk
-#'
-#' @details
-#' When `x` is an [ffp_fit], `ffp_risk()` compares tail risk under the prior
-#' and fitted posterior probability distributions.
-#'
-#' Because the scenario support is identical under both distributions, changes
-#' in `value_at_risk` and `expected_shortfall` arise exclusively from the
-#' probability update produced by Entropy Pooling.
-#'
-#' Changes are reported as posterior minus prior. A positive change therefore
-#' represents an increase in the corresponding loss-oriented risk measure.
-#'
-#' @export
-ffp_risk.ffp_fit <- function(x, confidence = 0.99, ...) {
+ffp_risk.ffp_fit <- function(x, tail_prob = 0.01, ...) {
+  rlang::check_dots_empty()
 
   validate_ffp_fit(x)
 
   ffp_risk_compare(
     x = x$model$scenarios,
     prior = x$prior,
+    full_confidence = x$posterior,
+    tail_prob = tail_prob
+  )
+}
+
+
+#' @rdname ffp_risk
+#' @export
+ffp_risk.ffp_opinion_pool <- function(x, tail_prob = 0.01, ...) {
+  rlang::check_dots_empty()
+
+  validate_ffp_opinion_pool(x)
+
+  ffp_risk_compare(
+    x = x$fit$model$scenarios,
+    prior = x$prior,
+    full_confidence = x$full_confidence_posterior,
     posterior = x$posterior,
-    confidence = confidence
+    confidence = x$confidence,
+    tail_prob = tail_prob
   )
 }
 
-ffp_risk_compare <- function(x, prior, posterior, confidence = 0.99) {
 
-  x <- ffp_stats_prepare_data(x)
+# Constructor -------------------------------------------------------------
 
-  confidence <- ffp_risk_validate_confidence(confidence)
-
-  n_scenarios <- nrow(x)
-  n_variables <- ncol(x)
-
-  prior <- ffp_stats_prepare_probabilities(p = prior, n_scenarios = n_scenarios)
-  posterior <- ffp_stats_prepare_probabilities(p = posterior, n_scenarios = n_scenarios)
-  prior_risk <- ffp_risk_compute(x = x, p = prior, confidence = confidence)
-  posterior_risk <- ffp_risk_compute(x = x, p = posterior, confidence = confidence)
-
-  new_ffp_risk_comparison(
-    prior = prior_risk,
-    posterior = posterior_risk,
-    prior_p = prior,
-    posterior_p = posterior,
-    confidence = confidence,
-    n_scenarios = n_scenarios,
-    n_variables = n_variables
-  )
-}
-
-ffp_risk_change <- function(prior, posterior) {
-
-  risk_names <- c("value_at_risk", "expected_shortfall")
-
-  change             <- posterior
-  change[risk_names] <- posterior[risk_names] - prior[risk_names]
-  change
-
-}
-
-new_ffp_risk_comparison <- function(
-    prior,
-    posterior,
-    prior_p,
-    posterior_p,
-    confidence,
+new_ffp_risk <- function(
+    data,
     n_scenarios,
-    n_variables
+    tail_prob,
+    confidence = NULL
 ) {
-  prior_ens <- ens(prior_p)
-  posterior_ens <- ens(posterior_p)
-
-  structure(
-    list(
-      type = "comparison",
-      prior = prior,
-      posterior = posterior,
-      change = ffp_risk_change(prior = prior, posterior = posterior),
-      effective_scenarios = tibble::tibble(
-        distribution = c("prior", "posterior"),
-        ens = c(prior_ens, posterior_ens),
-        scenario_share = c(prior_ens / n_scenarios, posterior_ens / n_scenarios)
-      ),
-      ens_retained = posterior_ens / prior_ens,
-      confidence = confidence,
-      tail_probability = 1 - confidence,
-      n_scenarios = n_scenarios,
-      n_variables = n_variables
-    ),
+  tibble::new_tibble(
+    as.list(data),
+    nrow = nrow(data),
+    n_scenarios = n_scenarios,
+    tail_prob = tail_prob,
+    confidence = confidence,
     class = "ffp_risk"
   )
 }
 
-#' @export
-as_tibble.ffp_risk <- function(x, ...) {
-  if (identical(x$type, "single")) {
-    return(tibble::as_tibble(x$risk))
+
+# Distribution comparison -------------------------------------------------
+
+ffp_risk_compare <- function(
+    x,
+    prior,
+    full_confidence,
+    posterior = NULL,
+    confidence = NULL,
+    tail_prob = 0.01
+) {
+  tail_prob <- ffp_risk_validate_tail_prob(tail_prob)
+
+  x <- ffp_stats_prepare_data(x)
+
+  n_scenarios <- nrow(x)
+
+  prior <- ffp_stats_prepare_probabilities(
+    p = prior,
+    n_scenarios = n_scenarios
+  )
+
+  full_confidence <- ffp_stats_prepare_probabilities(
+    p = full_confidence,
+    n_scenarios = n_scenarios
+  )
+
+  prior_risk <- ffp_risk_compute(
+    x = x,
+    p = prior,
+    tail_prob = tail_prob
+  )
+
+  full_confidence_risk <- ffp_risk_compute(
+    x = x,
+    p = full_confidence,
+    tail_prob = tail_prob
+  )
+
+  if (is.null(posterior)) {
+    posterior_risk <- ffp_risk_empty(prior_risk)
+  } else {
+    posterior <- ffp_stats_prepare_probabilities(
+      p = posterior,
+      n_scenarios = n_scenarios
+    )
+
+    posterior_risk <- ffp_risk_compute(
+      x = x,
+      p = posterior,
+      tail_prob = tail_prob
+    )
   }
 
-  if (identical(x$type, "opinion_pool")) {
-    prior <- dplyr::mutate(x$prior, distribution = "prior", .after = "variable")
-    full_confidence <- dplyr::mutate(x$full_confidence, distribution = "full_confidence", .after = "variable")
-    posterior <- dplyr::mutate(x$posterior, distribution = "posterior", .after = "variable")
+  prior_risk <- tibble::add_column(
+    prior_risk,
+    distribution = "prior",
+    .after = "variable"
+  )
 
-    return(dplyr::bind_rows(prior, full_confidence, posterior))
-  }
+  full_confidence_risk <- tibble::add_column(
+    full_confidence_risk,
+    distribution = "full_confidence",
+    .after = "variable"
+  )
 
-  prior     <- dplyr::mutate(x$prior, distribution = "prior", .after = "variable")
-  posterior <- dplyr::mutate(x$posterior, distribution = "posterior", .after = "variable")
+  posterior_risk <- tibble::add_column(
+    posterior_risk,
+    distribution = "posterior",
+    .after = "variable"
+  )
 
-  dplyr::bind_rows(prior, posterior)
+  data <- dplyr::bind_rows(
+    prior_risk,
+    full_confidence_risk,
+    posterior_risk
+  )
+
+  new_ffp_risk(
+    data = data,
+    n_scenarios = n_scenarios,
+    tail_prob = tail_prob,
+    confidence = confidence
+  )
 }
+
+
+ffp_risk_empty <- function(risk) {
+  risk$value_at_risk <- rep(NA_real_, nrow(risk))
+  risk$expected_shortfall <- rep(NA_real_, nrow(risk))
+
+  risk
+}
+
+
+# Validation --------------------------------------------------------------
+
+ffp_risk_validate_tail_prob <- function(tail_prob) {
+  valid <- is.numeric(tail_prob) &&
+    is.null(dim(tail_prob)) &&
+    length(tail_prob) == 1L &&
+    is.finite(tail_prob)
+
+  if (!valid) {
+    cli::cli_abort(
+      "{.arg tail_prob} must be a single finite number."
+    )
+  }
+
+  tail_prob <- unname(as.double(tail_prob))
+
+  if (tail_prob <= 0 || tail_prob >= 1) {
+    cli::cli_abort(
+      "{.arg tail_prob} must be strictly between 0 and 1."
+    )
+  }
+
+  tail_prob
+}
+
+
+# Risk calculations -------------------------------------------------------
+
+ffp_risk_statistic_names <- function() {
+  c(
+    "value_at_risk",
+    "expected_shortfall"
+  )
+}
+
+
+ffp_risk_compute <- function(x, p, tail_prob) {
+  p <- vctrs::vec_data(p)
+
+  tail_stats <- vapply(
+    seq_len(ncol(x)),
+    function(column) {
+      ffp_stats_lower_tail(
+        x = x[, column],
+        p = p,
+        prob = tail_prob
+      )
+    },
+    FUN.VALUE = c(
+      quantile = 0,
+      expected_shortfall = 0
+    )
+  )
+
+  tibble::tibble(
+    variable = colnames(x),
+    value_at_risk = -unname(tail_stats["quantile", ]),
+    expected_shortfall = -unname(
+      tail_stats["expected_shortfall", ]
+    )
+  )
+}
+
+
+# Printing ----------------------------------------------------------------
 
 #' @export
 print.ffp_risk <- function(x, ...) {
-  if (identical(x$type, "opinion_pool")) {
-    return(ffp_risk_print_opinion_pool(x))
-  }
-
-  if (identical(x$type, "comparison")) {
-    return(ffp_risk_print_comparison(x))
-  }
-
-  ffp_risk_print_single(x)
-}
-
-ffp_risk_print_single <- function(x) {
-  cli::cli_text("{.cls ffp_risk}")
-  cli::cli_text("Tail risk at {sprintf('%.1f%%', 100 * x$confidence)} confidence")
-  cli::cli_text("")
-
-  print(x$risk)
-
-  cli::cli_text("")
-  cli::cli_dl(c(
-    "ENS" = sprintf("%.1f", x$effective_scenarios),
-    "Scenario share" = sprintf("%.1f%%", 100 * x$scenario_share)
-    )
-  )
+  print(tibble::as_tibble(x), ...)
 
   invisible(x)
 }
 
-ffp_risk_print_comparison <- function(x) {
-  cli::cli_text("{.cls ffp_risk}")
-  cli::cli_text(
-    "Prior -> posterior tail risk at {sprintf('%.1f%%', 100 * x$confidence)} confidence"
+
+# Tibble integration ------------------------------------------------------
+
+#' @importFrom tibble as_tibble
+#' @export
+as_tibble.ffp_risk <- function(x, ...) {
+  tibble::new_tibble(
+    lapply(x, identity),
+    nrow = nrow(x)
   )
-  cli::cli_text("")
-
-  risk <- dplyr::left_join(x$prior, x$posterior, by = "variable", suffix = c("_prior", "_posterior"))
-
-  print(risk)
-
-  cli::cli_text("")
-  cli::cli_dl(c(
-    "Prior ENS" = sprintf(
-      "%.1f", x$effective_scenarios$ens[x$effective_scenarios$distribution == "prior"]),
-    "Posterior ENS" = sprintf("%.1f", x$effective_scenarios$ens[x$effective_scenarios$distribution == "posterior"]),
-    "ENS retained" = sprintf("%.1f%%", 100 * x$ens_retained)
-  ))
-
-  invisible(x)
 }
 
-ffp_risk_print_opinion_pool <- function(x) {
-  cli::cli_text("{.cls ffp_risk}")
-  cli::cli_text(
-    paste0(
-      "Prior -> full confidence -> posterior tail risk at ",
-      "{sprintf('%.1f%%', 100 * x$confidence)} confidence"
+
+#' @export
+`[.ffp_risk` <- function(x, ...) {
+  x <- tibble::as_tibble(x)
+
+  NextMethod("[")
+}
+
+
+#' @export
+`names<-.ffp_risk` <- function(x, value) {
+  x <- tibble::as_tibble(x)
+
+  names(x) <- value
+
+  x
+}
+
+
+#' @importFrom dplyr dplyr_reconstruct
+#' @export
+dplyr_reconstruct.ffp_risk <- function(data, template) {
+  tibble::new_tibble(
+    lapply(data, identity),
+    nrow = nrow(data)
+  )
+}
+
+
+# Summary -----------------------------------------------------------------
+
+#' Inspect Tail Risk Measures
+#'
+#' Inspect both risk measures for one variable or compare a single
+#' risk measure across variables.
+#'
+#' @param object An object returned by [ffp_risk()].
+#' @param variable A single variable name.
+#' @param statistic A single risk measure. One of `"value_at_risk"`
+#'   or `"expected_shortfall"`.
+#' @param ... Additional arguments. Currently unused.
+#'
+#' @details
+#' Supply exactly one of `variable` or `statistic`.
+#'
+#' For fitted models and opinion pools, changes are measured relative
+#' to the prior distribution.
+#'
+#' Positive changes indicate an increase in the selected risk measure.
+#' Negative changes indicate a decrease.
+#'
+#' @return An object of class `summary_ffp_risk`. Use
+#'   [tibble::as_tibble()] to extract the comparison table.
+#'
+#' @seealso [ffp_risk()]
+#'
+#' @export
+#'
+#' @examples
+#' returns <- data.frame(
+#'   unhedged = c(-0.12, -0.06, -0.02, 0.03, 0.08),
+#'   hedged = c(-0.04, -0.03, -0.01, 0.02, 0.05)
+#' )
+#'
+#' risk <- ffp_risk(returns, tail_prob = 0.30)
+#'
+#' summary(risk, variable = "unhedged")
+#' summary(risk, statistic = "expected_shortfall")
+summary.ffp_risk <- function(
+    object,
+    variable = NULL,
+    statistic = NULL,
+    ...
+) {
+  rlang::check_dots_empty()
+
+  if (is.null(variable) == is.null(statistic)) {
+    cli::cli_abort(
+      "Supply exactly one of {.arg variable} or {.arg statistic}."
     )
-  )
-  cli::cli_text(
-    "Opinion confidence: {sprintf('%.1f%%', 100 * x$opinion_confidence)}"
-  )
-  cli::cli_text("")
+  }
 
-  print(
-    tibble::as_tibble(x)
-  )
+  data <- tibble::as_tibble(object)
 
-  cli::cli_text("")
-  cli::cli_dl(
-    c(
-      "Prior ENS" = sprintf(
-        "%.1f",
-        x$effective_scenarios$ens[
-          x$effective_scenarios$distribution == "prior"
-        ]
-      ),
-      "Full-confidence ENS" = sprintf(
-        "%.1f",
-        x$effective_scenarios$ens[
-          x$effective_scenarios$distribution == "full_confidence"
-        ]
-      ),
-      "Posterior ENS" = sprintf(
-        "%.1f",
-        x$effective_scenarios$ens[
-          x$effective_scenarios$distribution == "posterior"
-        ]
-      ),
-      "ENS retained" = sprintf(
-        "%.1f%%",
-        100 * x$ens_retained
+  metrics <- ffp_risk_statistic_names()
+  variables <- unique(data$variable)
+
+  by_variable <- !is.null(variable)
+
+  label <- if (by_variable) variable else statistic
+  choices <- if (by_variable) variables else metrics
+
+  if (!rlang::is_string(label) || !label %in% choices) {
+    cli::cli_abort(
+      "Choose one of {.val {choices}}."
+    )
+  }
+
+  extract <- function(tbl) {
+    if (by_variable) {
+      row <- tbl[tbl$variable == variable, metrics]
+
+      return(
+        unlist(row, use.names = FALSE)
       )
+    }
+
+    tbl[[statistic]][match(variables, tbl$variable)]
+  }
+
+  if (by_variable) {
+    result <- tibble::tibble(
+      statistic = metrics
     )
+  } else {
+    result <- tibble::tibble(
+      variable = variables
+    )
+  }
+
+  if ("distribution" %in% names(data)) {
+    distributions <- c(
+      "prior",
+      "full_confidence",
+      "posterior"
+    )
+
+    for (key in distributions) {
+      result[[key]] <- extract(
+        data[data$distribution == key, ]
+      )
+    }
+
+    result$full_confidence_change <-
+      result$full_confidence - result$prior
+
+    result$posterior_change <-
+      result$posterior - result$prior
+  } else {
+    result$value <- extract(data)
+  }
+
+  structure(
+    list(
+      data = result,
+      view = if (by_variable) "variable" else "statistic",
+      label = label,
+      tail_prob = attr(object, "tail_prob")
+    ),
+    class = "summary_ffp_risk"
+  )
+}
+
+
+# Summary printing --------------------------------------------------------
+
+#' @export
+print.summary_ffp_risk <- function(x, ...) {
+  cli::cli_text("<{.cls summary_ffp_risk}>")
+
+  if (identical(x$view, "variable")) {
+    cli::cli_text("Variable:         {x$label}")
+  } else {
+    labels <- c(
+      value_at_risk = "Value at Risk",
+      expected_shortfall = "Expected Shortfall"
+    )
+
+    label <- unname(labels[[x$label]])
+
+    cli::cli_text("Risk measure:     {label}")
+  }
+
+  tail_probability <- format(
+    100 * x$tail_prob,
+    digits = 6,
+    trim = TRUE,
+    scientific = FALSE
   )
 
+  cli::cli_text("Tail probability: {tail_probability}%")
+  cli::cli_text("")
+
+  print(x$data, ...)
+
   invisible(x)
+}
+
+
+#' @importFrom tibble as_tibble
+#' @export
+as_tibble.summary_ffp_risk <- function(x, ...) {
+  x$data
 }

@@ -3,165 +3,183 @@
 \name{ffp_risk}
 \alias{ffp_risk}
 \alias{ffp_risk.default}
-\alias{ffp_risk.ffp_opinion_pool}
 \alias{ffp_risk.ffp_fit}
-\title{Tail Risk Under Flexible Probabilities}
+\alias{ffp_risk.ffp_opinion_pool}
+\title{Compute Tail Risk Measures}
 \usage{
 ffp_risk(x, ...)
 
-\method{ffp_risk}{default}(x, p = NULL, confidence = 0.99, ...)
+\method{ffp_risk}{default}(x, p = NULL, tail_prob = 0.01, ...)
 
-\method{ffp_risk}{ffp_opinion_pool}(x, confidence = 0.99, ...)
+\method{ffp_risk}{ffp_fit}(x, tail_prob = 0.01, ...)
 
-\method{ffp_risk}{ffp_fit}(x, confidence = 0.99, ...)
+\method{ffp_risk}{ffp_opinion_pool}(x, tail_prob = 0.01, ...)
 }
 \arguments{
-\item{x}{Scenario data or an object supported by an \code{ffp_risk()} method,
-such as an \link{ffp_fit} or \link{ffp_opinion_pooling}.}
+\item{x}{A numeric vector, matrix, data frame, \code{\link[=ffp_fit]{ffp_fit()}} object,
+or \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} object. Rows represent scenarios and
+columns represent variables. Non-numeric data frame columns are
+ignored.}
 
-\item{...}{Additional arguments passed to methods.}
+\item{...}{Additional arguments. Currently unused.}
 
-\item{p}{An optional probability vector for scenario data. It may be an
-\code{ffp} object or a numeric vector that can be converted to \code{ffp}. If
-\code{NULL}, equal probabilities are used.}
+\item{p}{An optional probability vector with one probability per
+scenario. Probabilities must be non-negative and sum to one.
+When \code{NULL}, scenarios receive equal probabilities. Available only
+when \code{x} contains scenario data.}
 
-\item{confidence}{A single number strictly between 0 and 1 defining the
-confidence level of the tail-risk measures. Defaults to \code{0.99}.}
+\item{tail_prob}{A single number strictly between zero and one
+specifying the probability mass in the lower tail of the return
+distribution. For example, \code{0.05} corresponds to a 95\% VaR
+confidence level. Defaults to \code{0.01}.}
 }
 \value{
-An object of class \code{ffp_risk}.
+A tibble of class \code{ffp_risk} with one row per variable
+and probability distribution.
 
-For a single probability distribution, the object contains marginal
-value-at-risk and expected-shortfall estimates together with
-effective-number-of-scenarios diagnostics.
+The columns \code{value_at_risk} and \code{expected_shortfall} contain
+the risk measures in the same units as the input returns.
 
-For an \link{ffp_fit}, it additionally contains tail-risk measures under the
-prior and posterior distributions, their changes computed as posterior
-minus prior, and effective-scenario diagnostics for both distributions.
+For fitted models and opinion pools, the \code{distribution} column
+identifies the probabilities used in each calculation:
+\itemize{
+\item \code{prior}: the original prior probabilities.
+\item \code{full_confidence}: the probabilities obtained from \code{\link[=ffp_fit]{ffp_fit()}}.
+\item \code{posterior}: the probabilities obtained from
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+}
 
-For \link{ffp_opinion_pooling}, it compares the prior, full-confidence posterior,
-and confidence-weighted posterior.
+The \code{posterior} risk measures are \code{NA_real_} until opinion
+pooling is performed.
 
-Use \code{tibble::as_tibble()} to extract the risk measures in tabular form.
+Use \code{summary()} to inspect a specific variable or risk measure.
+The results can also be manipulated directly with \code{dplyr}.
 }
 \description{
-Computes loss-oriented tail-risk measures under flexible scenario
-probabilities.
+Compute Value at Risk (VaR) and Expected Shortfall (ES) under
+flexible probabilities.
 }
 \details{
-\code{ffp_risk()} can be used directly with scenario data and a probability
-vector, or with fitted FFP objects. When applied to an \link{ffp_fit}, it compares
-tail risk under the prior and posterior probability distributions while
-keeping the scenario support fixed.
-
-When \code{x} is an \code{ffp_opinion_pool}, tail risk is reported for three
-distributions: the original prior, the full-confidence posterior from
-\code{\link[=ffp_fit]{ffp_fit()}}, and the confidence-weighted posterior from
-\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
-
-The \code{confidence} argument of \code{ffp_risk()} controls the tail probability used
-for VaR and expected shortfall. It is distinct from the opinion confidence
-stored in the \code{ffp_opinion_pool} object.
-
-Both \code{full_confidence_change} and \code{posterior_change} are measured relative
-to the original prior distribution.
-
-When \code{x} is an \link{ffp_fit}, \code{ffp_risk()} compares tail risk under the prior
-and fitted posterior probability distributions.
-
-Because the scenario support is identical under both distributions, changes
-in \code{value_at_risk} and \code{expected_shortfall} arise exclusively from the
-probability update produced by Entropy Pooling.
-
-Changes are reported as posterior minus prior. A positive change therefore
-represents an increase in the corresponding loss-oriented risk measure.
-}
-\section{Tail definition}{
-
-
-\code{ffp_risk()} assumes that lower scenario values represent worse outcomes,
-as is customary for returns or profit-and-loss observations.
-
-For confidence level \code{confidence}, the corresponding lower-tail probability
-is:
+Let \eqn{x_j} denote the return in scenario \eqn{j}, with
+probability \eqn{p_j}. The cumulative distribution function is:
 
 \deqn{
-1 - \mathrm{confidence}
+F(x) = \sum_{j=1}^{J} p_j
+\mathbf{1}_{\{x_j \leq x\}}
 }
 
-Value at risk is the negative of the corresponding lower-tail quantile:
+For a lower-tail probability \eqn{\alpha}, define the quantile:
 
 \deqn{
-VaR_c = -Q_{1-c}(X)
+q_\alpha = \inf\{x : F(x) \geq \alpha\}
 }
 
-Expected shortfall is the negative of the probability-weighted mean of
-exactly the lower \code{1 - confidence} probability mass.
+Value at Risk is the loss associated with this quantile:
 
-Both measures use the discrete scenario distribution directly. Quantiles
-are not interpolated between scenario values, and expected shortfall
-includes only the required fraction of the probability mass located at the
-quantile when necessary.
+\deqn{
+\mathrm{VaR}_\alpha = -q_\alpha
 }
 
-\section{Loss-oriented sign convention}{
+Expected Shortfall measures the average loss over the worst
+\eqn{\alpha} probability mass:
 
-
-\code{value_at_risk} and \code{expected_shortfall} are reported using a loss-oriented
-sign convention. Negative lower-tail returns therefore appear as positive
-risk values.
-
-Risk measures are not truncated at zero. Consequently, a negative
-\code{value_at_risk} or \code{expected_shortfall} means that even the relevant lower
-tail consists of positive outcomes.
+\deqn{
+\mathrm{ES}_\alpha =
+-\frac{1}{\alpha}
+\int_0^\alpha q_u \, du
 }
 
-\section{Effective number of scenarios}{
+When a scenario at the quantile contributes more probability than
+needed to complete the tail, only the required probability mass
+enters the Expected Shortfall calculation.
 
-
-The returned object also reports the effective number of scenarios (ENS)
-implied by the probability distribution. For comparisons, \code{ens_retained}
-measures posterior ENS relative to prior ENS.
+Both measures follow a loss convention. Positive values represent
+losses and negative values represent gains. Neither measure is
+truncated at zero.
 }
-
 \examples{
+# Suppose inflationary pressures lead to tighter monetary policy,
+# while recessionary conditions prompt monetary easing.
+#
+# Consider 20 hypothetical scenarios for equities and long-term
+# government bonds under these two policy regimes.
 scenarios <- data.frame(
-  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-  bonds = c(0.03, 0.02, 0.01, 0.00, -0.01)
+  hawkish = rep(c(1, 0), each = 10),
+  equities = c(
+    -0.09, -0.05, -0.03, -0.01, 0.00,
+     0.02,  0.03,  0.04,  0.05, 0.06,
+    -0.16, -0.10, -0.04,  0.00, 0.02,
+     0.04,  0.05,  0.07,  0.08, 0.10
+  ),
+  bonds = c(
+    -0.08, -0.06, -0.05, -0.04, -0.02,
+     0.01, -0.01,  0.03,  0.00,  0.02,
+     0.08,  0.06,  0.05,  0.04,  0.03,
+     0.02,  0.01,  0.00, -0.01, -0.03
+  )
 )
 
-# Tail risk under equal probabilities
-risk <- ffp_risk(scenarios, confidence = 0.80)
+returns <- scenarios[c("equities", "bonds")]
 
-risk
-tibble::as_tibble(risk)
+# Compare tail risk across all equally likely scenarios
+ffp_risk(returns, tail_prob = 0.20)
 
-# Supply flexible probabilities directly
-p <- c(0.10, 0.15, 0.20, 0.25, 0.30)
+# How does tail risk differ across monetary policy regimes?
+hawkish <- scenarios$hawkish == 1
+dovish <- scenarios$hawkish == 0
 
-weighted_risk <- ffp_risk(scenarios, p = p, confidence = 0.80)
+p_hawkish <- hawkish / sum(hawkish)
+p_dovish <- dovish / sum(dovish)
 
-weighted_risk
-tibble::as_tibble(weighted_risk)
+dplyr::bind_rows(
+  hawkish = ffp_risk(returns, p = p_hawkish, tail_prob = 0.20),
+  dovish = ffp_risk(returns, p = p_dovish, tail_prob = 0.20),
+  .id = "regime"
+) |>
+  dplyr::arrange(variable, regime)
 
-# Compare prior and posterior tail risk from a fitted model
-fit <- scenarios |>
-  ffp_model() |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
+# A portfolio manager believes that persistent inflation makes
+# a hawkish monetary policy regime more likely.
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Increase the probability of a hawkish regime from 50\% to 80\%
+fit <- model |>
   ffp_view(
-    view_mean(equity, target = 0.02)
+    view_probability(hawkish == 1, target = 0.80)
   ) |>
   ffp_fit()
 
-fit_risk <- ffp_risk(fit, confidence = 0.80)
+# Compare the prior and full-confidence risk measures
+ffp_risk(fit, tail_prob = 0.20) |>
+  dplyr::filter(variable != "hawkish")
 
-fit_risk
+# Assign 50\% confidence to the manager's assessment
+pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 
-# Extract a `tidy` tibble
-tibble::as_tibble(fit_risk)
+risk <- ffp_risk(pooled, tail_prob = 0.20)
+
+# Compare the impact of the view on long-term bonds
+summary(risk, variable = "bonds")
+
+# Compare Expected Shortfall across assets and distributions
+risk |>
+  dplyr::filter(variable != "hawkish") |>
+  dplyr::select(variable, distribution, expected_shortfall) |>
+  tidyr::pivot_wider(
+    names_from = distribution,
+    values_from = expected_shortfall
+  )
+
+# Equity VaR remains unchanged, even though the severity
+# of losses in the lower tail changes
+risk |>
+  dplyr::filter(variable == "equities")
 }
 \seealso{
-\code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ens]{ens()}}
+\code{\link[=ffp_stats]{ffp_stats()}} for descriptive statistics.
+
+\code{\link[=ffp_ens]{ffp_ens()}} for the effective number of scenarios.
+
+\code{\link[=ffp_probabilities]{ffp_probabilities()}} for scenario probabilities.
 }

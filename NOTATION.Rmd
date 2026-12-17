@@ -1,0 +1,704 @@
+# Mathematical notation
+
+This document establishes the mathematical notation used throughout the
+`ffp` package, including function documentation, vignettes, examples, and
+other methodological materials.
+
+The conventions follow the original work of Attilio Meucci as closely as
+possible, with minor adaptations to ensure consistency across the package.
+
+## 1. Scenarios and random variables
+
+The distribution of a random vector $\mathbf{X}$ is represented by a
+finite collection of joint scenarios and their associated probabilities.
+
+| Symbol | Definition |
+|:-------|:-----------|
+| $J$ | Number of scenarios |
+| $j$ | Scenario index |
+| $T$ | Number of historical observations |
+| $t$ | Time index |
+| $N$ | Number of scenario variables |
+| $n$ | Variable index |
+| $K$ | Number of features |
+| $k$ | Feature index |
+| $X$ | Random variable |
+| $\mathbf{X}$ | Random vector |
+| $x_j$ | Realization of a random variable in scenario $j$ |
+| $\mathbf{x}_j$ | Joint realization in scenario $j$ |
+| $x_{j,n}$ | Realization of variable $n$ in scenario $j$ |
+| $\mathcal{X}$ | Scenario matrix |
+
+The scenario matrix is defined as
+
+$$
+\mathcal{X} =
+\begin{pmatrix}
+x_{1,1} & \cdots & x_{1,N} \\
+x_{2,1} & \cdots & x_{2,N} \\
+\vdots & \ddots & \vdots \\
+x_{J,1} & \cdots & x_{J,N}
+\end{pmatrix}
+\in \mathbb{R}^{J \times N}.
+$$
+
+Each row represents a joint scenario, and each column represents a
+variable.
+
+The joint realization associated with scenario $j$ is
+
+$$
+\mathbf{x}_j =
+\begin{pmatrix}
+x_{j,1} \\
+\vdots \\
+x_{j,N}
+\end{pmatrix}.
+$$
+
+### Historical scenarios
+
+Use $J$ and $j$ for general scenario-based distributions.
+
+When the temporal ordering of observations is relevant, use $T$ and
+$t$ instead.
+
+For example, exponential decay probabilities are expressed as
+
+$$
+p_t \propto \exp\left(-\lambda(T-t)\right),
+\qquad t = 1, \ldots, T.
+$$
+
+This distinction applies particularly to historical conditioning,
+rolling windows, and exponential decay.
+
+## 2. Scenario features
+
+A feature is a variable or transformation of the original scenario data.
+
+| Symbol | Definition |
+|:-------|:-----------|
+| $g_k$ | Feature transformation |
+| $V_k$ | Random variable associated with feature $k$ |
+| $v_{j,k}$ | Realization of feature $k$ in scenario $j$ |
+| $\mathcal{V}$ | Feature matrix |
+
+A feature is defined as
+
+$$
+V_k = g_k(\mathbf{X}).
+$$
+
+Its realization in scenario $j$ is
+
+$$
+v_{j,k} = g_k(\mathbf{x}_j).
+$$
+
+The corresponding feature matrix is
+
+$$
+\mathcal{V} =
+\begin{pmatrix}
+v_{1,1} & \cdots & v_{1,K} \\
+\vdots & \ddots & \vdots \\
+v_{J,1} & \cdots & v_{J,K}
+\end{pmatrix}
+\in \mathbb{R}^{J \times K}.
+$$
+
+Examples of features include asset returns, portfolio returns, spreads,
+nonlinear transformations, and event indicators.
+
+## 3. Flexible probabilities
+
+The same collection of scenarios may be associated with different
+probability distributions.
+
+| Symbol | Definition |
+|:-------|:-----------|
+| $\mathbf{p}$ | Prior probability vector |
+| $p_j$ | Prior probability of scenario $j$ |
+| $\widetilde{\mathbf{p}}$ | Full-confidence posterior probability vector |
+| $\widetilde p_j$ | Full-confidence posterior probability of scenario $j$ |
+| $\mathbf{p}_c$ | Confidence-weighted posterior probability vector |
+| $p_{c,j}$ | Confidence-weighted probability of scenario $j$ |
+| $c$ | Opinion confidence |
+| $\mathbf{f}$ | Candidate probability vector in an optimization problem |
+
+Every probability vector belongs to the probability simplex
+
+$$
+\Delta_J =
+\left\{
+\mathbf{p} \in \mathbb{R}^J :
+p_j \geq 0,\;
+\sum_{j=1}^{J} p_j = 1
+\right\}.
+$$
+
+### Prior distribution
+
+The prior distribution is represented by
+
+$$
+\left(\mathcal{X}, \mathbf{p}\right).
+$$
+
+For a uniform prior,
+
+$$
+p_j = \frac{1}{J},
+\qquad j = 1, \ldots, J.
+$$
+
+### Full-confidence posterior distribution
+
+Entropy Pooling incorporates the specified views by adjusting the
+scenario probabilities while preserving the original scenario support.
+
+The resulting distribution is represented by
+
+$$
+\left(\mathcal{X}, \widetilde{\mathbf{p}}\right).
+$$
+
+### Confidence-weighted posterior distribution
+
+For an opinion confidence level $c \in [0,1]$, the confidence-weighted
+posterior probabilities are
+
+$$
+\mathbf{p}_c =
+(1-c)\mathbf{p}
++
+c\widetilde{\mathbf{p}}.
+$$
+
+The limiting cases are
+
+$$
+\mathbf{p}_0 = \mathbf{p}
+$$
+
+and
+
+$$
+\mathbf{p}_1 = \widetilde{\mathbf{p}}.
+$$
+
+### Generic probability distributions
+
+When a function operates on an arbitrary probability distribution,
+$\mathbf{p}$ may denote a generic probability vector.
+
+This convention applies to standalone statistical functions,
+probability transformations, and distributional summaries.
+
+When several distributions appear in the same expression, their
+respective probability vectors must be identified explicitly.
+
+## 4. Expectations and moments
+
+A subscript identifies the probability distribution under which a
+statistic is evaluated.
+
+| Symbol | Definition |
+|:-------|:-----------|
+| $\mathbb{E}_p[X]$ | Expectation |
+| $\mu_p$ | Mean |
+| $\boldsymbol{\mu}_p$ | Mean vector |
+| $\sigma_p^2$ | Variance |
+| $\sigma_p$ | Standard deviation or volatility |
+| $\operatorname{Cov}_p(X,Y)$ | Covariance |
+| $\operatorname{Cor}_p(X,Y)$ | Correlation |
+| $\boldsymbol{\Sigma}_p$ | Covariance matrix |
+| $\mathbf{R}_p$ | Correlation matrix |
+| $m_{r,p}$ | Raw moment of order $r$ |
+
+### Mean
+
+$$
+\mu_p =
+\mathbb{E}_p[X] =
+\sum_{j=1}^{J} p_j x_j.
+$$
+
+### Mean vector
+
+$$
+\boldsymbol{\mu}_p =
+\sum_{j=1}^{J} p_j \mathbf{x}_j.
+$$
+
+### Variance
+
+$$
+\sigma_p^2 =
+\sum_{j=1}^{J}
+p_j (x_j - \mu_p)^2.
+$$
+
+### Volatility
+
+$$
+\sigma_p =
+\sqrt{
+\sum_{j=1}^{J}
+p_j (x_j - \mu_p)^2
+}.
+$$
+
+### Covariance
+
+$$
+\operatorname{Cov}_p(X,Y) =
+\sum_{j=1}^{J}
+p_j
+(x_j - \mu_{X,p})
+(y_j - \mu_{Y,p}).
+$$
+
+### Covariance matrix
+
+$$
+\boldsymbol{\Sigma}_p =
+\sum_{j=1}^{J}
+p_j
+(\mathbf{x}_j - \boldsymbol{\mu}_p)
+(\mathbf{x}_j - \boldsymbol{\mu}_p)^\top.
+$$
+
+### Correlation
+
+For variables with positive standard deviations,
+
+$$
+\operatorname{Cor}_p(X,Y) =
+\frac{
+\operatorname{Cov}_p(X,Y)
+}{
+\sigma_{X,p}\sigma_{Y,p}
+}.
+$$
+
+### Higher-order moments
+
+The raw moment of order $r$ is
+
+$$
+m_{r,p} =
+\mathbb{E}_p[X^r] =
+\sum_{j=1}^{J} p_j x_j^r.
+$$
+
+Mixed raw moments are expressed as
+
+$$
+\mathbb{E}_p[X^rY^s] =
+\sum_{j=1}^{J} p_j x_j^r y_j^s.
+$$
+
+Use $R$ for the maximum moment order considered in a distributional
+view.
+
+## 5. View targets
+
+Use the superscript $\star$ to identify targets supplied by the user.
+
+| Symbol | Definition |
+|:-------|:-----------|
+| $\mu^\star$ | Mean target |
+| $\boldsymbol{\mu}^\star$ | Mean vector target |
+| $v^\star$ | Variance target |
+| $\sigma^\star$ | Volatility target |
+| $\boldsymbol{\Sigma}^\star$ | Covariance matrix target |
+| $\rho^\star$ | Correlation target |
+| $\mathbf{R}^\star$ | Correlation matrix target |
+| $\pi^\star$ | Event probability target |
+| $x^\star$ | Quantile target |
+| $m^\star$ | Median target |
+
+For example, a mean view imposes
+
+$$
+\mathbb{E}_{\widetilde p}[X] =
+\sum_{j=1}^{J}
+\widetilde p_j x_j =
+\mu^\star.
+$$
+
+The notation distinguishes the prior statistic, the requested target,
+and the statistic evaluated under the posterior distribution.
+
+| Statistic | Prior | Target | Full-confidence posterior |
+|:----------|:------|:-------|:--------------------------|
+| Mean | $\mu_p$ | $\mu^\star$ | $\mu_{\widetilde p}$ |
+| Variance | $\sigma_p^2$ | $v^\star$ | $\sigma_{\widetilde p}^2$ |
+| Volatility | $\sigma_p$ | $\sigma^\star$ | $\sigma_{\widetilde p}$ |
+| Correlation | $\rho_p$ | $\rho^\star$ | $\rho_{\widetilde p}$ |
+
+### Reference moments
+
+Some views use moments computed under the prior distribution to
+preserve linearity in the posterior probabilities.
+
+For example, a volatility view uses the prior mean
+
+$$
+\mu_p =
+\sum_{j=1}^{J} p_j x_j
+$$
+
+and imposes the constraint
+
+$$
+\sum_{j=1}^{J}
+\widetilde p_j (x_j - \mu_p)^2
+=
+(\sigma^\star)^2.
+$$
+
+The posterior variance around the posterior mean is
+
+$$
+\sigma_{\widetilde p}^2 =
+\sum_{j=1}^{J}
+\widetilde p_j
+(x_j - \mu_{\widetilde p})^2.
+$$
+
+The two quantities are related by
+
+$$
+(\sigma^\star)^2 =
+\sigma_{\widetilde p}^2
++
+(\mu_{\widetilde p} - \mu_p)^2.
+$$
+
+Documentation should identify the reference moments used to construct
+each constraint and explain how they relate to the corresponding
+posterior statistics.
+
+## 6. Events and conditional probabilities
+
+| Symbol | Definition |
+|:-------|:-----------|
+| $A$ | Event of interest |
+| $B$ | Conditioning event |
+| $\mathbb{1}_A$ | Indicator function of event $A$ |
+| $\mathbb{P}_p(A)$ | Probability of event $A$ |
+| $\mathbb{P}_p(A \mid B)$ | Conditional probability of $A$ given $B$ |
+
+The probability of an event is
+
+$$
+\mathbb{P}_p(A) =
+\sum_{j=1}^{J}
+p_j \mathbb{1}_A(\mathbf{x}_j).
+$$
+
+A probability view imposes
+
+$$
+\mathbb{P}_{\widetilde p}(A) = \pi^\star.
+$$
+
+A conditional probability view imposes
+
+$$
+\mathbb{P}_{\widetilde p}(A \mid B) =
+\pi^\star.
+$$
+
+Provided that $\mathbb{P}_{\widetilde p}(B) > 0$, the corresponding
+linear constraint is
+
+$$
+\sum_{j=1}^{J}
+\widetilde p_j
+\left[
+\mathbb{1}_{A \cap B}(\mathbf{x}_j)
+-
+\pi^\star \mathbb{1}_B(\mathbf{x}_j)
+\right]
+= 0.
+$$
+
+## 7. Quantiles and tail risk
+
+| Symbol | Definition |
+|:-------|:-----------|
+| $F_p(x)$ | Cumulative distribution function |
+| $Q_p(u)$ | Lower quantile function |
+| $u$ | Quantile level |
+| $x^\star$ | Quantile target |
+| $\alpha$ | Lower-tail probability |
+| $1-\alpha$ | Risk confidence level |
+
+The cumulative distribution function is
+
+$$
+F_p(x) =
+\sum_{j=1}^{J}
+p_j \mathbb{1}_{\{x_j \leq x\}}.
+$$
+
+The lower quantile function is
+
+$$
+Q_p(u) =
+\inf\{x : F_p(x) \geq u\}.
+$$
+
+### Quantile views
+
+A quantile view requires the target $x^\star$ to belong to the set of
+posterior $u$-quantiles.
+
+Equivalently,
+
+$$
+F_{\widetilde p}((x^\star)^-)
+\leq u \leq
+F_{\widetilde p}(x^\star).
+$$
+
+This condition can be expressed as two linear inequalities:
+
+$$
+\mathbb{P}_{\widetilde p}(X < x^\star)
+\leq u
+$$
+
+and
+
+$$
+\mathbb{P}_{\widetilde p}(X > x^\star)
+\leq 1-u.
+$$
+
+For discrete distributions, the set of admissible quantiles may contain
+more than one value.
+
+### Value at risk
+
+For return or profit-and-loss distributions, use the loss-oriented
+convention
+
+$$
+\operatorname{VaR}_{1-\alpha,p}(X) =
+-Q_p(\alpha).
+$$
+
+### Expected shortfall
+
+Under the same convention,
+
+$$
+\operatorname{ES}_{1-\alpha,p}(X) =
+-\frac{1}{\alpha}
+\int_0^\alpha Q_p(u)\,du.
+$$
+
+The distinction between return-oriented distributional statistics and
+loss-oriented risk measures should be made explicit whenever both
+conventions appear in the same example.
+
+## 8. Entropy and probability concentration
+
+### Shannon entropy
+
+$$
+H(\mathbf{p}) =
+-\sum_{j=1}^{J} p_j \log p_j.
+$$
+
+Use the convention $0\log 0 = 0$.
+
+### Effective number of scenarios
+
+$$
+\operatorname{ENS}(\mathbf{p}) =
+\exp\left(H(\mathbf{p})\right).
+$$
+
+The effective number of scenarios satisfies
+
+$$
+1 \leq \operatorname{ENS}(\mathbf{p}) \leq J.
+$$
+
+A uniform distribution assigns equal importance to all scenarios and
+has an effective number of scenarios equal to $J$.
+
+### Relative entropy
+
+The relative entropy of the full-confidence posterior with respect to
+the prior is
+
+$$
+\mathcal{E}(\widetilde{\mathbf{p}},\mathbf{p}) =
+\sum_{j=1}^{J}
+\widetilde p_j
+\log\left(
+\frac{\widetilde p_j}{p_j}
+\right).
+$$
+
+Equivalently,
+
+$$
+\mathcal{E}(\widetilde{\mathbf{p}},\mathbf{p}) =
+D_{\mathrm{KL}}
+(\widetilde{\mathbf{p}} \Vert \mathbf{p}).
+$$
+
+Throughout the documentation, the first argument denotes the
+distribution being evaluated and the second denotes the reference
+distribution.
+
+A scenario with zero prior probability must also have zero posterior
+probability for relative entropy to remain finite.
+
+## 9. Entropy Pooling
+
+Use the following notation for linear constraints.
+
+| Symbol | Definition |
+|:-------|:-----------|
+| $\mathbf{A}_{\mathrm{eq}}$ | Equality constraint matrix |
+| $\mathbf{b}_{\mathrm{eq}}$ | Equality constraint targets |
+| $\mathbf{A}_{\mathrm{ineq}}$ | Inequality constraint matrix |
+| $\mathbf{b}_{\mathrm{ineq}}$ | Inequality constraint bounds |
+| $\mathbf{f}$ | Candidate probability vector |
+
+The Entropy Pooling problem is
+
+$$
+\begin{aligned}
+\widetilde{\mathbf{p}}
+&=
+\underset{\mathbf{f} \in \Delta_J}
+{\operatorname{argmin}}
+\quad
+\mathcal{E}(\mathbf{f},\mathbf{p})
+\\[6pt]
+\text{subject to}\quad
+&
+\mathbf{A}_{\mathrm{eq}}\mathbf{f}
+=
+\mathbf{b}_{\mathrm{eq}},
+\\
+&
+\mathbf{A}_{\mathrm{ineq}}\mathbf{f}
+\leq
+\mathbf{b}_{\mathrm{ineq}}.
+\end{aligned}
+$$
+
+A view represents an economic statement about the distribution.
+
+Depending on its mathematical formulation, a single view may generate
+one or more equality or inequality constraints.
+
+## 10. Documentation conventions
+
+### Mathematical typography
+
+- Use uppercase letters for random variables.
+- Use lowercase letters for their realizations.
+- Use boldface for vectors and matrices.
+- Use calligraphic letters for scenario and feature panels.
+- Use subscripts to identify probability distributions.
+- Use a tilde for full-confidence posterior probabilities.
+- Use a star for user-specified targets.
+- Use natural logarithms unless otherwise stated.
+- Use $\top$ for matrix transposition.
+
+### Roxygen
+
+Use `\eqn{}` for inline mathematical expressions and `\deqn{}` for
+displayed equations.
+
+For example:
+
+```r
+#' Let \eqn{X} be a random variable with realizations \eqn{x_j}
+#' and prior probabilities \eqn{p_j}.
+#'
+#' A mean view with target \eqn{\mu^\star} imposes
+#'
+#' \deqn{
+#'   \sum_{j=1}^{J}
+#'   \widetilde p_j x_j =
+#'   \mu^\star.
+#' }
+```
+
+### Vignettes and Markdown
+
+Use `$...$` for inline expressions and `$$...$$` for displayed equations.
+
+For example:
+
+```markdown
+Let $X$ be a random variable with realizations $x_j$ and prior
+probabilities $p_j$.
+
+A mean view with target $\mu^\star$ imposes
+
+$$
+\sum_{j=1}^{J}
+\widetilde p_j x_j =
+\mu^\star.
+$$
+```
+
+### Common expressions
+
+| Expression | Roxygen |
+|:-----------|:--------|
+| $X$ | `\eqn{X}` |
+| $x_j$ | `\eqn{x_j}` |
+| $\mathbf{x}_j$ | `\eqn{\mathbf{x}_j}` |
+| $\mathcal{X}$ | `\eqn{\mathcal{X}}` |
+| $\mathbf{p}$ | `\eqn{\mathbf{p}}` |
+| $\widetilde p_j$ | `\eqn{\widetilde p_j}` |
+| $\widetilde{\mathbf{p}}$ | `\eqn{\widetilde{\mathbf{p}}}` |
+| $\mathbf{p}_c$ | `\eqn{\mathbf{p}_c}` |
+| $\mu^\star$ | `\eqn{\mu^\star}` |
+| $\mu_p$ | `\eqn{\mu_p}` |
+| $\mu_{\widetilde p}$ | `\eqn{\mu_{\widetilde p}}` |
+| $\mathbb{E}_p[X]$ | `\eqn{\mathbb{E}_p[X]}` |
+| $\mathbb{P}_p(A)$ | `\eqn{\mathbb{P}_p(A)}` |
+| $\boldsymbol{\Sigma}_p$ | `\eqn{\boldsymbol{\Sigma}_p}` |
+| $\operatorname{ENS}(\mathbf{p})$ | `\eqn{\operatorname{ENS}(\mathbf{p})}` |
+
+### Editorial principles
+
+- Introduce mathematical symbols before using them.
+- Keep introductory descriptions short and economically intuitive.
+- Document input requirements in the argument descriptions.
+- Present mathematical formulations in the details section.
+- Use consistent notation across related functions.
+- Distinguish mathematical constraints from posterior statistics.
+- Use examples with economically meaningful, purpose-built scenarios.
+- Prefer direct analysis of fitted objects whenever supported.
+- Reserve extensive methodological discussions for vignettes.
+
+## References
+
+- Meucci, A. (2008).
+  [Fully Flexible Views: Theory and Practice](https://ssrn.com/abstract=1213325).
+
+- Meucci, A. (2010).
+  [Historical Scenarios with Fully Flexible Probabilities](https://ssrn.com/abstract=1696802).
+
+- Meucci, A.
+  [Fully Flexible Extreme Views](https://ssrn.com/abstract=1542083).
+
+- Meucci, A.
+  [Stress-Testing with Fully Flexible Causal Inputs](https://ssrn.com/abstract=1721302).

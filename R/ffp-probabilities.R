@@ -1,17 +1,21 @@
-# FFP probabilities -------------------------------------------------------
+# Scenario probabilities --------------------------------------------------
 
 #' Extract scenario probabilities
 #'
-#' Compare the probabilities assigned to each scenario before and after
-#' incorporating views.
+#' Inspect the probabilities assigned to each scenario throughout
+#' the Fully Flexible Probabilities workflow.
 #'
-#' @param fit An [ffp_fit()] or [ffp_opinion_pooling()] result.
+#' @param fit An `ffp_model`, `ffp_fit`, or `ffp_opinion_pool` object.
 #'
 #' @details
+#' Fully Flexible Probabilities preserve the original joint scenarios
+#' while allowing their associated probabilities to change as new
+#' information becomes available.
+#'
 #' Let \eqn{p_j} denote the prior probability of scenario \eqn{j} and
 #' \eqn{\widetilde p_j} its full-confidence posterior probability.
 #'
-#' The change in probability assigned to each scenario is:
+#' The change in probability associated with each scenario is:
 #'
 #' \deqn{
 #'   \Delta p_j = \widetilde p_j - p_j
@@ -34,27 +38,42 @@
 #'   p_{c,j} = (1-c)p_j + c\widetilde p_j
 #' }
 #'
-#' The `difference` column always measures the full-confidence probability
-#' update. The confidence-weighted change can be obtained by subtracting
-#' `prior` from `posterior`.
+#' @section Available distributions:
+#'
+#' The same tabular structure is returned at every stage of the
+#' modeling workflow.
+#'
+#' - An `ffp_model` provides the prior probabilities, when specified.
+#' - An `ffp_fit` additionally provides the full-confidence posterior.
+#' - An `ffp_opinion_pool` provides all three distributions.
+#'
+#' Distributions that have not yet been computed are represented
+#' by `NA_real_`.
+#'
+#' Scenario positions and the original scenario index are preserved
+#' throughout the workflow.
+#'
+#' The same representation is available through `tibble::as_tibble()`.
 #'
 #' @return
-#' A tibble with one row per scenario and the following columns:
+#' A tibble with one row per scenario and five columns:
 #'
-#' - `scenario`: scenario position in the original data.
+#' - `scenario`: one-based position in the original scenario data.
 #' - `index`: original scenario index, when available, or `NA` otherwise.
 #' - `prior`: prior probability, \eqn{p_j}.
 #' - `full_confidence`: full-confidence posterior probability,
 #'   \eqn{\widetilde p_j}.
-#' - `difference`: change in probability, \eqn{\widetilde p_j - p_j}.
-#'
-#' For an `ffp_opinion_pool` object, an additional column is returned:
-#'
 #' - `posterior`: confidence-weighted posterior probability,
 #'   \eqn{p_{c,j}}.
 #'
+#' @seealso
+#' [ffp_model()], [ffp_prior()], [ffp_fit()],
+#' [ffp_opinion_pooling()], [ffp_ens()]
+#'
+#' @export
+#'
 #' @examples
-#' # Ten historical scenarios for annual GDP growth
+#' # Ten hypothetical scenarios for annual GDP growth
 #' scenarios <- data.frame(
 #'   year = as.Date(paste0(2010:2019, "-12-31")),
 #'   gdp_growth = c(
@@ -63,24 +82,32 @@
 #'   )
 #' )
 #'
+#' # 1. Prior probabilities ---------------------------------------------
+#'
 #' # Under a uniform prior, two out of ten scenarios imply a recession
 #' model <- ffp_model(scenarios) |>
 #'   ffp_prior(prior_uniform())
 #'
-#' # Increase the probability of a recession from 20% to 50%
+#' ffp_probabilities(model)
+#'
+#' # 2. Full-confidence posterior ---------------------------------------
+#'
+#' # Suppose an economist assigns a 50% probability to a recession
 #' fit <- model |>
 #'   ffp_view(
 #'     view_probability(gdp_growth < 0, target = 0.50)
 #'   ) |>
 #'   ffp_fit()
 #'
-#' # Inspect how probability is redistributed across scenarios
 #' ffp_probabilities(fit)
 #'
-#' # Assign 50% confidence to the recession view
+#' # 3. Confidence-weighted posterior -----------------------------------
+#'
+#' # Assign 50% confidence to the economist's assessment
 #' pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 #'
 #' probabilities <- ffp_probabilities(pooled)
+#'
 #' probabilities
 #'
 #' # Compare recession probabilities across the three distributions
@@ -92,10 +119,13 @@
 #'   posterior = sum(probabilities$posterior[recession])
 #' )
 #'
-#' @seealso
-#' [ffp_fit()], [ffp_opinion_pooling()], [ffp_stats()], [ens()]
+#' # 4. Examine changes in individual scenario probabilities ------------
 #'
-#' @export
+#' tibble::as_tibble(pooled) |>
+#'   dplyr::mutate(
+#'     full_confidence_change = full_confidence - prior,
+#'     posterior_change = posterior - prior
+#'   )
 ffp_probabilities <- function(fit) {
   UseMethod("ffp_probabilities")
 }
@@ -103,54 +133,105 @@ ffp_probabilities <- function(fit) {
 
 #' @export
 #' @noRd
-ffp_probabilities.ffp_fit <- function(fit) {
-  validate_ffp_fit(fit)
-
-  index <- ffp_probability_index(fit)
-
-  tibble::tibble(
-    scenario = seq_len(fit$n_scenarios),
-    index = index,
-    prior = fit$prior,
-    full_confidence = fit$posterior,
-    difference = fit$posterior - fit$prior
+ffp_probabilities.default <- function(fit) {
+  ffp_abort(
+    c(
+      "{.fn ffp_probabilities} does not support objects of class {.cls {class(fit)}}.",
+      "i" = paste0(
+        "Supported classes are {.cls ffp_model}, ",
+        "{.cls ffp_fit}, and {.cls ffp_opinion_pool}."
+      )
+    ),
+    class = "ffp_error_invalid_fit",
+    .envir = environment()
   )
 }
 
 
+#' @rdname ffp_probabilities
 #' @export
-#' @noRd
+ffp_probabilities.ffp_model <- function(fit) {
+  validate_ffp_model(fit)
+
+  ffp_probability_table(
+    model = fit
+  )
+}
+
+
+#' @rdname ffp_probabilities
+#' @export
+ffp_probabilities.ffp_fit <- function(fit) {
+  validate_ffp_fit(fit)
+
+  ffp_probability_table(
+    model = fit$model,
+    full_confidence = fit$posterior
+  )
+}
+
+
+#' @rdname ffp_probabilities
+#' @export
 ffp_probabilities.ffp_opinion_pool <- function(fit) {
   validate_ffp_opinion_pool(fit)
 
-  index <- ffp_probability_index(fit$fit)
-
-  tibble::tibble(
-    scenario = seq_len(fit$n_scenarios),
-    index = index,
-    prior = fit$prior,
+  ffp_probability_table(
+    model = fit$fit$model,
     full_confidence = fit$full_confidence_posterior,
-    difference = fit$full_confidence_posterior - fit$prior,
     posterior = fit$posterior
   )
 }
 
 
+# Tabular representation --------------------------------------------------
+
+#' @importFrom tibble as_tibble
 #' @export
-#' @noRd
-ffp_probabilities.default <- function(fit) {
-  validate_ffp_fit(fit)
+as_tibble.ffp_model <- function(x, ...) {
+  ffp_probabilities(x)
+}
+
+
+#' @importFrom tibble as_tibble
+#' @export
+as_tibble.ffp_fit <- function(x, ...) {
+  ffp_probabilities(x)
+}
+
+
+#' @importFrom tibble as_tibble
+#' @export
+as_tibble.ffp_opinion_pool <- function(x, ...) {
+  ffp_probabilities(x)
 }
 
 
 # Internal helpers --------------------------------------------------------
 
-ffp_probability_index <- function(fit) {
-  index <- fit$model$metadata$index
+ffp_probability_table <- function(model, full_confidence = NULL, posterior = NULL) {
+  n_scenarios <- scenario_count(model$scenarios)
+
+  index <- model$metadata$index
 
   if (is.null(index)) {
-    return(rep(NA_real_, fit$n_scenarios))
+    index <- rep(NA_real_, n_scenarios)
   }
 
-  index
+  tibble::tibble(
+    scenario = seq_len(n_scenarios),
+    index = index,
+    prior = ffp_probability_column(model$prior, n_scenarios),
+    full_confidence = ffp_probability_column(full_confidence, n_scenarios),
+    posterior = ffp_probability_column(posterior, n_scenarios)
+  )
+}
+
+
+ffp_probability_column <- function(p, n_scenarios) {
+  if (is.null(p)) {
+    return(rep(NA_real_, n_scenarios))
+  }
+
+  as.double(p)
 }

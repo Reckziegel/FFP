@@ -1,482 +1,364 @@
-#' Distribution Statistics Under Flexible Probabilities
+#' Compute Weighted Distribution Statistics
 #'
-#' Computes marginal distribution statistics under flexible scenario
-#' probabilities.
+#' Compute the mean, standard deviation, skewness, and excess kurtosis
+#' of each variable under flexible probabilities.
 #'
-#' `ffp_stats()` can be used directly with scenario data and a probability
-#' vector, or with fitted FFP objects.
+#' @param x A numeric vector, matrix, data frame, [ffp_fit()] object,
+#'   or [ffp_opinion_pooling()] object. Rows represent scenarios and
+#'   columns represent variables. Non-numeric data frame columns are
+#'   ignored.
+#' @param p An optional probability vector with one probability per
+#'   scenario. Probabilities must be non-negative and sum to one.
+#'   When `NULL`, scenarios receive equal probabilities. Available only
+#'   when `x` contains scenario data.
+#' @param ... Additional arguments. Currently unused.
 #'
-#' @param x Scenario data or an object supported by an `ffp_stats()` method,
-#'   such as an [ffp_fit] or `ffp_opinion_pool`.
-#' @param ... Additional arguments passed to methods.
-#' @param p An optional probability vector for scenario data. It may be an
-#'   `ffp` object or a numeric vector that can be converted to `ffp`. If
-#'   `NULL`, equal probabilities are used.
-#' @param prob A single number strictly between 0 and 1 defining the lower-tail
-#'   probability used for `quantile` and `expected_shortfall`. Defaults to
-#'   `0.01`.
+#' @details
+#' Let \eqn{x_j} denote the realization of a variable in scenario
+#' \eqn{j}, with probability \eqn{p_j}.
 #'
-#' @return An object of class `ffp_stats`.
-#'
-#' For a single probability distribution, the object contains the marginal
-#' statistics and effective-number-of-scenarios diagnostics.
-#'
-#' For an [ffp_fit], it additionally contains prior statistics, posterior
-#' statistics, their change computed as posterior minus prior, and the
-#' effective number of scenarios under both distributions.
-#'
-#' For an `ffp_opinion_pool`, it compares the prior, full-confidence posterior,
-#' and confidence-weighted posterior.
-#'
-#' Use `tibble::as_tibble()` to extract the statistics in tabular form and
-#' `summary()` to inspect one variable or one statistic at a time.
-#'
-#' @section Statistics:
-#'
-#' Statistics are computed separately for each numeric scenario variable using
-#' the supplied flexible probabilities.
-#'
-#' The reported statistics are:
-#'
-#' - `mean`: probability-weighted mean;
-#' - `sd`: probability-weighted standard deviation;
-#' - `skewness`: standardized third central moment;
-#' - `kurtosis`: standardized fourth central moment;
-#' - `quantile`: lower-tail discrete quantile at probability `prob`;
-#' - `expected_shortfall`: probability-weighted mean of exactly the lower
-#'   `prob` probability mass.
-#'
-#' `kurtosis` is Pearson kurtosis, so a Gaussian distribution has theoretical
-#' kurtosis 3 rather than 0. Skewness and kurtosis are returned as `NA` for
-#' degenerate variables with zero standard deviation.
-#'
-#' Quantiles are evaluated on the discrete scenario distribution without
-#' interpolation. Expected shortfall uses exactly the requested tail
-#' probability, including only the required fraction of the probability mass
-#' located at the quantile when necessary.
-#'
-#' @section Effective number of scenarios:
-#'
-#' The effective number of scenarios (ENS) measures how concentrated the
-#' probability distribution is and is computed as:
+#' The mean and standard deviation are:
 #'
 #' \deqn{
-#' ENS = \exp\left(-\sum_t p_t \log p_t\right)
+#' \mu = \sum_{j=1}^{J} p_j x_j
 #' }
 #'
-#' A uniform distribution over `T` scenarios has `ENS = T`. More concentrated
-#' probability distributions have lower ENS.
+#' \deqn{
+#' \sigma =
+#' \sqrt{\sum_{j=1}^{J} p_j (x_j - \mu)^2}
+#' }
 #'
-#' For comparisons, `ens_retained` reports posterior ENS relative to prior ENS.
+#' Skewness and excess kurtosis describe the shape of the distribution.
+#' For \eqn{\sigma > 0}, they are defined as:
 #'
-#' @section Scenario data:
+#' \deqn{
+#' \gamma_1 =
+#' \sum_{j=1}^{J} p_j
+#' \left(\frac{x_j - \mu}{\sigma}\right)^3
+#' }
 #'
-#' When `x` is supplied directly, numeric vectors, matrices, and tabular data
-#' are supported. For data frames and tibbles, only numeric columns are used;
-#' non-numeric columns such as dates are excluded from the statistics.
+#' \deqn{
+#' \gamma_2 =
+#' \sum_{j=1}^{J} p_j
+#' \left(\frac{x_j - \mu}{\sigma}\right)^4 - 3
+#' }
 #'
-#' Scenario values must be finite and variable names must be unique and
-#' non-empty.
+#' A normal distribution has zero skewness and zero excess kurtosis.
+#' Both statistics are undefined when the standard deviation is zero
+#' and are returned as `NA_real_`.
 #'
-#' @seealso [ffp_fit()], [ffp_opinion_pooling()], [ffp_risk()], [ffp_moments()], [ens()]
+#' All statistics describe the probability distribution represented
+#' by the scenarios. No finite-sample corrections are applied.
+#'
+#' @return A tibble of class `ffp_stats` with one row per variable
+#'   and probability distribution.
+#'
+#'   The columns `mean`, `sd`, `skewness`, and `excess_kurtosis`
+#'   contain the weighted statistics.
+#'
+#'   For fitted models and opinion pools, the `distribution` column
+#'   identifies the probabilities used in each calculation:
+#'
+#'   - `prior`: the original prior probabilities.
+#'   - `full_confidence`: the probabilities obtained from [ffp_fit()].
+#'   - `posterior`: the probabilities obtained from
+#'     [ffp_opinion_pooling()].
+#'
+#'   The `posterior` statistics are `NA_real_` until opinion pooling
+#'   is performed.
+#'
+#'   Use `summary()` to inspect a specific variable or statistic.
+#'   The results can also be manipulated directly with `dplyr`.
+#'
+#' @seealso
+#' [ffp_moments()] for multivariate moments.
+#'
+#' [ffp_risk()] for tail risk measures.
+#'
+#' [ffp_ens()] for the effective number of scenarios.
 #'
 #' @export
 #'
 #' @examples
-#' # Statistics under equal probabilities
-#' scenarios <- data.frame(
-#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-#'   bonds = c(0.03, 0.02, 0.01, 0.00, -0.01)
+#' # Compare two strategies with opposite return asymmetries
+#' strategies <- data.frame(
+#'   trend_following = c(
+#'     -0.012, -0.008, -0.005, -0.003, 0.001,
+#'     0.004, 0.008, 0.012, 0.025, 0.065
+#'   ),
+#'   carry = c(
+#'     -0.065, -0.025, -0.012, -0.008, -0.004,
+#'     -0.001, 0.003, 0.005, 0.008, 0.012
+#'   )
 #' )
 #'
-#' stats <- ffp_stats(scenarios, prob = 0.20)
-#' stats
+#' ffp_stats(strategies)
 #'
-#' # Extract a `tidy` tibble
-#' tibble::as_tibble(stats)
+#' # Assign greater probability to the first two scenarios
+#' p <- c(0.20, 0.20, rep(0.075, 8))
 #'
-#' # Supply flexible probabilities directly
-#' p <- c(0.10, 0.15, 0.20, 0.25, 0.30)
+#' ffp_stats(strategies, p = p)
 #'
-#' weighted_stats <- ffp_stats(scenarios, p = p, prob = 0.20)
-#' weighted_stats
+#' # Suppose market disruptions benefit trend following
+#' # but generate losses for the carry strategy
+#' set.seed(123)
 #'
-#' # Extract a `tidy` tibble
-#' tibble::as_tibble(weighted_stats)
+#' n <- 1000
+#' disruption <- rbinom(n, size = 1, prob = 0.10)
 #'
-#' # Compare the prior and posterior distributions of a fitted FFP model
-#' fit <- scenarios |>
-#'   ffp_model() |>
-#'   ffp_prior(
-#'     prior_uniform()
-#'   ) |>
+#' scenarios <- data.frame(
+#'   trend_following = rnorm(n, mean = 0.003, sd = 0.020) +
+#'     disruption * rnorm(n, mean = 0.035, sd = 0.025),
+#'   carry = rnorm(n, mean = 0.007, sd = 0.012) -
+#'     disruption * rnorm(n, mean = 0.060, sd = 0.030),
+#'   disruption = disruption
+#' )
+#'
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # A manager assigns a 25% probability to a market disruption
+#' fit <- model |>
 #'   ffp_view(
-#'     view_mean(equity, target = 0.02)
+#'     view_probability(disruption == 1, target = 0.25)
 #'   ) |>
 #'   ffp_fit()
 #'
-#' fit_stats <- ffp_stats(fit, prob = 0.20)
-#' fit_stats
+#' # Compare the prior and full-confidence distributions
+#' ffp_stats(fit)
 #'
-#' # Extract a `tidy` tibble
-#' tibble::as_tibble(fit_stats)
+#' # Inspect the impact of the view on the carry strategy
+#' ffp_stats(fit) |>
+#'   summary(variable = "carry")
 #'
-#' # Inspect all statistics for one variable
-#' summary(fit_stats, variable = "equity")
+#' # Assign 60% confidence to the manager's assessment
+#' pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
 #'
-#' # Or compare one statistic across variables
-#' summary(fit_stats, statistic = "mean")
-ffp_stats <- function(x, ...) {
-  UseMethod("ffp_stats")
-}
+#' stats <- ffp_stats(pooled)
+#' stats
+#'
+#' # Compare changes in return asymmetry
+#' summary(stats, statistic = "skewness")
+#'
+#' # Extract the posterior statistics for both strategies
+#' stats |>
+#'   dplyr::filter(distribution == "posterior", variable != "disruption")
+#'
+#' # Compare expected returns across distributions
+#' stats |>
+#'   dplyr::filter(variable != "disruption") |>
+#'   dplyr::select(variable, distribution, mean) |>
+#'   tidyr::pivot_wider(
+#'     names_from = distribution,
+#'     values_from = mean
+#'   )
 ffp_stats <- function(x, ...) {
   UseMethod("ffp_stats")
 }
 
+
+# Methods -----------------------------------------------------------------
 
 #' @rdname ffp_stats
 #' @export
-ffp_stats.default <- function(x, p = NULL, prob = 0.01, ...) {
+ffp_stats.default <- function(x, p = NULL, ...) {
+  rlang::check_dots_empty()
 
-  x    <- ffp_stats_prepare_data(x)
-  prob <- ffp_stats_validate_prob(prob)
+  x <- ffp_stats_prepare_data(x)
 
   p <- ffp_stats_prepare_probabilities(
     p = p,
     n_scenarios = nrow(x)
   )
 
-  new_ffp_stats_single(
-    statistics = ffp_stats_compute(
-      x = x,
-      p = p,
-      prob = prob
-    ),
-    p = p,
-    prob = prob,
-    n_scenarios = nrow(x),
-    n_variables = ncol(x)
+  new_ffp_stats(
+    data = ffp_stats_compute(x, p),
+    n_scenarios = nrow(x)
   )
 }
 
-new_ffp_stats_single <- function(statistics, p, prob, n_scenarios, n_variables) {
 
-  effective_scenarios <- ens(p)
+#' @rdname ffp_stats
+#' @export
+ffp_stats.ffp_fit <- function(x, ...) {
+  rlang::check_dots_empty()
 
-  structure(
-    list(
-      type = "single",
-      statistics = statistics,
-      effective_scenarios = effective_scenarios,
-      scenario_share = effective_scenarios / n_scenarios,
-      n_scenarios = n_scenarios,
-      n_variables = n_variables,
-      prob = prob
-    ),
+  validate_ffp_fit(x)
+
+  ffp_stats_compare(
+    x = x$model$scenarios,
+    prior = x$prior,
+    full_confidence = x$posterior
+  )
+}
+
+
+#' @rdname ffp_stats
+#' @export
+ffp_stats.ffp_opinion_pool <- function(x, ...) {
+  rlang::check_dots_empty()
+
+  validate_ffp_opinion_pool(x)
+
+  ffp_stats_compare(
+    x = x$fit$model$scenarios,
+    prior = x$prior,
+    full_confidence = x$full_confidence_posterior,
+    posterior = x$posterior,
+    confidence = x$confidence
+  )
+}
+
+
+# Constructor -------------------------------------------------------------
+
+new_ffp_stats <- function(data, n_scenarios, confidence = NULL) {
+  tibble::new_tibble(
+    as.list(data),
+    nrow = nrow(data),
+    n_scenarios = n_scenarios,
+    confidence = confidence,
     class = "ffp_stats"
   )
 }
 
-new_ffp_stats_comparison <- function(prior, posterior, prior_p, posterior_p, prob, n_scenarios, n_variables) {
 
-  prior_ens     <- ens(prior_p)
-  posterior_ens <- ens(posterior_p)
+# Distribution comparison -------------------------------------------------
 
-  change <- ffp_stats_change(
-    prior     = prior,
-    posterior = posterior
-  )
-
-  effective_scenarios <- tibble::tibble(
-    distribution   = c("prior", "posterior"),
-    ens            = c(prior_ens, posterior_ens),
-    scenario_share = c(prior_ens / n_scenarios, posterior_ens / n_scenarios)
-  )
-
-  structure(
-    list(
-      type = "comparison",
-      prior = prior,
-      posterior = posterior,
-      change = change,
-      effective_scenarios = effective_scenarios,
-      ens_retained = posterior_ens / prior_ens,
-      n_scenarios = n_scenarios,
-      n_variables = n_variables,
-      prob = prob
-    ),
-    class = "ffp_stats"
-  )
-}
-
-ffp_stats_compare <- function(x, prior, posterior, prob = 0.01) {
-
-  x    <- ffp_stats_prepare_data(x)
-  prob <- ffp_stats_validate_prob(prob)
+ffp_stats_compare <- function(
+    x,
+    prior,
+    full_confidence,
+    posterior = NULL,
+    confidence = NULL
+) {
+  x <- ffp_stats_prepare_data(x)
 
   n_scenarios <- nrow(x)
-  n_variables <- ncol(x)
 
-  prior     <- ffp_stats_prepare_probabilities(p = prior, n_scenarios = n_scenarios)
-  posterior <- ffp_stats_prepare_probabilities(p = posterior, n_scenarios = n_scenarios)
-
-  prior_stats     <- ffp_stats_compute(x = x, p = prior, prob = prob)
-  posterior_stats <- ffp_stats_compute(x = x, p = posterior, prob = prob)
-
-  new_ffp_stats_comparison(
-    prior = prior_stats,
-    posterior = posterior_stats,
-    prior_p = prior,
-    posterior_p = posterior,
-    prob = prob,
-    n_scenarios = n_scenarios,
-    n_variables = n_variables
-  )
-}
-
-ffp_stats_change <- function(prior, posterior) {
-  statistic_names <- setdiff(names(prior), "variable")
-
-  change <- posterior
-  change[statistic_names] <- posterior[statistic_names] - prior[statistic_names]
-  change
-}
-
-#' @export
-print.ffp_stats <- function(x, ...) {
-  if (identical(x$type, "opinion_pool")) {
-    return(ffp_stats_print_opinion_pool(x))
-  }
-
-  if (identical(x$type, "comparison")) {
-    return(ffp_stats_print_comparison(x))
-  }
-
-  ffp_stats_print_single(x)
-}
-
-ffp_stats_print_opinion_pool <- function(x) {
-  effective <- x$effective_scenarios
-
-  prior <- effective[effective$distribution == "prior", , drop = FALSE]
-  full_confidence <- effective[effective$distribution == "full_confidence", , drop = FALSE]
-  posterior <- effective[effective$distribution == "posterior", , drop = FALSE]
-
-  cli::cli_text("<{.cls ffp_stats}>")
-  cli::cli_text(
-    "Prior -> Full Confidence -> Posterior Empirical Distribution"
-  )
-  cli::cli_text("")
-
-  cli::cli_dl(
-    c(
-      "Scenarios" = format(
-        x$n_scenarios,
-        big.mark = ",",
-        scientific = FALSE
-      ),
-      "Variables" = format(
-        x$n_variables,
-        big.mark = ",",
-        scientific = FALSE
-      ),
-      "Confidence" = sprintf(
-        "%.1f%%",
-        100 * x$confidence
-      ),
-      "Tail probability" = sprintf(
-        "%.1f%%",
-        100 * x$prob
-      )
-    )
+  prior <- ffp_stats_prepare_probabilities(
+    p = prior,
+    n_scenarios = n_scenarios
   )
 
-  cli::cli_text("")
-  cli::cli_text("{.strong Effective scenarios}")
-
-  cli::cli_dl(
-    c(
-      "Prior ENS" = sprintf(
-        "%.1f (%.1f%%)",
-        prior$ens,
-        100 * prior$scenario_share
-      ),
-      "Full-confidence ENS" = sprintf(
-        "%.1f (%.1f%%)",
-        full_confidence$ens,
-        100 * full_confidence$scenario_share
-      ),
-      "Posterior ENS" = sprintf(
-        "%.1f (%.1f%%)",
-        posterior$ens,
-        100 * posterior$scenario_share
-      ),
-      "ENS retained" = sprintf(
-        "%.1f%%",
-        100 * x$ens_retained
-      )
-    )
+  full_confidence <- ffp_stats_prepare_probabilities(
+    p = full_confidence,
+    n_scenarios = n_scenarios
   )
 
-  invisible(x)
-}
+  prior_stats <- ffp_stats_compute(
+    x = x,
+    p = prior
+  )
 
-ffp_stats_print_single <- function(x) {
-  cli::cli_text("<{.cls ffp_stats}>")
-  cli::cli_text("Flexible Empirical Distribution")
-  cli::cli_text("")
+  full_confidence_stats <- ffp_stats_compute(
+    x = x,
+    p = full_confidence
+  )
 
-  cli::cli_dl(c(
-    "Scenarios" = format(
-      x$n_scenarios,
-      big.mark = ",",
-      scientific = FALSE
-    ),
-    "Variables" = format(
-      x$n_variables,
-      big.mark = ",",
-      scientific = FALSE
-    ),
-    "Tail probability" = sprintf(
-      "%.1f%%",
-      100 * x$prob
+  if (is.null(posterior)) {
+    posterior_stats <- ffp_stats_empty(prior_stats)
+  } else {
+    posterior <- ffp_stats_prepare_probabilities(
+      p = posterior,
+      n_scenarios = n_scenarios
     )
-  ))
 
-  cli::cli_text("")
-  cli::cli_text("{.strong Effective scenarios}")
-
-  cli::cli_dl(c(
-    "ENS" = format(
-      round(x$effective_scenarios, 1),
-      nsmall = 1,
-      big.mark = ",",
-      scientific = FALSE
-    ),
-    "Scenario share" = sprintf(
-      "%.1f%%",
-      100 * x$scenario_share
-    )
-  ))
-
-  invisible(x)
-}
-
-ffp_stats_print_comparison <- function(x) {
-  prior <- x$effective_scenarios[
-    x$effective_scenarios$distribution == "prior",
-    ,
-    drop = FALSE
-  ]
-
-  posterior <- x$effective_scenarios[
-    x$effective_scenarios$distribution == "posterior",
-    ,
-    drop = FALSE
-  ]
-
-  cli::cli_text("<{.cls ffp_stats}>")
-  cli::cli_text("Prior -> Posterior Full Confidence Distribution")
-  cli::cli_text("")
-
-  cli::cli_dl(c(
-    "Scenarios" = format(
-      x$n_scenarios,
-      big.mark = ",",
-      scientific = FALSE
-    ),
-    "Variables" = format(
-      x$n_variables,
-      big.mark = ",",
-      scientific = FALSE
-    ),
-    "Tail probability" = sprintf(
-      "%.1f%%",
-      100 * x$prob
-    )
-  ))
-
-  cli::cli_text("")
-  cli::cli_text("{.strong Effective scenarios}")
-
-  cli::cli_dl(c(
-    "Prior ENS" = sprintf(
-      "%.1f (%.1f%%)",
-      prior$ens,
-      100 * prior$scenario_share
-    ),
-    "Posterior ENS" = sprintf(
-      "%.1f (%.1f%%)",
-      posterior$ens,
-      100 * posterior$scenario_share
-    ),
-    "ENS retained" = sprintf(
-      "%.1f%%",
-      100 * x$ens_retained
-    )
-  ))
-
-  invisible(x)
-}
-
-#' @importFrom tibble as_tibble
-#' @export
-as_tibble.ffp_stats <- function(x, ...) {
-  if (identical(x$type, "single")) {
-    return(
-      tibble::as_tibble(
-        x$statistics
-      )
+    posterior_stats <- ffp_stats_compute(
+      x = x,
+      p = posterior
     )
   }
 
-  prior <- dplyr::mutate(
-    x$prior,
+  prior_stats <- tibble::add_column(
+    prior_stats,
     distribution = "prior",
     .after = "variable"
   )
 
-  posterior <- dplyr::mutate(
-    x$posterior,
+  full_confidence_stats <- tibble::add_column(
+    full_confidence_stats,
+    distribution = "full_confidence",
+    .after = "variable"
+  )
+
+  posterior_stats <- tibble::add_column(
+    posterior_stats,
     distribution = "posterior",
     .after = "variable"
   )
 
-  dplyr::bind_rows(
-    prior,
-    posterior
+  data <- dplyr::bind_rows(
+    prior_stats,
+    full_confidence_stats,
+    posterior_stats
+  )
+
+  new_ffp_stats(
+    data = data,
+    n_scenarios = n_scenarios,
+    confidence = confidence
   )
 }
 
 
-ffp_stats_prepare_data <- function(x) {
+ffp_stats_empty <- function(statistics) {
+  statistic_names <- ffp_stats_statistic_names()
 
+  statistics[statistic_names] <- lapply(
+    statistics[statistic_names],
+    function(x) rep(NA_real_, length(x))
+  )
+
+  statistics
+}
+
+
+# Input preparation -------------------------------------------------------
+
+ffp_stats_prepare_data <- function(x) {
   if (is.data.frame(x)) {
     is_numeric <- vapply(x, is.numeric, logical(1))
+
     if (!any(is_numeric)) {
-      cli::cli_abort("{.arg x} must contain at least one numeric column.")
+      cli::cli_abort(
+        "{.arg x} must contain at least one numeric column."
+      )
     }
-    x <- as.matrix(x[ , is_numeric, drop = FALSE])
+
+    x <- as.matrix(x[, is_numeric, drop = FALSE])
   } else if (is.numeric(x) && is.null(dim(x))) {
-    x <- matrix(as.double(x), ncol = 1, dimnames = list(NULL, "x"))
+    x <- matrix(
+      as.double(x),
+      ncol = 1L,
+      dimnames = list(NULL, "x")
+    )
   } else {
     x <- as.matrix(x)
   }
 
   if (!is.numeric(x)) {
-    cli::cli_abort("{.arg x} must contain numeric scenarios.")
+    cli::cli_abort(
+      "{.arg x} must contain numeric scenarios."
+    )
   }
 
   if (nrow(x) == 0L) {
-    cli::cli_abort("{.arg x} must contain at least one scenario.")
+    cli::cli_abort(
+      "{.arg x} must contain at least one scenario."
+    )
   }
 
   if (ncol(x) == 0L) {
-    cli::cli_abort("{.arg x} must contain at least one variable.")
+    cli::cli_abort(
+      "{.arg x} must contain at least one variable."
+    )
   }
 
   if (any(!is.finite(x))) {
-    cli::cli_abort("{.arg x} must contain only finite values.")
+    cli::cli_abort(
+      "{.arg x} must contain only finite values."
+    )
   }
 
   storage.mode(x) <- "double"
@@ -484,12 +366,23 @@ ffp_stats_prepare_data <- function(x) {
   variable_names <- colnames(x)
 
   if (is.null(variable_names)) {
-    variable_names <- if (ncol(x) == 1L) "x" else paste0("variable_", seq_len(ncol(x)))
-    colnames(x)    <- variable_names
+    variable_names <- if (ncol(x) == 1L) {
+      "x"
+    } else {
+      paste0("variable_", seq_len(ncol(x)))
+    }
+
+    colnames(x) <- variable_names
   }
 
-  if (anyNA(variable_names) || any(!nzchar(variable_names)) || anyDuplicated(variable_names)) {
-    cli::cli_abort("Variables in {.arg x} must have unique, non-empty names.")
+  if (
+    anyNA(variable_names) ||
+    any(!nzchar(variable_names)) ||
+    anyDuplicated(variable_names) > 0L
+  ) {
+    cli::cli_abort(
+      "Variables in {.arg x} must have unique, non-empty names."
+    )
   }
 
   x
@@ -498,8 +391,9 @@ ffp_stats_prepare_data <- function(x) {
 
 ffp_stats_prepare_probabilities <- function(p, n_scenarios) {
   if (is.null(p)) {
-    p <- rep(1 / n_scenarios, n_scenarios)
-    return(as_ffp(p))
+    return(
+      as_ffp(rep(1 / n_scenarios, n_scenarios))
+    )
   }
 
   if (vctrs::vec_size(p) != n_scenarios) {
@@ -518,497 +412,320 @@ ffp_stats_prepare_probabilities <- function(p, n_scenarios) {
 }
 
 
-ffp_stats_validate_prob <- function(prob) {
-  valid <- is.numeric(prob) && is.null(dim(prob)) && length(prob) == 1L && !is.na(prob) && is.finite(prob)
-
-  if (!valid) {
-    cli::cli_abort(
-      "{.arg prob} must be a single finite number."
-    )
-  }
-
-  prob <- as.double(prob)
-
-  if (prob <= 0 || prob >= 1) {
-    cli::cli_abort(
-      "{.arg prob} must be strictly between 0 and 1."
-    )
-  }
-
-  prob
-}
-
-
-ffp_stats_compute <- function(x, p, prob) {
-
-  p <- vctrs::vec_data(p)
-  mean <- unname(colSums(x * p))
-  centered <- sweep(x, MARGIN = 2, STATS = mean, FUN = "-")
-  variance <- unname(colSums(centered^2 * p))
-  sd <- sqrt(variance)
-  third_moment <- unname(colSums(centered^3 * p))
-  fourth_moment <- unname(colSums(centered^4 * p))
-  skewness <- rep(NA_real_, ncol(x))
-  kurtosis <- rep(NA_real_, ncol(x))
-
-  non_degenerate <- sd > 0
-
-  skewness[non_degenerate] <- third_moment[non_degenerate] / sd[non_degenerate]^3
-  kurtosis[non_degenerate] <- fourth_moment[non_degenerate] / sd[non_degenerate]^4
-
-  tail_stats <- vapply(
-    seq_len(ncol(x)),
-    function(column) ffp_stats_lower_tail(x = x[, column], p = p, prob = prob),
-    FUN.VALUE = c(quantile = 0, expected_shortfall = 0)
-  )
-
-  tibble::tibble(
-    variable = colnames(x),
-    mean     = mean,
-    sd       = sd,
-    skewness = skewness,
-    kurtosis = kurtosis,
-    quantile = unname(tail_stats["quantile", ]),
-    expected_shortfall = unname(tail_stats["expected_shortfall", ])
-  )
-}
-
-ffp_stats_lower_tail <- function(x, p, prob) {
-
-  ordering <- order(x)
-
-  x <- x[ordering]
-  p <- p[ordering]
-
-  cumulative_probability <- cumsum(p)
-
-  quantile_index <- which(cumulative_probability >= prob)[1L]
-  quantile       <- x[[quantile_index]]
-
-  below_quantile    <- x < quantile
-  probability_below <- sum(p[below_quantile])
-  remaining_probability <- prob - probability_below
-
-  expected_shortfall <- (sum(x[below_quantile] * p[below_quantile]) + quantile * remaining_probability) / prob
-
-  c(quantile = quantile, expected_shortfall = expected_shortfall)
-}
-
-#' Summarize FFP Distribution Statistics
-#'
-#' Extracts a focused view of an [ffp_stats] object by either variable or
-#' statistic.
-#'
-#' Supply exactly one of `variable` or `statistic`. Selecting a variable shows
-#' all available statistics for that variable, while selecting a statistic
-#' compares that statistic across all variables.
-#'
-#' For comparison objects created from an [ffp_fit] or `ffp_opinion_pool`, the
-#' corresponding prior and posterior distributions are shown side by side.
-#'
-#' @param object An [ffp_stats] object.
-#' @param variable Optional single variable name to summarize.
-#' @param statistic Optional statistic name. Supported values are `"mean"`,
-#'   `"sd"`, `"skewness"`, `"kurtosis"`, `"quantile"`, and
-#'   `"expected_shortfall"`.
-#' @param ... Additional arguments. Currently unused.
-#'
-#' @return An object of class `summary_ffp_stats`. Use
-#'   `tibble::as_tibble()` to extract the underlying table.
-#'
-#' @seealso [ffp_stats()]
-#'
-#' @export
-#' @examples
-#' x <- matrix(
-#'   c(
-#'     -0.04, 0.02,
-#'     -0.01, 0.01,
-#'      0.02, 0.00,
-#'      0.05, 0.03
-#'   ),
-#'   ncol = 2,
-#'   byrow = TRUE,
-#'   dimnames = list(NULL, c("equity", "bonds"))
-#' )
-#'
-#' stats <- ffp_stats(x)
-#'
-#' summary(stats, variable = "equity")
-#'
-#' summary(stats, statistic = "sd")
-summary.ffp_stats <- function(object, variable = NULL, statistic = NULL, ...) {
-
-  if (!is.null(variable) && !is.null(statistic)) {
-    cli::cli_abort(
-      "Supply only one of {.arg variable} or {.arg statistic}."
-    )
-  }
-
-  if (is.null(variable) && is.null(statistic)) {
-    cli::cli_abort(c(
-      "Supply either {.arg variable} or {.arg statistic}.",
-      "i" = "Use {.code summary(x, variable = \"asset_a\")} to inspect one variable.",
-      "i" = "Use {.code summary(x, statistic = \"sd\")} to compare one statistic."
-    ))
-  }
-
-  if (!is.null(variable)) {
-    variable <- ffp_stats_validate_summary_variable(object, variable)
-
-    return(
-      new_summary_ffp_stats(
-        data = ffp_stats_summary_variable(
-          object,
-          variable
-        ),
-        view = "variable",
-        label = variable,
-        prob = object$prob
-      )
-    )
-  }
-
-  statistic <- ffp_stats_validate_summary_statistic(statistic)
-
-  new_summary_ffp_stats(
-    data = ffp_stats_summary_statistic(object, statistic),
-    view = "statistic",
-    label = statistic,
-    prob = object$prob
-  )
-}
-
-
-new_summary_ffp_stats <- function(data, view, label, prob) {
-  structure(
-    list(
-      data = data,
-      view = view,
-      label = label,
-      prob = prob
-    ),
-    class = "summary_ffp_stats"
-  )
-}
+# Statistical calculations ------------------------------------------------
 
 ffp_stats_statistic_names <- function() {
   c(
     "mean",
     "sd",
     "skewness",
-    "kurtosis",
-    "quantile",
-    "expected_shortfall"
+    "excess_kurtosis"
   )
 }
 
-ffp_stats_validate_summary_variable <- function(object, variable) {
 
-  if (!is.character(variable) || length(variable) != 1L || is.na(variable) || !nzchar(variable)) {
-    cli::cli_abort(
-      "{.arg variable} must be a single variable name."
-    )
-  }
+ffp_stats_compute <- function(x, p) {
+  p <- vctrs::vec_data(p)
 
-  variables <- if (identical(object$type, "single")) {
-    object$statistics$variable
-  } else {
-    object$prior$variable
-  }
-
-  if (!variable %in% variables) {
-    cli::cli_abort(c(
-      "Unknown variable {.val {variable}}.",
-      "i" = "Available variables are: {.val {variables}}."
-    ))
-  }
-
-  variable
-}
-
-
-ffp_stats_validate_summary_statistic <- function(statistic) {
-
-  statistics <- ffp_stats_statistic_names()
-
-  if (!is.character(statistic) || length(statistic) != 1L || is.na(statistic) || !nzchar(statistic)) {
-    cli::cli_abort(
-      "{.arg statistic} must be a single statistic name."
-    )
-  }
-
-  if (!statistic %in% statistics) {
-    cli::cli_abort(c(
-      "Unknown statistic {.val {statistic}}.",
-      "i" = "Available statistics are: {.val {statistics}}."
-    ))
-  }
-
-  statistic
-}
-
-ffp_stats_summary_variable <- function(object, variable) {
-
-  statistic_names <- ffp_stats_statistic_names()
-
-  if (identical(object$type, "single")) {
-    values <- object$statistics[object$statistics$variable == variable, statistic_names, drop = FALSE]
-    return(tibble::tibble(statistic = statistic_names, value = unname(as.numeric(values[1, ]))))
-  }
-
-  if (identical(object$type, "opinion_pool")) {
-    prior            <- object$prior[object$prior$variable == variable, statistic_names, drop = FALSE]
-    full_confidence  <- object$full_confidence[object$full_confidence$variable == variable, statistic_names, drop = FALSE]
-    posterior        <- object$posterior[object$posterior$variable == variable, statistic_names, drop = FALSE]
-    full_confidence_change <- object$full_confidence_change[object$full_confidence_change$variable == variable, statistic_names, drop = FALSE]
-    posterior_change <- object$posterior_change[object$posterior_change$variable == variable, statistic_names, drop = FALSE]
-
-    return(
-      tibble::tibble(
-        statistic = statistic_names,
-        prior = unname(as.numeric(prior[1, ])),
-        full_confidence = unname(as.numeric(full_confidence[1, ])),
-        posterior = unname(as.numeric(posterior[1, ])),
-        full_confidence_change = unname(as.numeric(full_confidence_change[1, ])),
-        posterior_change = unname(as.numeric(posterior_change[1, ]))
+  statistics <- vapply(
+    seq_len(ncol(x)),
+    function(column) {
+      ffp_stats_moments(
+        x = x[, column],
+        p = p
       )
-    )
-  }
-
-  prior     <- object$prior[object$prior$variable == variable, statistic_names, drop = FALSE]
-  posterior <- object$posterior[object$posterior$variable == variable, statistic_names, drop = FALSE]
-  change    <- object$change[object$change$variable == variable, statistic_names, drop = FALSE]
+    },
+    FUN.VALUE = numeric(4L)
+  )
 
   tibble::tibble(
-    statistic = statistic_names,
-    prior = unname(as.numeric(prior[1, ])),
-    posterior = unname(as.numeric(posterior[1, ])),
-    change = unname(as.numeric(change[1, ]))
+    variable = colnames(x),
+    mean = unname(statistics[1L, ]),
+    sd = unname(statistics[2L, ]),
+    skewness = unname(statistics[3L, ]),
+    excess_kurtosis = unname(statistics[4L, ])
   )
 }
 
-ffp_stats_summary_statistic <- function(object, statistic) {
-  if (identical(object$type, "single")) {
+
+ffp_stats_moments <- function(x, p) {
+  keep <- p > 0
+
+  x <- x[keep]
+  p <- p[keep] / sum(p[keep])
+
+  if (min(x) == max(x)) {
     return(
-      tibble::tibble(
-        variable = object$statistics$variable,
-        value = object$statistics[[statistic]]
-      )
+      c(x[[1L]], 0, NA_real_, NA_real_)
     )
   }
 
-  if (identical(object$type, "opinion_pool")) {
-    return(
-      tibble::tibble(
-        variable = object$prior$variable,
-        prior = object$prior[[statistic]],
-        full_confidence = object$full_confidence[[statistic]],
-        posterior = object$posterior[[statistic]],
-        full_confidence_change = object$full_confidence_change[[statistic]],
-        posterior_change = object$posterior_change[[statistic]]
-      )
-    )
-  }
+  mu <- sum(p * x)
 
-  tibble::tibble(
-    variable = object$prior$variable,
-    prior = object$prior[[statistic]],
-    posterior = object$posterior[[statistic]],
-    change = object$change[[statistic]]
+  centered <- x - mu
+  scale <- max(abs(centered))
+
+  sigma <- scale * sqrt(sum(p * (centered / scale)^2))
+
+  z <- centered / sigma
+
+  c(
+    mu,
+    sigma,
+    sum(p * z^3),
+    sum(p * z^4) - 3
   )
 }
+
+
+# Shared lower-tail calculation -------------------------------------------
+
+ffp_stats_lower_tail <- function(x, p, prob) {
+  keep <- p > 0
+
+  x <- x[keep]
+  p <- p[keep] / sum(p[keep])
+
+  ordering <- order(x)
+
+  x <- x[ordering]
+  p <- p[ordering]
+
+  tolerance <- 8 * .Machine$double.eps * prob
+
+  cumulative_probability <- cumsum(p)
+  cumulative_probability[length(p)] <- 1
+
+  quantile_index <- which(
+    cumulative_probability >= prob - tolerance
+  )[1L]
+
+  quantile <- x[[quantile_index]]
+
+  below_quantile <- x < quantile
+
+  remaining_probability <- prob - sum(p[below_quantile])
+
+  expected_shortfall <- (
+    sum(x[below_quantile] * p[below_quantile]) +
+      quantile * remaining_probability
+  ) / prob
+
+  c(
+    quantile = unname(quantile),
+    expected_shortfall = unname(expected_shortfall)
+  )
+}
+
+
+# Printing ----------------------------------------------------------------
 
 #' @export
-print.summary_ffp_stats <- function(
-    x,
-    ...
-) {
-  cli::cli_text("{.cls summary_ffp_stats}")
-
-  if (identical(x$view, "variable")) {
-    cli::cli_text(
-      "Variable: {.val {x$label}}"
-    )
-  } else {
-    label <- ffp_stats_format_statistic(
-      statistic = x$label,
-      prob = x$prob
-    )
-
-    cli::cli_text(
-      "Statistic: {label}"
-    )
-  }
-
-  cli::cli_text("")
-
-  print(
-    x$data
-  )
+print.ffp_stats <- function(x, ...) {
+  print(tibble::as_tibble(x), ...)
 
   invisible(x)
 }
 
-ffp_stats_format_statistic <- function(
-    statistic,
-    prob
-) {
-  if (identical(statistic, "quantile")) {
-    return(
-      sprintf(
-        "%.1f%% quantile",
-        100 * prob
-      )
-    )
-  }
 
-  if (identical(statistic, "expected_shortfall")) {
-    return(
-      sprintf(
-        "%.1f%% expected shortfall",
-        100 * prob
-      )
-    )
-  }
-
-  statistic
-}
-
-#' @export
-as_tibble.summary_ffp_stats <- function(x, ...) {
-  tibble::as_tibble(x$data)
-}
-
-#' @rdname ffp_stats
-#'
-#' @details
-#' When `x` is an [ffp_fit], `ffp_stats()` compares the empirical distribution
-#' implied by the prior probabilities with the distribution implied by the
-#' fitted posterior probabilities.
-#'
-#' Because both distributions use exactly the same scenario support, every
-#' reported difference is caused exclusively by the change in scenario
-#' probabilities produced by Entropy Pooling.
-#'
-#' Changes are reported as posterior minus prior.
-#'
-#' @export
-ffp_stats.ffp_fit <- function(x, prob = 0.01, ...) {
-  validate_ffp_fit(x)
-
-  ffp_stats_compare(
-    x = x$model$scenarios,
-    prior = x$prior,
-    posterior = x$posterior,
-    prob = prob
-  )
-}
-
-#' @rdname ffp_stats
-#'
-#' @details
-#' When `x` is an `ffp_opinion_pool`, three probability distributions are
-#' compared:
-#'
-#' - the original prior;
-#' - the full-confidence posterior produced by [ffp_fit()];
-#' - the confidence-weighted posterior produced by
-#'   [ffp_opinion_pooling()].
-#'
-#' `full_confidence_change` and `posterior_change` are both measured relative
-#' to the original prior.
-#'
-#' @export
-ffp_stats.ffp_opinion_pool <- function(x, prob = 0.01, ...) {
-  validate_ffp_opinion_pool(x)
-
-  ffp_stats_opinion_pool(
-    x = x$fit$model$scenarios,
-    prior = x$prior,
-    full_confidence = x$full_confidence_posterior,
-    posterior = x$posterior,
-    confidence = x$confidence,
-    prob = prob
-  )
-}
-
-ffp_stats_opinion_pool <- function(x, prior, full_confidence, posterior, confidence, prob = 0.01) {
-  x    <- ffp_stats_prepare_data(x)
-  prob <- ffp_stats_validate_prob(prob)
-
-  n_scenarios <- nrow(x)
-  n_variables <- ncol(x)
-
-  prior           <- ffp_stats_prepare_probabilities(p = prior, n_scenarios = n_scenarios)
-  full_confidence <- ffp_stats_prepare_probabilities(p = full_confidence, n_scenarios = n_scenarios)
-  posterior       <- ffp_stats_prepare_probabilities(p = posterior, n_scenarios = n_scenarios)
-
-  prior_stats <- ffp_stats_compute(x = x, p = prior,prob = prob)
-
-  full_confidence_stats <- ffp_stats_compute(x = x, p = full_confidence, prob = prob)
-  posterior_stats       <- ffp_stats_compute(x = x, p = posterior, prob = prob)
-
-  new_ffp_stats_opinion_pool(
-    prior = prior_stats,
-    full_confidence = full_confidence_stats,
-    posterior = posterior_stats,
-    prior_p = prior,
-    full_confidence_p = full_confidence,
-    posterior_p = posterior,
-    confidence = confidence,
-    prob = prob,
-    n_scenarios = n_scenarios,
-    n_variables = n_variables
-  )
-}
-
-new_ffp_stats_opinion_pool <- function(prior, full_confidence, posterior, prior_p, full_confidence_p, posterior_p, confidence, prob, n_scenarios, n_variables) {
-
-  prior_ens           <- ens(prior_p)
-  full_confidence_ens <- ens(full_confidence_p)
-  posterior_ens       <- ens(posterior_p)
-
-  structure(
-    list(
-      type = "opinion_pool",
-      prior = prior,
-      full_confidence = full_confidence,
-      posterior = posterior,
-      full_confidence_change = ffp_stats_change(prior = prior, posterior = full_confidence),
-      posterior_change = ffp_stats_change(prior = prior, posterior = posterior),
-      effective_scenarios = tibble::tibble(
-        distribution = c("prior", "full_confidence", "posterior"),
-        ens = c(prior_ens, full_confidence_ens, posterior_ens),
-        scenario_share = c(prior_ens, full_confidence_ens, posterior_ens) / n_scenarios),
-      full_confidence_ens_retained = full_confidence_ens / prior_ens,
-      ens_retained = posterior_ens / prior_ens,
-      confidence = confidence,
-      n_scenarios = n_scenarios,
-      n_variables = n_variables,
-      prob = prob
-    ),
-    class = "ffp_stats"
-  )
-}
+# Tibble integration ------------------------------------------------------
 
 #' @importFrom tibble as_tibble
 #' @export
 as_tibble.ffp_stats <- function(x, ...) {
-  if (identical(x$type, "single")) {
-    return(tibble::as_tibble(x$statistics))
+  tibble::new_tibble(
+    lapply(x, identity),
+    nrow = nrow(x)
+  )
+}
+
+
+#' @export
+`[.ffp_stats` <- function(x, ...) {
+  x <- tibble::as_tibble(x)
+  NextMethod("[")
+}
+
+
+#' @export
+`names<-.ffp_stats` <- function(x, value) {
+  x <- tibble::as_tibble(x)
+  names(x) <- value
+  x
+}
+
+
+#' @importFrom dplyr dplyr_reconstruct
+#' @export
+dplyr_reconstruct.ffp_stats <- function(data, template) {
+  tibble::new_tibble(
+    lapply(data, identity),
+    nrow = nrow(data)
+  )
+}
+
+
+# Summary -----------------------------------------------------------------
+
+#' Inspect Distribution Statistics
+#'
+#' Inspect all statistics for one variable or compare a single statistic
+#' across variables.
+#'
+#' @param object An object returned by [ffp_stats()].
+#' @param variable A single variable name.
+#' @param statistic A single statistic name. One of `"mean"`, `"sd"`,
+#'   `"skewness"`, or `"excess_kurtosis"`.
+#' @param ... Additional arguments. Currently unused.
+#'
+#' @details
+#' Supply exactly one of `variable` or `statistic`.
+#'
+#' For fitted models and opinion pools, changes are measured relative
+#' to the prior distribution.
+#'
+#' Let \eqn{s} denote a distribution statistic. Its change under
+#' full confidence is:
+#'
+#' \deqn{
+#' \Delta s_{\mathrm{full}} =
+#' s(\widetilde{p}) - s(p)
+#' }
+#'
+#' After opinion pooling, the corresponding change is:
+#'
+#' \deqn{
+#' \Delta s_c = s(p_c) - s(p)
+#' }
+#'
+#' @return An object of class `summary_ffp_stats`. Use
+#'   [tibble::as_tibble()] to extract the comparison table.
+#'
+#' @seealso [ffp_stats()]
+#'
+#' @export
+#'
+#' @examples
+#' returns <- data.frame(
+#'   equities = c(-0.08, -0.02, 0.01, 0.04, 0.06),
+#'   bonds = c(0.03, 0.01, 0.00, -0.01, -0.02)
+#' )
+#'
+#' stats <- ffp_stats(returns)
+#'
+#' summary(stats, variable = "equities")
+#' summary(stats, statistic = "sd")
+summary.ffp_stats <- function(
+    object,
+    variable = NULL,
+    statistic = NULL,
+    ...
+) {
+  rlang::check_dots_empty()
+
+  if (is.null(variable) == is.null(statistic)) {
+    cli::cli_abort(
+      "Supply exactly one of {.arg variable} or {.arg statistic}."
+    )
   }
 
-  if (identical(x$type, "opinion_pool")) {
-    prior <- dplyr::mutate(x$prior, distribution = "prior", .after = "variable")
-    full_confidence <- dplyr::mutate(x$full_confidence, distribution = "full_confidence", .after = "variable")
-    posterior <- dplyr::mutate(x$posterior, distribution = "posterior", .after = "variable")
+  data <- tibble::as_tibble(object)
 
-    return(dplyr::bind_rows(prior, full_confidence, posterior))
+  metrics <- ffp_stats_statistic_names()
+  variables <- unique(data$variable)
+
+  by_variable <- !is.null(variable)
+
+  label <- if (by_variable) variable else statistic
+  choices <- if (by_variable) variables else metrics
+
+  if (!rlang::is_string(label) || !label %in% choices) {
+    cli::cli_abort(
+      "Choose one of {.val {choices}}."
+    )
   }
 
-  prior     <- dplyr::mutate(x$prior, distribution = "prior", .after = "variable")
-  posterior <- dplyr::mutate(x$posterior, distribution = "posterior", .after = "variable")
+  extract <- function(tbl) {
+    if (by_variable) {
+      row <- tbl[tbl$variable == variable, metrics]
 
-  dplyr::bind_rows(prior, posterior)
+      return(
+        unlist(row, use.names = FALSE)
+      )
+    }
+
+    tbl[[statistic]][match(variables, tbl$variable)]
+  }
+
+  if (by_variable) {
+    result <- tibble::tibble(
+      statistic = metrics
+    )
+  } else {
+    result <- tibble::tibble(
+      variable = variables
+    )
+  }
+
+  if ("distribution" %in% names(data)) {
+    distributions <- c(
+      "prior",
+      "full_confidence",
+      "posterior"
+    )
+
+    for (key in distributions) {
+      result[[key]] <- extract(data[data$distribution == key, ])
+    }
+
+    result$full_confidence_change <- result$full_confidence - result$prior
+    result$posterior_change       <- result$posterior - result$prior
+  } else {
+    result$value <- extract(data)
+  }
+
+  structure(
+    list(
+      data = result,
+      view = if (by_variable) "variable" else "statistic",
+      label = label
+    ),
+    class = "summary_ffp_stats"
+  )
+}
+
+
+# Summary printing --------------------------------------------------------
+
+#' @export
+print.summary_ffp_stats <- function(x, ...) {
+  cli::cli_text("<{.cls summary_ffp_stats}>")
+
+  if (identical(x$view, "variable")) {
+    cli::cli_text("Variable:  {x$label}")
+  } else {
+    labels <- c(
+      mean = "Mean",
+      sd = "Standard deviation",
+      skewness = "Skewness",
+      excess_kurtosis = "Excess kurtosis"
+    )
+
+    label <- unname(labels[[x$label]])
+
+    cli::cli_text("Statistic: {label}")
+  }
+
+  cli::cli_text("")
+
+  print(x$data, ...)
+
+  invisible(x)
+}
+
+
+#' @importFrom tibble as_tibble
+#' @export
+as_tibble.summary_ffp_stats <- function(x, ...) {
+  x$data
 }

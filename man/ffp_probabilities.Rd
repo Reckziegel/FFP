@@ -2,39 +2,47 @@
 % Please edit documentation in R/ffp-probabilities.R
 \name{ffp_probabilities}
 \alias{ffp_probabilities}
+\alias{ffp_probabilities.ffp_model}
+\alias{ffp_probabilities.ffp_fit}
+\alias{ffp_probabilities.ffp_opinion_pool}
 \title{Extract scenario probabilities}
 \usage{
 ffp_probabilities(fit)
+
+\method{ffp_probabilities}{ffp_model}(fit)
+
+\method{ffp_probabilities}{ffp_fit}(fit)
+
+\method{ffp_probabilities}{ffp_opinion_pool}(fit)
 }
 \arguments{
-\item{fit}{An \code{\link[=ffp_fit]{ffp_fit()}} or \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} result.}
+\item{fit}{An \code{ffp_model}, \code{ffp_fit}, or \code{ffp_opinion_pool} object.}
 }
 \value{
-A tibble with one row per scenario and the following columns:
+A tibble with one row per scenario and five columns:
 \itemize{
-\item \code{scenario}: scenario position in the original data.
+\item \code{scenario}: one-based position in the original scenario data.
 \item \code{index}: original scenario index, when available, or \code{NA} otherwise.
 \item \code{prior}: prior probability, \eqn{p_j}.
 \item \code{full_confidence}: full-confidence posterior probability,
 \eqn{\widetilde p_j}.
-\item \code{difference}: change in probability, \eqn{\widetilde p_j - p_j}.
-}
-
-For an \code{ffp_opinion_pool} object, an additional column is returned:
-\itemize{
 \item \code{posterior}: confidence-weighted posterior probability,
 \eqn{p_{c,j}}.
 }
 }
 \description{
-Compare the probabilities assigned to each scenario before and after
-incorporating views.
+Inspect the probabilities assigned to each scenario throughout
+the Fully Flexible Probabilities workflow.
 }
 \details{
+Fully Flexible Probabilities preserve the original joint scenarios
+while allowing their associated probabilities to change as new
+information becomes available.
+
 Let \eqn{p_j} denote the prior probability of scenario \eqn{j} and
 \eqn{\widetilde p_j} its full-confidence posterior probability.
 
-The change in probability assigned to each scenario is:
+The change in probability associated with each scenario is:
 
 \deqn{
   \Delta p_j = \widetilde p_j - p_j
@@ -56,13 +64,29 @@ confidence-weighted posterior probability is:
 \deqn{
   p_{c,j} = (1-c)p_j + c\widetilde p_j
 }
-
-The \code{difference} column always measures the full-confidence probability
-update. The confidence-weighted change can be obtained by subtracting
-\code{prior} from \code{posterior}.
 }
+\section{Available distributions}{
+
+
+The same tabular structure is returned at every stage of the
+modeling workflow.
+\itemize{
+\item An \code{ffp_model} provides the prior probabilities, when specified.
+\item An \code{ffp_fit} additionally provides the full-confidence posterior.
+\item An \code{ffp_opinion_pool} provides all three distributions.
+}
+
+Distributions that have not yet been computed are represented
+by \code{NA_real_}.
+
+Scenario positions and the original scenario index are preserved
+throughout the workflow.
+
+The same representation is available through \code{tibble::as_tibble()}.
+}
+
 \examples{
-# Ten historical scenarios for annual GDP growth
+# Ten hypothetical scenarios for annual GDP growth
 scenarios <- data.frame(
   year = as.Date(paste0(2010:2019, "-12-31")),
   gdp_growth = c(
@@ -71,24 +95,32 @@ scenarios <- data.frame(
   )
 )
 
+# 1. Prior probabilities ---------------------------------------------
+
 # Under a uniform prior, two out of ten scenarios imply a recession
 model <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform())
 
-# Increase the probability of a recession from 20\% to 50\%
+ffp_probabilities(model)
+
+# 2. Full-confidence posterior ---------------------------------------
+
+# Suppose an economist assigns a 50\% probability to a recession
 fit <- model |>
   ffp_view(
     view_probability(gdp_growth < 0, target = 0.50)
   ) |>
   ffp_fit()
 
-# Inspect how probability is redistributed across scenarios
 ffp_probabilities(fit)
 
-# Assign 50\% confidence to the recession view
+# 3. Confidence-weighted posterior -----------------------------------
+
+# Assign 50\% confidence to the economist's assessment
 pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 
 probabilities <- ffp_probabilities(pooled)
+
 probabilities
 
 # Compare recession probabilities across the three distributions
@@ -100,7 +132,15 @@ c(
   posterior = sum(probabilities$posterior[recession])
 )
 
+# 4. Examine changes in individual scenario probabilities ------------
+
+tibble::as_tibble(pooled) |>
+  dplyr::mutate(
+    full_confidence_change = full_confidence - prior,
+    posterior_change = posterior - prior
+  )
 }
 \seealso{
-\code{\link[=ffp_fit]{ffp_fit()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ffp_stats]{ffp_stats()}}, \code{\link[=ens]{ens()}}
+\code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=ffp_fit]{ffp_fit()}},
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ffp_ens]{ffp_ens()}}
 }

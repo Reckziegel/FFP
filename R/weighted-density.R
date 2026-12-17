@@ -234,15 +234,20 @@ weighted_distribution_densities <- function(
 
 
 density_distribution_names <- function(probabilities) {
-  available <- c(
-    "prior",
-    "full_confidence",
-    "posterior"
+  keys <- intersect(
+    c("prior", "full_confidence", "posterior"),
+    names(probabilities)
   )
 
-  available[
-    available %in% names(probabilities)
-  ]
+  unavailable <- vapply(
+    probabilities[keys],
+    function(p) {
+      all(is.na(p)) && !any(is.nan(p))
+    },
+    logical(1L)
+  )
+
+  keys[!unavailable | keys == "prior"]
 }
 
 

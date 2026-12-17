@@ -1,7 +1,6 @@
 #' Plot a Distribution Under Flexible Probabilities
 #'
-#' Visualize how flexible probabilities affect the distribution
-#' of a scenario variable.
+#' Visualize how views reshape the distribution of a scenario variable.
 #'
 #' @param object An [ffp_model()] object with an assigned prior,
 #'   an [ffp_fit()] object, or an [ffp_opinion_pooling()] object.
@@ -9,64 +8,69 @@
 #'   scenario variable to plot.
 #' @param distributions An optional character vector selecting the
 #'   distributions to display. Available values are `"prior"`,
-#'   `"full_confidence"`, and `"posterior"`. When `NULL`, all
-#'   available distributions are displayed.
-#' @param type The graphical representation. Either `"histogram"`
-#'   for a weighted empirical histogram or `"density"` for a
-#'   weighted Gaussian kernel density estimate.
-#' @param facet A logical value indicating whether distributions
-#'   should be displayed in separate panels. Defaults to `FALSE`.
-#' @param bins An optional positive integer specifying the number
-#'   of equally spaced histogram intervals. When `NULL`, the number
-#'   of intervals is determined from the number of scenarios.
+#'   `"full_confidence"`, and `"posterior"`. When `NULL`, all available
+#'   distributions are displayed.
+#' @param type The graphical representation. Either `"histogram"` for
+#'   a weighted empirical histogram or `"density"` for a weighted
+#'   Gaussian kernel density estimate.
+#' @param facet A logical value indicating whether to display distributions
+#'   in separate panels. Defaults to `FALSE`.
+#' @param bins An optional positive integer specifying the number of
+#'   equally spaced histogram intervals. When `NULL`, the number of
+#'   intervals is determined from the number of scenarios.
 #'   Available only for histograms.
 #' @param adjust A positive number multiplying the common kernel
 #'   bandwidth. Larger values produce smoother density estimates.
 #'   Defaults to `1`. Applies only to density plots.
-#' @param statistics An optional character vector specifying the
-#'   location statistics to display. Supported values are `"mean"`
-#'   and `"median"`. Defaults to `NULL`.
+#' @param statistics An optional character vector specifying which
+#'   statistics to highlight with vertical segments. Supported values
+#'   are `"mean"` and `"median"`. Defaults to `NULL`.
 #' @param quantiles An optional numeric vector of unique probabilities
 #'   strictly between zero and one. For example, `c(0.05, 0.95)`
-#'   displays the 5th and 95th percentiles. Defaults to `NULL`.
+#'   highlights the 5th and 95th percentiles. Defaults to `NULL`.
+#' @param show_info A logical value indicating whether to display the
+#'   number of scenarios and the weighted mean, standard deviation,
+#'   skewness, and excess kurtosis of each distribution.
+#'   Defaults to `TRUE`.
 #' @param ... Additional arguments. Currently unused.
 #'
 #' @details
 #' Flexible probabilities change the contribution of each scenario
 #' to the distribution while preserving its original realization.
 #'
-#' The available distributions depend on the modeling stage:
+#' The available distributions depend on the modeling stage.
 #'
-#' - An `ffp_model` displays the prior distribution.
-#' - An `ffp_fit` also includes the full-confidence posterior.
-#' - An `ffp_opinion_pool` additionally includes the
-#'   confidence-weighted posterior.
+#' * An `ffp_model` displays the prior distribution.
+#' * An `ffp_fit` also includes the distribution implied by the views
+#'   under full confidence.
+#' * An `ffp_opinion_pool` additionally includes the confidence-weighted
+#'   posterior distribution.
 #'
 #' ## Weighted histograms
 #'
-#' Let \eqn{x_j} denote the realization of a variable in scenario
+#' Let \eqn{X_j} denote the realization of a variable in scenario
 #' \eqn{j}, with probability \eqn{p_j}.
 #'
-#' The height of each histogram interval \eqn{B_k} represents
-#' its probability mass:
+#' The height of each histogram interval \eqn{B_k} represents its
+#' probability mass.
 #'
 #' \deqn{
 #' m_k =
 #' \sum_{j=1}^{J}
-#' p_j \mathbf{1}_{\{x_j \in B_k\}}
+#' p_j \mathbf{1}_{\{X_j \in B_k\}}.
 #' }
 #'
-#' Each scenario belongs to exactly one interval, so that:
+#' Each scenario belongs to exactly one interval, ensuring that
 #'
 #' \deqn{
-#' \sum_{k=1}^{K} m_k = 1
+#' \sum_{k=1}^{K} m_k = 1.
 #' }
 #'
-#' By default, the number of intervals is
+#' The default number of intervals is
 #'
 #' \deqn{
 #' K = \max\left(1,
-#' \operatorname{round}(10\log J)\right)
+#' \operatorname{round}(10\log J)\right).
 #' }
 #'
 #' A constant variable is represented by a single interval.
@@ -74,14 +78,14 @@
 #'
 #' ## Weighted densities
 #'
-#' The weighted Gaussian kernel density estimate is:
+#' The weighted Gaussian kernel density estimate is
 #'
 #' \deqn{
 #' \widehat{f}(x) =
 #' \frac{1}{h}
 #' \sum_{j=1}^{J}
 #' p_j
-#' \phi\left(\frac{x-x_j}{h}\right)
+#' \phi\left(\frac{x-X_j}{h}\right),
 #' }
 #'
 #' where \eqn{\phi} is the standard normal density and \eqn{h}
@@ -93,10 +97,15 @@
 #'
 #' ## Statistics and quantiles
 #'
-#' Location statistics and quantiles are computed directly from
-#' the scenario values and their respective probabilities.
-#' They are independent of the histogram intervals and kernel
-#' bandwidth.
+#' Summary statistics and quantiles are computed directly from the
+#' scenario values and their respective probabilities. Their values
+#' are independent of the histogram intervals and kernel bandwidth.
+#'
+#' Vertical segments extend from zero to the corresponding histogram
+#' mass or kernel density estimate.
+#'
+#' Use [theme_ffp()] and [scale_colour_ffp()] to customize the appearance
+#' of the plot.
 #'
 #' @return A `ggplot` object.
 #'
@@ -110,6 +119,8 @@
 #' @export
 #'
 #' @examples
+#' library(ggplot2)
+#'
 #' # Suppose an economist considers three possible inflation regimes
 #' set.seed(123)
 #'
@@ -151,7 +162,8 @@
 #'   feature = "inflation"
 #' )
 #'
-#' # The economist assigns a 40% probability to inflation above 5.5%
+#' # Suppose the economist assigns a 40% probability to
+#' # twelve-month inflation exceeding 5.5%
 #' fit <- model |>
 #'   ffp_view(
 #'     view_probability(inflation > 0.055, target = 0.40)
@@ -162,45 +174,50 @@
 #' ffp_plot_distribution(
 #'   fit,
 #'   feature = "inflation"
-#' )
+#' ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
 #'
 #' # Assign 60% confidence to the economist's assessment
 #' pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
 #'
-#' # Compare all three distributions
+#' # Compare the three inflation distributions
 #' ffp_plot_distribution(
 #'   pooled,
 #'   feature = "inflation"
-#' )
+#' ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
 #'
 #' # Compare the prior and confidence-weighted posterior
 #' ffp_plot_distribution(
 #'   pooled,
 #'   feature = "inflation",
 #'   distributions = c("prior", "posterior"),
-#'   bins = 50
+#'   bins = 50,
+#'   statistics = "mean",
+#'   quantiles = 0.95
 #' ) +
-#'   ggplot2::geom_vline(
-#'     xintercept = 0.055,
-#'     linetype = "dashed",
-#'     colour = "grey35"
+#'   scale_x_continuous(
+#'     labels = scales::label_percent(accuracy = 0.1)
 #'   ) +
-#'   ggplot2::scale_x_continuous(
-#'     labels = scales::label_percent()
-#'   ) +
-#'   ggplot2::labs(
+#'   labs(
 #'     title = "Inflation persistence risk",
 #'     x = "Twelve-month inflation"
-#'   )
+#'   ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
 #'
 #' # Compare smoothed distributions
 #' ffp_plot_distribution(
 #'   pooled,
 #'   feature = "inflation",
 #'   type = "density"
-#' )
+#' ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp(palette = "institutional")
 #'
-#' # Examine how the mean and upper quantile change
+#' # Examine how expected inflation and the upper tail change
 #' ffp_plot_distribution(
 #'   pooled,
 #'   feature = "inflation",
@@ -208,7 +225,28 @@
 #'   statistics = "mean",
 #'   quantiles = 0.95,
 #'   facet = TRUE
-#' )
+#' ) +
+#'   scale_x_continuous(
+#'     labels = scales::label_percent(accuracy = 0.1)
+#'   ) +
+#'   labs(
+#'     title = "Inflation persistence risk",
+#'     subtitle = "Expected inflation and the 95th percentile",
+#'     x = "Twelve-month inflation",
+#'     caption = "Source: Simulated inflation scenarios"
+#'   ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
+#'
+#' # Display only the distribution curves
+#' ffp_plot_distribution(
+#'   pooled,
+#'   feature = "inflation",
+#'   type = "density",
+#'   show_info = FALSE
+#' ) +
+#'   theme_classic() +
+#'   scale_colour_brewer(palette = "Dark2")
 ffp_plot_distribution <- function(
     object,
     feature = NULL,
@@ -219,6 +257,7 @@ ffp_plot_distribution <- function(
     adjust = 1,
     statistics = NULL,
     quantiles = NULL,
+    show_info = TRUE,
     ...
 ) {
   rlang::check_dots_empty()
@@ -248,6 +287,8 @@ ffp_plot_distribution <- function(
     )
   }
 
+  # Scenario probabilities and realizations
+
   probabilities <- ffp_probabilities(object)
 
   selected <- ffp_plot_probability_selection(
@@ -266,6 +307,9 @@ ffp_plot_distribution <- function(
     feature = feature
   )
 
+  # Distribution representation
+
+  histogram <- NULL
   bandwidth <- NULL
 
   if (type == "histogram") {
@@ -277,9 +321,7 @@ ffp_plot_distribution <- function(
 
     plot <- plot_histogram_mass(
       histogram = histogram,
-      feature = feature,
-      distributions = selected,
-      facet = facet
+      distributions = selected
     )
   } else {
     bandwidth <- weighted_density_bandwidth(
@@ -287,59 +329,81 @@ ffp_plot_distribution <- function(
       adjust = adjust
     )
 
-    grid <- weighted_density_grid(
-      values = values,
-      bandwidth = bandwidth,
-      n = 512L
-    )
-
-    curves <- lapply(selected, function(key) {
-      curve <- weighted_density(
-        values = values,
-        probabilities = probabilities[[key]],
-        grid = grid,
-        bandwidth = bandwidth
-      )
-
-      curve$distribution <- key
-
-      curve
-    })
-
-    data <- dplyr::bind_rows(curves)
-
-    data$distribution <- factor(
-      data$distribution,
-      levels = selected
-    )
-
     plot <- plot_distribution_density(
-      data = data,
-      feature = feature,
-      distributions = selected,
-      facet = facet
+      values = values,
+      probabilities = probabilities,
+      selected = selected,
+      bandwidth = bandwidth
     )
   }
 
-  if (!length(statistics) && !length(quantiles)) {
-    return(plot)
+  # Statistical markers
+
+  if (length(statistics) || length(quantiles)) {
+    markers <- distribution_plot_markers(
+      values = values,
+      probabilities = probabilities,
+      selected = selected,
+      statistics = statistics,
+      quantiles = quantiles,
+      bandwidth = bandwidth,
+      histogram = histogram
+    )
+
+    plot <- add_distribution_markers(
+      plot = plot,
+      markers = markers
+    )
   }
 
-  markers <- distribution_plot_markers(
+  # Summary information
+
+  single <- length(selected) == 1L
+
+  panels <- facet && !single
+
+  info <- ffp_plot_info(
+    probabilities = as.list(probabilities[selected]),
     values = values,
-    probabilities = probabilities,
-    selected = selected,
-    statistics = statistics,
-    quantiles = quantiles,
-    bandwidth = bandwidth
+    facet = panels,
+    show_info = show_info
   )
 
-  add_distribution_markers(
-    plot = plot,
-    markers = markers,
-    type = type,
-    hide_colour = facet || length(selected) == 1L
-  )
+  subtitle <- info$subtitle
+
+  if (single) {
+    subtitle <- paste(
+      c(info$labels[selected], subtitle),
+      collapse = "  |  "
+    )
+  }
+
+  # Facets and legends
+
+  if (panels) {
+    plot <- plot +
+      ggplot2::facet_wrap(
+        ggplot2::vars(distribution),
+        ncol = 1L,
+        scales = "fixed",
+        labeller = ffp_info_labeller(info$labels)
+      )
+  }
+
+  if (single || panels) {
+    plot <- plot +
+      ggplot2::guides(
+        colour = "none"
+      )
+  }
+
+  plot +
+    ggplot2::labs(
+      x = feature,
+      colour = NULL,
+      subtitle = subtitle
+    ) +
+    ffp_info_guide(info)
 }
 
 
@@ -347,16 +411,38 @@ ffp_plot_distribution <- function(
 
 #' @importFrom rlang .data
 plot_distribution_density <- function(
-    data,
-    feature,
-    distributions,
-    facet
+    values,
+    probabilities,
+    selected,
+    bandwidth
 ) {
-  labels <- ffp_probability_plot_labels()
+  grid <- weighted_density_grid(
+    values = values,
+    bandwidth = bandwidth,
+    n = 512L
+  )
 
-  single <- length(distributions) == 1L
+  curves <- lapply(selected, function(key) {
+    curve <- weighted_density(
+      values = values,
+      probabilities = probabilities[[key]],
+      grid = grid,
+      bandwidth = bandwidth
+    )
 
-  plot <- ggplot2::ggplot(
+    curve$distribution <- key
+
+    curve
+  })
+
+  data <- dplyr::bind_rows(curves)
+
+  data$distribution <- factor(
+    data$distribution,
+    levels = selected
+  )
+
+  ggplot2::ggplot(
     data,
     ggplot2::aes(
       x = .data$x,
@@ -368,10 +454,6 @@ plot_distribution_density <- function(
     ggplot2::geom_line(
       linewidth = 0.65
     ) +
-    ggplot2::scale_colour_manual(
-      values = ffp_probability_plot_colors(),
-      labels = labels
-    ) +
     ggplot2::scale_y_continuous(
       limits = c(0, NA),
       expand = ggplot2::expansion(
@@ -379,36 +461,8 @@ plot_distribution_density <- function(
       )
     ) +
     ggplot2::labs(
-      x = feature,
-      y = "Density",
-      colour = NULL,
-      subtitle = if (single) unname(labels[distributions])
-    ) +
-    ggplot2::theme_minimal() +
-    ggplot2::theme(
-      panel.grid.minor = ggplot2::element_blank(),
-      strip.text = ggplot2::element_text(
-        face = "bold",
-        hjust = 0
-      ),
-      legend.position = if (single || facet) {
-        "none"
-      } else {
-        "bottom"
-      }
+      y = "Density"
     )
-
-  if (facet && !single) {
-    plot <- plot +
-      ggplot2::facet_wrap(
-        ggplot2::vars(distribution),
-        ncol = 1L,
-        scales = "fixed",
-        labeller = ggplot2::as_labeller(labels)
-      )
-  }
-
-  plot
 }
 
 
@@ -420,7 +474,8 @@ distribution_plot_markers <- function(
     selected,
     statistics,
     quantiles,
-    bandwidth
+    bandwidth,
+    histogram
 ) {
   labels <- unname(
     distribution_plot_statistic_labels(
@@ -470,8 +525,29 @@ distribution_plot_markers <- function(
       value = unname(positions)
     )
 
-    if (!is.null(bandwidth)) {
-      data$density <- weighted_density_at(
+    if (!is.null(histogram)) {
+      bins <- histogram[
+        histogram$distribution == key,
+      ]
+
+      bins <- bins[order(bins$bin), ]
+
+      breaks <- c(
+        bins$lower,
+        bins$upper[[nrow(bins)]]
+      )
+
+      index <- cut(
+        data$value,
+        breaks = breaks,
+        labels = FALSE,
+        include.lowest = TRUE,
+        right = TRUE
+      )
+
+      data$height <- bins$mass[index]
+    } else {
+      data$height <- weighted_density_at(
         values = values,
         probabilities = p,
         x = data$value,
@@ -498,46 +574,8 @@ distribution_plot_markers <- function(
 #' @importFrom rlang .data
 add_distribution_markers <- function(
     plot,
-    markers,
-    type,
-    hide_colour
+    markers
 ) {
-  if (type == "histogram") {
-    plot <- plot +
-      ggplot2::geom_vline(
-        data = markers,
-        mapping = ggplot2::aes(
-          xintercept = .data$value,
-          colour = .data$distribution,
-          linetype = .data$statistic
-        ),
-        linewidth = 0.5,
-        show.legend = c(
-          colour = FALSE,
-          linetype = TRUE
-        )
-      )
-  } else {
-    plot <- plot +
-      ggplot2::geom_segment(
-        data = markers,
-        mapping = ggplot2::aes(
-          x = .data$value,
-          xend = .data$value,
-          y = 0,
-          yend = .data$density,
-          colour = .data$distribution,
-          linetype = .data$statistic
-        ),
-        inherit.aes = FALSE,
-        linewidth = 0.5,
-        show.legend = c(
-          colour = FALSE,
-          linetype = TRUE
-        )
-      )
-  }
-
   styles <- c(
     "dashed",
     "dotted",
@@ -546,22 +584,29 @@ add_distribution_markers <- function(
     "twodash"
   )
 
-  plot <- plot +
+  plot +
+    ggplot2::geom_segment(
+      data = markers,
+      mapping = ggplot2::aes(
+        x = .data$value,
+        xend = .data$value,
+        y = 0,
+        yend = .data$height,
+        colour = .data$distribution,
+        linetype = .data$statistic
+      ),
+      inherit.aes = FALSE,
+      linewidth = 0.5,
+      show.legend = c(
+        colour = FALSE,
+        linetype = TRUE
+      )
+    ) +
     ggplot2::scale_linetype_manual(
       name = NULL,
       values = rep_len(
         styles,
         nlevels(markers$statistic)
       )
-    ) +
-    ggplot2::theme(
-      legend.position = "bottom"
     )
-
-  if (hide_colour) {
-    plot <- plot +
-      ggplot2::guides(colour = "none")
-  }
-
-  plot
 }

@@ -1,486 +1,401 @@
 # Helpers -----------------------------------------------------------------
 
-make_autoplot_fit <- function() {
+make_autoplot_objects <- function() {
   scenarios <- data.frame(
     equity = c(
-      -0.08,
-      -0.05,
-      -0.03,
-      -0.01,
-      0.00,
-      0.01,
-      0.02,
-      0.03,
-      0.04,
-      0.06,
-      0.08
+      -0.08, -0.05, -0.03, -0.01, 0.00,
+      0.01, 0.02, 0.03, 0.04, 0.06, 0.08
     ),
     inflation = c(
-      0.010,
-      0.015,
-      0.020,
-      0.025,
-      0.030,
-      0.032,
-      0.035,
-      0.038,
-      0.040,
-      0.045,
-      0.050
+      0.010, 0.015, 0.020, 0.025, 0.030,
+      0.032, 0.035, 0.038, 0.040, 0.045, 0.050
     )
   )
 
-  ffp_model(scenarios) |>
-    ffp_prior(
-      prior_uniform()
-    ) |>
+  model <- ffp_model(scenarios) |>
+    ffp_prior(prior_uniform())
+
+  fit <- model |>
     ffp_view(
-      view_mean(
-        equity,
-        target = 0.025
-      )
+      view_mean(equity, target = 0.025)
     ) |>
     ffp_fit()
+
+  pooled <- ffp_opinion_pooling(
+    fit,
+    confidence = 0.60
+  )
+
+  list(
+    model = model,
+    fit = fit,
+    pooled = pooled
+  )
+}
+
+
+expect_autoplot_matches <- function(actual, expected) {
+  expect_true(
+    inherits(actual, "ggplot")
+  )
+
+  expect_identical(
+    actual$data,
+    expected$data
+  )
+
+  for (label in c("x", "y", "subtitle")) {
+    expect_identical(
+      actual$labels[[label]],
+      expected$labels[[label]]
+    )
+  }
+
+  built <- ggplot2::ggplot_build(actual)
+
+  reference <- ggplot2::ggplot_build(expected)
+
+  expect_equal(
+    built$data,
+    reference$data
+  )
+
+  expect_identical(
+    built$layout$layout,
+    reference$layout$layout
+  )
 }
 
 
 # Public API --------------------------------------------------------------
 
-test_that("autoplot.ffp_fit() returns a ggplot object", {
-  fit <- make_autoplot_fit()
-
-  plot <- ggplot2::autoplot(
-    fit,
-    feature = "equity"
+test_that("modern autoplot methods share the same interface", {
+  methods <- list(
+    autoplot.ffp_model,
+    autoplot.ffp_fit,
+    autoplot.ffp_opinion_pool
   )
 
-  expect_true(
-    inherits(
-      plot,
-      "ggplot"
+  for (method in methods) {
+    arguments <- formals(method)
+
+    expect_identical(
+      names(arguments),
+      c("object", "feature", "bins", "...")
     )
-  )
+
+    expect_null(arguments$feature)
+    expect_null(arguments$bins)
+  }
 })
 
 
-test_that("autoplot.ffp_fit() exposes the intended public API", {
-  expect_identical(
-    names(
-      formals(
-        autoplot.ffp_fit
+# Method dispatch ---------------------------------------------------------
+
+test_that("autoplot dispatches to the public plotting functions", {
+  objects <- make_autoplot_objects()
+
+  keys <- c(
+    "prior",
+    "full_confidence",
+    "posterior"
+  )
+
+  for (i in seq_along(objects)) {
+    object <- objects[[i]]
+
+    probabilities <- ggplot2::autoplot(object)
+
+    histogram <- ggplot2::autoplot(
+      object,
+      feature = "equity"
+    )
+
+    expect_autoplot_matches(
+      probabilities,
+      ffp_plot_probabilities(object)
+    )
+
+    expect_autoplot_matches(
+      histogram,
+      ffp_plot_distribution(
+        object,
+        feature = "equity"
       )
-    ),
-    c(
-      "object",
-      "feature",
-      "bins",
-      "..."
-    )
-  )
-})
-
-
-test_that("autoplot.ffp_fit() requires an explicit feature", {
-  fit <- make_autoplot_fit()
-
-  expect_error(
-    ggplot2::autoplot(fit),
-    class = "ffp_error_invalid_plot_feature"
-  )
-})
-
-
-test_that("autoplot.ffp_fit() rejects unused arguments", {
-  fit <- make_autoplot_fit()
-
-  expect_error(
-    ggplot2::autoplot(
-      fit,
-      feature = "equity",
-      unknown = TRUE
-    )
-  )
-})
-
-
-# Histogram semantics -----------------------------------------------------
-
-test_that("autoplot uses prior and full-confidence distributions", {
-  fit <- make_autoplot_fit()
-
-  plot <- ggplot2::autoplot(
-    fit,
-    feature = "equity",
-    bins = 5
-  )
-
-  expect_identical(
-    levels(
-      plot$data$distribution
-    ),
-    c(
-      "Prior",
-      "Full confidence"
-    )
-  )
-})
-
-
-test_that("autoplot uses one common path per distribution", {
-  fit <- make_autoplot_fit()
-
-  plot <- ggplot2::autoplot(
-    fit,
-    feature = "equity",
-    bins = 5
-  )
-
-  distributions <- unique(
-    as.character(
-      plot$data$distribution
-    )
-  )
-
-  expect_setequal(
-    distributions,
-    c(
-      "Prior",
-      "Full confidence"
-    )
-  )
-})
-
-
-test_that("histogram paths start and finish at zero density", {
-  fit <- make_autoplot_fit()
-
-  plot <- ggplot2::autoplot(
-    fit,
-    feature = "equity",
-    bins = 5
-  )
-
-  endpoints <- plot$data |>
-    dplyr::group_by(
-      .data$distribution
-    ) |>
-    dplyr::summarise(
-      first_density = dplyr::first(
-        .data$density
-      ),
-      last_density = dplyr::last(
-        .data$density
-      ),
-      .groups = "drop"
     )
 
-  expect_equal(
-    endpoints$first_density,
-    c(
-      0,
-      0
-    )
-  )
-
-  expect_equal(
-    endpoints$last_density,
-    c(
-      0,
-      0
-    )
-  )
-})
-
-
-test_that("histogram paths use exact bin boundaries", {
-  fit <- make_autoplot_fit()
-
-  histogram <- prepare_distribution_plot_data(
-    object = fit,
-    feature = "equity",
-    bins = 5
-  )
-
-  path <- distribution_histogram_path(
-    histogram
-  )
-
-  prior_histogram <- histogram |>
-    dplyr::filter(
-      .data$distribution == "Prior"
+    expect_identical(
+      levels(probabilities$data$distribution),
+      keys[seq_len(i)]
     )
 
-  prior_path <- path |>
-    dplyr::filter(
-      .data$distribution == "Prior"
+    expect_identical(
+      levels(histogram$data$distribution),
+      keys[seq_len(i)]
     )
 
-  expected_x <- c(
-    prior_histogram$lower[[1]],
-    as.vector(
-      rbind(
-        prior_histogram$lower,
-        prior_histogram$upper
+    expect_true(
+      inherits(
+        probabilities$layers[[1L]]$geom,
+        "GeomLine"
       )
-    ),
-    prior_histogram$upper[[
-      nrow(prior_histogram)
-    ]]
-  )
+    )
 
-  expect_equal(
-    prior_path$x,
-    expected_x
-  )
+    expect_true(
+      inherits(
+        histogram$layers[[1L]]$geom,
+        "GeomPath"
+      )
+    )
+
+    expect_identical(
+      histogram$labels$y,
+      "Probability per bin"
+    )
+
+    expect_true(
+      "mass" %in% names(histogram$data)
+    )
+  }
 })
 
 
-test_that("histogram paths preserve bin densities", {
-  fit <- make_autoplot_fit()
+# Positional arguments ----------------------------------------------------
 
-  histogram <- prepare_distribution_plot_data(
-    object = fit,
-    feature = "equity",
-    bins = 5
-  )
-
-  path <- distribution_histogram_path(
-    histogram
-  )
-
-  prior_histogram <- histogram |>
-    dplyr::filter(
-      .data$distribution == "Prior"
-    )
-
-  prior_path <- path |>
-    dplyr::filter(
-      .data$distribution == "Prior"
-    )
-
-  expected_density <- c(
-    0,
-    rep(
-      prior_histogram$density,
-      each = 2L
-    ),
-    0
-  )
-
-  expect_equal(
-    prior_path$density,
-    expected_density
-  )
-})
-
-
-test_that("autoplot densities correspond to histogram data", {
-  fit <- make_autoplot_fit()
-
-  histogram <- prepare_distribution_plot_data(
-    object = fit,
-    feature = "equity",
-    bins = 5
-  )
+test_that("autoplot accepts positional feature and bins", {
+  fit <- make_autoplot_objects()$fit
 
   plot <- ggplot2::autoplot(
     fit,
-    feature = "equity",
-    bins = 5
+    "inflation",
+    5L
   )
 
-  prior_histogram <- histogram |>
-    dplyr::filter(
-      .data$distribution == "Prior"
-    )
-
-  prior_path <- plot$data |>
-    dplyr::filter(
-      .data$distribution == "Prior"
-    )
-
-  plotted_bin_densities <- prior_path$density[
-    seq(
-      from = 2L,
-      to = nrow(prior_path) - 1L,
-      by = 2L
-    )
-  ]
-
-  expect_equal(
-    plotted_bin_densities,
-    prior_histogram$density
-  )
-})
-
-
-# Geometry ----------------------------------------------------------------
-
-test_that("autoplot uses a path geometry", {
-  fit <- make_autoplot_fit()
-
-  plot <- ggplot2::autoplot(
+  direct <- ffp_plot_distribution(
     fit,
-    feature = "equity"
+    feature = "inflation",
+    bins = 5L
   )
 
-  expect_length(
-    plot$layers,
-    1L
-  )
-
-  expect_true(
-    inherits(
-      plot$layers[[1]]$geom,
-      "GeomPath"
-    )
-  )
-})
-
-
-test_that("autoplot maps distribution to colour and group", {
-  fit <- make_autoplot_fit()
-
-  plot <- ggplot2::autoplot(
-    fit,
-    feature = "equity"
-  )
-
-  expect_true(
-    "colour" %in%
-      names(plot$mapping)
-  )
-
-  expect_true(
-    "group" %in%
-      names(plot$mapping)
-  )
-})
-
-
-# Labels ------------------------------------------------------------------
-
-test_that("autoplot uses public distribution labels", {
-  fit <- make_autoplot_fit()
-
-  plot <- ggplot2::autoplot(
-    fit,
-    feature = "equity"
-  )
-
-  expect_identical(
-    levels(
-      plot$data$distribution
-    ),
-    c(
-      "Prior",
-      "Full confidence"
-    )
-  )
-
-  expect_identical(
-    plot$labels$colour,
-    "Distribution"
-  )
-})
-
-
-test_that("autoplot labels axes from the selected feature", {
-  fit <- make_autoplot_fit()
-
-  plot <- ggplot2::autoplot(
-    fit,
-    feature = "equity"
+  expect_autoplot_matches(
+    plot,
+    direct
   )
 
   expect_identical(
     plot$labels$x,
-    "equity"
+    "inflation"
+  )
+
+  paths <- split(
+    plot$data,
+    plot$data$distribution
+  )
+
+  for (path in paths) {
+    expect_equal(
+      nrow(path),
+      12L
+    )
+
+    expect_equal(
+      path$mass[c(1L, 12L)],
+      c(0, 0)
+    )
+
+    expect_equal(
+      sum(path$mass[seq(2L, 10L, 2L)]),
+      1,
+      tolerance = 1e-10
+    )
+  }
+})
+
+
+# Probability plots -------------------------------------------------------
+
+test_that("autoplot forwards probability plot options", {
+  pooled <- make_autoplot_objects()$pooled
+
+  keys <- c(
+    "posterior",
+    "prior"
+  )
+
+  plot <- ggplot2::autoplot(
+    pooled,
+    distributions = keys,
+    facet = FALSE,
+    show_info = FALSE
+  )
+
+  direct <- ffp_plot_probabilities(
+    pooled,
+    distributions = keys,
+    facet = FALSE,
+    show_info = FALSE
+  )
+
+  expect_autoplot_matches(
+    plot,
+    direct
+  )
+
+  expect_identical(
+    levels(plot$data$distribution),
+    keys
+  )
+
+  expect_true(
+    inherits(plot$facet, "FacetNull")
+  )
+
+  expect_null(
+    plot$labels$subtitle
+  )
+})
+
+
+# Density plots -----------------------------------------------------------
+
+test_that("autoplot forwards density options and statistical markers", {
+  pooled <- make_autoplot_objects()$pooled
+
+  keys <- c(
+    "prior",
+    "posterior"
+  )
+
+  plot <- ggplot2::autoplot(
+    pooled,
+    feature = "equity",
+    distributions = keys,
+    type = "density",
+    facet = TRUE,
+    adjust = 1.5,
+    statistics = "mean",
+    quantiles = 0.95,
+    show_info = FALSE
+  )
+
+  direct <- ffp_plot_distribution(
+    pooled,
+    feature = "equity",
+    distributions = keys,
+    type = "density",
+    facet = TRUE,
+    adjust = 1.5,
+    statistics = "mean",
+    quantiles = 0.95,
+    show_info = FALSE
+  )
+
+  expect_autoplot_matches(
+    plot,
+    direct
   )
 
   expect_identical(
     plot$labels$y,
     "Density"
   )
+
+  expect_true(
+    inherits(
+      plot$layers[[2L]]$geom,
+      "GeomSegment"
+    )
+  )
+
+  expect_equal(
+    nrow(plot$layers[[2L]]$data),
+    4L
+  )
+
+  expect_null(
+    plot$labels$subtitle
+  )
 })
 
 
-test_that("autoplot changes the x label with the selected feature", {
-  fit <- make_autoplot_fit()
+# Customization and side effects ------------------------------------------
 
-  equity_plot <- ggplot2::autoplot(
-    fit,
-    feature = "equity"
-  )
+test_that("autoplot preserves inputs and supports custom themes and scales", {
+  fit <- make_autoplot_objects()$fit
 
-  inflation_plot <- ggplot2::autoplot(
+  original <- fit
+
+  before <- ggplot2::theme_get()
+
+  for (feature in list(NULL, "equity")) {
+    plot <- ggplot2::autoplot(
+      fit,
+      feature = feature,
+      facet = FALSE
+    )
+
+    expect_null(
+      plot$scales$get_scales("colour")
+    )
+
+    custom <- plot +
+      theme_ffp() +
+      scale_colour_ffp("institutional") +
+      ggplot2::labs(
+        subtitle = "Stress scenario"
+      )
+
+    tree <- grid::grid.force(
+      ggplot2::ggplotGrob(custom)
+    )
+
+    expect_true(
+      "ffp-info" %in% grid::grid.ls(
+        tree,
+        print = FALSE
+      )$name
+    )
+
+    expect_identical(
+      custom$labels$subtitle,
+      "Stress scenario"
+    )
+  }
+
+  expect_identical(
     fit,
-    feature = "inflation"
+    original
   )
 
   expect_identical(
-    equity_plot$labels$x,
-    "equity"
-  )
-
-  expect_identical(
-    inflation_plot$labels$x,
-    "inflation"
+    ggplot2::theme_get(),
+    before
   )
 })
 
 
-# Bins --------------------------------------------------------------------
+# Input validation --------------------------------------------------------
 
-test_that("autoplot respects an explicit bin count", {
-  fit <- make_autoplot_fit()
+test_that("autoplot preserves validation on both plotting paths", {
+  fit <- make_autoplot_objects()$fit
 
-  few_bins <- ggplot2::autoplot(
-    fit,
-    feature = "equity",
-    bins = 2
+  expect_error(
+    ggplot2::autoplot(
+      fit,
+      bins = 5L
+    ),
+    "feature"
   )
-
-  many_bins <- ggplot2::autoplot(
-    fit,
-    feature = "equity",
-    bins = 8
-  )
-
-  expect_gt(
-    nrow(many_bins$data),
-    nrow(few_bins$data)
-  )
-})
-
-
-test_that("autoplot preserves histogram bin validation", {
-  fit <- make_autoplot_fit()
 
   expect_error(
     ggplot2::autoplot(
       fit,
       feature = "equity",
-      bins = 0
+      bins = 5L,
+      type = "density"
     ),
-    class = "ffp_error_invalid_histogram_bins"
+    "bins"
   )
-
-  expect_error(
-    ggplot2::autoplot(
-      fit,
-      feature = "equity",
-      bins = 2.5
-    ),
-    class = "ffp_error_invalid_histogram_bins"
-  )
-})
-
-
-# Feature validation ------------------------------------------------------
-
-test_that("autoplot rejects unknown features", {
-  fit <- make_autoplot_fit()
 
   expect_error(
     ggplot2::autoplot(
@@ -489,391 +404,61 @@ test_that("autoplot rejects unknown features", {
     ),
     class = "ffp_error_unknown_plot_feature"
   )
-})
 
-
-test_that("autoplot rejects invalid feature specifications", {
-  fit <- make_autoplot_fit()
+  for (bins in c(0, 2.5)) {
+    expect_error(
+      ggplot2::autoplot(
+        fit,
+        feature = "equity",
+        bins = bins
+      ),
+      class = "ffp_error_invalid_histogram_bins"
+    )
+  }
 
   invalid_features <- list(
     character(),
-    c(
-      "equity",
-      "inflation"
-    ),
+    c("equity", "inflation"),
     NA_character_,
     "",
     1
   )
 
-  purrr::walk(
-    invalid_features,
-    \(feature) {
-      expect_error(
-        ggplot2::autoplot(
-          fit,
-          feature = feature
-        ),
-        class = "ffp_error_invalid_plot_feature"
+  for (feature in invalid_features) {
+    expect_error(
+      ggplot2::autoplot(
+        fit,
+        feature = feature
+      ),
+      class = "ffp_error_invalid_plot_feature"
+    )
+  }
+
+  for (feature in list(NULL, "equity")) {
+    expect_error(
+      ggplot2::autoplot(
+        fit,
+        feature = feature,
+        distributions = "posterior"
+      ),
+      class = "ffp_error_invalid_plot_distributions"
+    )
+
+    expect_error(
+      ggplot2::autoplot(
+        fit,
+        feature = feature,
+        unknown = TRUE
       )
-    }
-  )
+    )
+
+    expect_error(
+      ggplot2::autoplot(
+        fit,
+        feature = feature,
+        show_info = NA
+      ),
+      "show_info"
+    )
+  }
 })
-
-
-# Side effects ------------------------------------------------------------
-
-test_that("autoplot does not modify the fitted object", {
-  fit <- make_autoplot_fit()
-  original <- fit
-
-  ggplot2::autoplot(
-    fit,
-    feature = "equity"
-  )
-
-  expect_identical(
-    fit,
-    original
-  )
-})
-
-
-test_that("autoplot does not modify the global ggplot2 theme", {
-  fit <- make_autoplot_fit()
-
-  theme_before <- ggplot2::theme_get()
-
-  ggplot2::autoplot(
-    fit,
-    feature = "equity"
-  )
-
-  expect_identical(
-    ggplot2::theme_get(),
-    theme_before
-  )
-})
-
-# # Helpers -----------------------------------------------------------------
-#
-# make_autoplot_test_fit <- function(index = NULL) {
-#   scenarios <- matrix(
-#     c(
-#       -0.08,
-#       -0.03,
-#       0.01,
-#       0.04,
-#       0.06
-#     ),
-#     ncol = 1,
-#     dimnames = list(
-#       index,
-#       "equity"
-#     )
-#   )
-#
-#   ffp_model(scenarios) |>
-#     ffp_prior(
-#       prior_uniform()
-#     ) |>
-#     ffp_view(
-#       view_mean(
-#         equity,
-#         target = 0.02
-#       )
-#     ) |>
-#     ffp_fit()
-# }
-#
-#
-# # Public API --------------------------------------------------------------
-#
-# test_that("autoplot.ffp_fit() returns a ggplot object", {
-#   fit <- make_autoplot_test_fit()
-#
-#   plot <- ggplot2::autoplot(fit)
-#
-#   expect_s3_class(plot, "ggplot")
-# })
-#
-#
-# test_that("autoplot.ffp_fit() exposes the intended public API", {
-#   expect_identical(
-#     names(formals(autoplot.ffp_fit)),
-#     c(
-#       "object",
-#       "x",
-#       "..."
-#     )
-#   )
-# })
-#
-#
-# test_that("autoplot.ffp_fit() validates x", {
-#   fit <- make_autoplot_test_fit()
-#
-#   expect_error(
-#     ggplot2::autoplot(
-#       fit,
-#       x = "time"
-#     ),
-#     class = "ffp_error_invalid_plot_x"
-#   )
-#
-#   expect_error(
-#     ggplot2::autoplot(
-#       fit,
-#       x = c("index", "scenario")
-#     ),
-#     class = "ffp_error_invalid_plot_x"
-#   )
-#
-#   expect_error(
-#     ggplot2::autoplot(
-#       fit,
-#       x = NA_character_
-#     ),
-#     class = "ffp_error_invalid_plot_x"
-#   )
-# })
-#
-#
-# test_that("autoplot.ffp_fit() rejects unused arguments", {
-#   fit <- make_autoplot_test_fit()
-#
-#   expect_error(
-#     ggplot2::autoplot(
-#       fit,
-#       unknown = TRUE
-#     )
-#   )
-# })
-#
-#
-# # Scenario axis -----------------------------------------------------------
-#
-# test_that("autoplot uses scenario numbers when no index exists", {
-#   fit <- make_autoplot_test_fit()
-#
-#   plot <- ggplot2::autoplot(fit)
-#
-#   expect_identical(
-#     plot$labels$x,
-#     "Scenario"
-#   )
-#
-#   expect_identical(
-#     sort(unique(plot$data$.ffp_x)),
-#     seq_len(fit$n_scenarios)
-#   )
-# })
-#
-#
-# test_that("explicit scenario axis ignores an available index", {
-#   index <- as.character(
-#     as.Date("2026-01-01") + 0:4
-#   )
-#
-#   fit <- make_autoplot_test_fit(index)
-#
-#   plot <- ggplot2::autoplot(
-#     fit,
-#     x = "scenario"
-#   )
-#
-#   expect_identical(
-#     plot$labels$x,
-#     "Scenario"
-#   )
-#
-#   expect_identical(
-#     sort(unique(plot$data$.ffp_x)),
-#     seq_len(fit$n_scenarios)
-#   )
-# })
-#
-#
-# test_that("scenario plots use segments and points", {
-#   fit <- make_autoplot_test_fit()
-#
-#   plot <- ggplot2::autoplot(fit)
-#
-#   expect_length(plot$layers, 2L)
-#
-#   expect_s3_class(
-#     plot$layers[[1]]$geom,
-#     "GeomSegment"
-#   )
-#
-#   expect_s3_class(
-#     plot$layers[[2]]$geom,
-#     "GeomPoint"
-#   )
-# })
-#
-#
-# # Index axis --------------------------------------------------------------
-#
-# test_that("autoplot uses an available non-temporal index", {
-#   index <- paste0(
-#     "state_",
-#     seq_len(5)
-#   )
-#
-#   fit <- make_autoplot_test_fit(index)
-#
-#   plot <- ggplot2::autoplot(fit)
-#
-#   expect_identical(
-#     plot$labels$x,
-#     "Index"
-#   )
-#
-#   expect_setequal(
-#     unique(plot$data$.ffp_x),
-#     index
-#   )
-#
-#   expect_length(plot$layers, 2L)
-#
-#   expect_s3_class(
-#     plot$layers[[1]]$geom,
-#     "GeomSegment"
-#   )
-#
-#   expect_s3_class(
-#     plot$layers[[2]]$geom,
-#     "GeomPoint"
-#   )
-# })
-#
-#
-# test_that("autoplot uses lines for temporal indexes", {
-#   index <- as.character(
-#     as.Date("2026-01-01") + 0:4
-#   )
-#
-#   fit <- make_autoplot_test_fit(index)
-#
-#   plot <- ggplot2::autoplot(fit)
-#
-#   expect_identical(
-#     plot$labels$x,
-#     "Index"
-#   )
-#
-#   expect_s3_class(
-#     plot$data$.ffp_x,
-#     "Date"
-#   )
-#
-#   expect_length(plot$layers, 1L)
-#
-#   expect_s3_class(
-#     plot$layers[[1]]$geom,
-#     "GeomLine"
-#   )
-# })
-#
-#
-# test_that("x = index requires an actual scenario index", {
-#   fit <- make_autoplot_test_fit()
-#
-#   expect_error(
-#     ggplot2::autoplot(
-#       fit,
-#       x = "index"
-#     ),
-#     class = "ffp_error_missing_plot_index"
-#   )
-# })
-#
-#
-# # Probability semantics ---------------------------------------------------
-#
-# test_that("autoplot compares prior and full-confidence probabilities", {
-#   fit <- make_autoplot_test_fit()
-#
-#   probabilities <- ffp_probabilities(fit)
-#   plot <- ggplot2::autoplot(fit)
-#
-#   expect_identical(
-#     levels(plot$data$distribution),
-#     c(
-#       "Prior",
-#       "Full confidence"
-#     )
-#   )
-#
-#   plotted_prior <- plot$data |>
-#     dplyr::filter(
-#       .data$distribution == "Prior"
-#     ) |>
-#     dplyr::pull(
-#       .data$probability
-#     )
-#
-#   plotted_full <- plot$data |>
-#     dplyr::filter(
-#       .data$distribution == "Full confidence"
-#     ) |>
-#     dplyr::pull(
-#       .data$probability
-#     )
-#
-#   expect_equal(
-#     plotted_prior,
-#     probabilities$prior
-#   )
-#
-#   expect_equal(
-#     plotted_full,
-#     probabilities$full_confidence
-#   )
-# })
-#
-#
-# test_that("autoplot uses public probability labels", {
-#   fit <- make_autoplot_test_fit()
-#
-#   plot <- ggplot2::autoplot(fit)
-#
-#   expect_identical(
-#     plot$labels$y,
-#     "Probability"
-#   )
-#
-#   expect_identical(
-#     plot$labels$colour,
-#     "Distribution"
-#   )
-# })
-#
-#
-# # Side effects ------------------------------------------------------------
-#
-# test_that("autoplot does not modify the fitted object", {
-#   fit <- make_autoplot_test_fit()
-#   original <- fit
-#
-#   ggplot2::autoplot(fit)
-#
-#   expect_identical(
-#     fit,
-#     original
-#   )
-# })
-#
-#
-# test_that("autoplot does not modify the global ggplot2 theme", {
-#   fit <- make_autoplot_test_fit()
-#   theme_before <- ggplot2::theme_get()
-#
-#   ggplot2::autoplot(fit)
-#
-#   expect_identical(
-#     ggplot2::theme_get(),
-#     theme_before
-#   )
-# })

@@ -63,6 +63,7 @@ test_that("ffp_plot_distribution has the expected public interface", {
       "adjust",
       "statistics",
       "quantiles",
+      "show_info",
       "..."
     )
   )
@@ -77,6 +78,7 @@ test_that("ffp_plot_distribution uses the expected defaults", {
   expect_null(arguments$bins)
   expect_null(arguments$statistics)
   expect_null(arguments$quantiles)
+  expect_identical(arguments$show_info, TRUE)
 
   expect_identical(arguments$facet, FALSE)
   expect_identical(arguments$adjust, 1)
@@ -1222,9 +1224,9 @@ test_that("single distributions do not require facets", {
       inherits(plot$facet, "FacetNull")
     )
 
-    expect_identical(
+    expect_match(
       plot$labels$subtitle,
-      "Posterior"
+      "^Posterior  [|]  11 scenarios"
     )
   })
 })
@@ -1644,4 +1646,320 @@ test_that("distribution plots reject unused arguments", {
       unknown = TRUE
     )
   )
+})
+
+
+# Distribution plot information -------------------------------------------
+
+distribution_has_info <- function(plot) {
+  tree <- grid::grid.force(
+    ggplot2::ggplotGrob(plot)
+  )
+
+  "ffp-info" %in% grid::grid.ls(
+    tree,
+    print = FALSE
+  )$name
+}
+
+
+test_that("single distributions show weighted moments on the original scale", {
+  model <- make_plot_distribution_benchmark()
+
+  for (type in c("histogram", "density")) {
+    plot <- ffp_plot_distribution(
+      model,
+      feature = "x",
+      type = type
+    )
+
+    plain <- ffp_plot_distribution(
+      model,
+      feature = "x",
+      type = type,
+      show_info = FALSE
+    )
+
+    expect_match(
+      plot$labels$subtitle,
+      "Prior  |  5 scenarios",
+      fixed = TRUE
+    )
+
+    expect_match(
+      plot$labels$subtitle,
+      "Mean 2.25  |",
+      fixed = TRUE
+    )
+
+    expect_match(
+      plot$labels$subtitle,
+      "Excess kurtosis",
+      fixed = TRUE
+    )
+
+    expect_identical(
+      plain$labels$subtitle,
+      "Prior"
+    )
+
+    expect_identical(
+      plot$data,
+      plain$data
+    )
+
+    expect_false(
+      distribution_has_info(plot)
+    )
+  }
+})
+
+
+test_that("show_info controls the guide independently of statistical markers", {
+  pooled <- make_plot_distribution_pool()
+
+  for (type in c("histogram", "density")) {
+    make_plot <- function(show_info) {
+      ffp_plot_distribution(
+        pooled,
+        feature = "equity",
+        distributions = c("posterior", "prior"),
+        type = type,
+        statistics = c("mean", "median"),
+        quantiles = 0.95,
+        show_info = show_info
+      )
+    }
+
+    visible <- make_plot(TRUE)
+    hidden <- make_plot(FALSE)
+
+    expect_identical(
+      visible$labels$subtitle,
+      "11 scenarios"
+    )
+
+    expect_null(hidden$labels$subtitle)
+
+    expect_true(distribution_has_info(visible))
+    expect_false(distribution_has_info(hidden))
+
+    expect_identical(
+      visible$data,
+      hidden$data
+    )
+
+    expect_identical(
+      visible$layers[[2L]]$data,
+      hidden$layers[[2L]]$data
+    )
+
+    expect_equal(
+      nrow(hidden$layers[[2L]]$data),
+      6L
+    )
+
+    expect_true(
+      inherits(hidden$layers[[2L]]$geom, "GeomSegment")
+    )
+  }
+})
+
+
+test_that("facets display moments for the selected distributions in order", {
+  pooled <- make_plot_distribution_pool()
+
+  keys <- c("posterior", "prior")
+
+  input <- data.frame(
+    distribution = keys
+  )
+
+  for (type in c("histogram", "density")) {
+    plot <- ffp_plot_distribution(
+      pooled,
+      feature = "equity",
+      distributions = keys,
+      type = type,
+      facet = TRUE
+    )
+
+    plain <- ffp_plot_distribution(
+      pooled,
+      feature = "equity",
+      distributions = keys,
+      type = type,
+      facet = TRUE,
+      show_info = FALSE
+    )
+
+    strips <- plot$facet$params$labeller(input)
+    simple <- plain$facet$params$labeller(input)
+
+    expect_identical(
+      strips[[1L]][[1L]],
+      quote(bold("Posterior"))
+    )
+
+    expect_identical(
+      strips[[1L]][[2L]],
+      quote(bold("Prior"))
+    )
+
+    expect_match(
+      strips[[2L]][[1L]][[2L]],
+      "Excess kurtosis",
+      fixed = TRUE
+    )
+
+    expect_identical(
+      simple[[1L]],
+      c("Posterior", "Prior")
+    )
+
+    expect_false(distribution_has_info(plot))
+    expect_false(distribution_has_info(plain))
+  }
+})
+
+
+test_that("plot summaries are independent of binning and smoothing", {
+  model <- make_plot_distribution_benchmark()
+
+  coarse <- ffp_plot_distribution(
+    model,
+    feature = "x",
+    bins = 2L
+  )
+
+  fine <- ffp_plot_distribution(
+    model,
+    feature = "x",
+    bins = 20L
+  )
+
+  smooth <- ffp_plot_distribution(
+    model,
+    feature = "x",
+    type = "density",
+    adjust = 2
+  )
+
+  sharp <- ffp_plot_distribution(
+    model,
+    feature = "x",
+    type = "density",
+    adjust = 0.5
+  )
+
+  expect_identical(
+    coarse$labels$subtitle,
+    fine$labels$subtitle
+  )
+
+  expect_identical(
+    coarse$labels$subtitle,
+    smooth$labels$subtitle
+  )
+
+  expect_identical(
+    smooth$labels$subtitle,
+    sharp$labels$subtitle
+  )
+})
+
+
+test_that("distribution plots accept custom themes, colours and subtitles", {
+  pooled <- make_plot_distribution_pool()
+
+  for (type in c("histogram", "density")) {
+    plot <- ffp_plot_distribution(
+      pooled,
+      feature = "equity",
+      type = type,
+      statistics = "mean"
+    )
+
+    expect_null(
+      plot$scales$get_scales("colour")
+    )
+
+    expect_null(
+      plot$theme$legend.position
+    )
+
+    for (palette in c("classic", "institutional")) {
+      custom <- plot +
+        theme_ffp() +
+        scale_colour_ffp(palette) +
+        ggplot2::labs(
+          subtitle = "Stress scenario"
+        )
+
+      expect_identical(
+        custom$labels$subtitle,
+        "Stress scenario"
+      )
+
+      expect_true(
+        distribution_has_info(custom)
+      )
+
+      layers <- ggplot2::ggplot_build(custom)$data
+
+      expected <- unname(
+        ffp_colour_palette(palette)
+      )
+
+      expect_setequal(
+        unique(layers[[1L]]$colour),
+        expected
+      )
+
+      expect_setequal(
+        unique(layers[[2L]]$colour),
+        expected
+      )
+    }
+
+    without <- custom +
+      ggplot2::guides(
+        ffp_info = "none"
+      )
+
+    expect_false(
+      distribution_has_info(without)
+    )
+
+    expect_identical(
+      without$data,
+      plot$data
+    )
+  }
+})
+
+
+test_that("distribution plots reject invalid show_info values", {
+  model <- make_plot_distribution_model()
+
+  invalid <- list(
+    NULL,
+    NA,
+    1,
+    0,
+    "TRUE",
+    logical(),
+    c(TRUE, FALSE)
+  )
+
+  for (flag in invalid) {
+    expect_error(
+      ffp_plot_distribution(
+        model,
+        feature = "equity",
+        show_info = flag
+      ),
+      "show_info"
+    )
+  }
 })

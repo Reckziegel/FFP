@@ -1,28 +1,3 @@
-# Weighted histogram plots ------------------------------------------------
-
-ffp_plot_histogram <- function(
-    object,
-    feature,
-    distributions = NULL,
-    facet = FALSE,
-    bins = NULL,
-    show_info = TRUE,
-    ...
-) {
-  rlang::check_dots_empty()
-
-  ffp_plot_distribution(
-    object = object,
-    feature = feature,
-    distributions = distributions,
-    type = "histogram",
-    facet = facet,
-    bins = bins,
-    show_info = show_info
-  )
-}
-
-
 # Histogram coordinates ---------------------------------------------------
 
 histogram_mass_path <- function(histogram, distributions) {

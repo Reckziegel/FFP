@@ -300,19 +300,6 @@ ffp_probability_plot_data <- function(
   data
 }
 
-
-# Compatibility helpers ---------------------------------------------------
-
-ffp_probability_plot_labels <- function() {
-  ffp_colour_labels()
-}
-
-
-ffp_probability_plot_colors <- function() {
-  ffp_colour_palette("classic")
-}
-
-
 # Plot builder ------------------------------------------------------------
 
 #' @importFrom rlang .data

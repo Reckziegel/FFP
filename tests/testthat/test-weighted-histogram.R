@@ -123,9 +123,9 @@ test_that("weighted_histogram_breaks() validates bins", {
 })
 
 
-# weighted_histogram() ----------------------------------------------------
+# histogram_mass_table() ----------------------------------------------------
 
-test_that("weighted_histogram() preserves total probability mass", {
+test_that("histogram_mass_table() preserves total probability mass", {
   values <- c(
     -2,
     -1,
@@ -147,11 +147,8 @@ test_that("weighted_histogram() preserves total probability mass", {
     bins = 3
   )
 
-  result <- weighted_histogram(
-    values = values,
-    probabilities = probabilities,
-    breaks = breaks
-  )
+  grid <- histogram_grid(values, breaks)
+  result <- histogram_mass_table(grid, probabilities)
 
   expect_equal(
     sum(result$mass),
@@ -160,7 +157,7 @@ test_that("weighted_histogram() preserves total probability mass", {
 })
 
 
-test_that("weighted_histogram() integrates density to total mass", {
+test_that("histogram_mass_table() integrates density to total mass", {
   values <- c(
     -2,
     -1,
@@ -182,11 +179,8 @@ test_that("weighted_histogram() integrates density to total mass", {
     bins = 3
   )
 
-  result <- weighted_histogram(
-    values = values,
-    probabilities = probabilities,
-    breaks = breaks
-  )
+  grid <- histogram_grid(values, breaks)
+  result <- histogram_mass_table(grid, probabilities)
 
   integrated_density <- sum(
     result$density *
@@ -200,7 +194,7 @@ test_that("weighted_histogram() integrates density to total mass", {
 })
 
 
-test_that("weighted_histogram() does not renormalize probabilities", {
+test_that("histogram_mass_table() does not renormalize probabilities", {
   values <- c(
     -1,
     0,
@@ -218,11 +212,8 @@ test_that("weighted_histogram() does not renormalize probabilities", {
     bins = 2
   )
 
-  result <- weighted_histogram(
-    values = values,
-    probabilities = probabilities,
-    breaks = breaks
-  )
+  grid <- histogram_grid(values, breaks)
+  result <- histogram_mass_table(grid, probabilities)
 
   expect_equal(
     sum(result$mass),
@@ -231,7 +222,7 @@ test_that("weighted_histogram() does not renormalize probabilities", {
 })
 
 
-test_that("weighted_histogram() aggregates repeated scenario values", {
+test_that("histogram_mass_table() aggregates repeated scenario values", {
   values <- c(
     0,
     0,
@@ -252,11 +243,8 @@ test_that("weighted_histogram() aggregates repeated scenario values", {
     1.5
   )
 
-  result <- weighted_histogram(
-    values = values,
-    probabilities = probabilities,
-    breaks = breaks
-  )
+  grid <- histogram_grid(values, breaks)
+  result <- histogram_mass_table(grid, probabilities)
 
   expect_equal(
     result$mass,
@@ -268,7 +256,7 @@ test_that("weighted_histogram() aggregates repeated scenario values", {
 })
 
 
-test_that("weighted_histogram() assigns boundary values only once", {
+test_that("histogram_mass_table() assigns boundary values only once", {
   values <- c(
     0,
     1,
@@ -287,11 +275,8 @@ test_that("weighted_histogram() assigns boundary values only once", {
     2
   )
 
-  result <- weighted_histogram(
-    values = values,
-    probabilities = probabilities,
-    breaks = breaks
-  )
+  grid <- histogram_grid(values, breaks)
+  result <- histogram_mass_table(grid, probabilities)
 
   expect_equal(
     sum(result$mass),
@@ -308,7 +293,7 @@ test_that("weighted_histogram() assigns boundary values only once", {
 })
 
 
-test_that("weighted_histogram() retains empty bins", {
+test_that("histogram_mass_table() retains empty bins", {
   values <- c(
     0,
     3
@@ -321,11 +306,8 @@ test_that("weighted_histogram() retains empty bins", {
 
   breaks <- 0:3
 
-  result <- weighted_histogram(
-    values = values,
-    probabilities = probabilities,
-    breaks = breaks
-  )
+  grid <- histogram_grid(values, breaks)
+  result <- histogram_mass_table(grid, probabilities)
 
   expect_equal(
     nrow(result),
@@ -348,7 +330,7 @@ test_that("weighted_histogram() retains empty bins", {
 })
 
 
-test_that("weighted_histogram() returns the expected structure", {
+test_that("histogram_mass_table() returns the expected structure", {
   values <- c(
     -1,
     0,
@@ -367,11 +349,8 @@ test_that("weighted_histogram() returns the expected structure", {
     1
   )
 
-  result <- weighted_histogram(
-    values = values,
-    probabilities = probabilities,
-    breaks = breaks
-  )
+  grid <- histogram_grid(values, breaks)
+  result <- histogram_mass_table(grid, probabilities)
 
   expect_s3_class(
     result,
@@ -393,7 +372,7 @@ test_that("weighted_histogram() returns the expected structure", {
 })
 
 
-test_that("weighted_histogram() handles constant features", {
+test_that("histogram_mass_table() handles constant features", {
   values <- rep(
     0.02,
     10
@@ -406,11 +385,8 @@ test_that("weighted_histogram() handles constant features", {
 
   breaks <- weighted_histogram_breaks(values)
 
-  result <- weighted_histogram(
-    values = values,
-    probabilities = probabilities,
-    breaks = breaks
-  )
+  grid <- histogram_grid(values, breaks)
+  result <- histogram_mass_table(grid, probabilities)
 
   expect_equal(
     sum(result$mass),
@@ -838,92 +814,106 @@ test_that("weighted histogram helpers reject invalid values", {
 })
 
 
-test_that("weighted_histogram() rejects invalid probabilities", {
-  values <- 1:3
-
-  breaks <- c(
-    0.5,
-    1.5,
-    2.5,
-    3.5
+test_that("histogram probabilities must be finite, non-negative and aligned", {
+  invalid <- list(
+    c(0.5, 0.5),
+    c(0.5, -0.1, 0.6),
+    c(0.5, NA_real_, 0.5),
+    c(0.5, Inf, 0.5)
   )
 
-  expect_error(
-    weighted_histogram(
-      values = values,
-      probabilities = c(
-        0.5,
-        0.5
-      ),
-      breaks = breaks
-    ),
-    class = "ffp_error_invalid_histogram_probabilities"
+  purrr::walk(invalid, function(p) {
+    expect_error(
+      validate_histogram_probabilities(p, n_values = 3L),
+      class = "ffp_error_invalid_histogram_probabilities"
+    )
+  })
+})
+
+test_that("histogram breaks must increase and cover all values", {
+  invalid <- list(
+    c(0, 2, 1, 3),
+    c(1.5, 2.5),
+    c(0, 1, 1, 3),
+    c(0, 1, Inf)
   )
 
-  expect_error(
-    weighted_histogram(
-      values = values,
-      probabilities = c(
-        0.5,
-        -0.1,
-        0.6
-      ),
-      breaks = breaks
-    ),
-    class = "ffp_error_invalid_histogram_probabilities"
+  purrr::walk(invalid, function(breaks) {
+    expect_error(
+      validate_histogram_breaks(breaks, values = 1:3),
+      class = "ffp_error_invalid_histogram_breaks"
+    )
+  })
+})
+
+test_that("histogram densities account for unequal bin widths", {
+  grid <- histogram_grid(
+    values = c(0, 1, 2, 4),
+    breaks = c(0, 1, 4)
   )
 
+  result <- histogram_mass_table(
+    grid = grid,
+    probabilities = c(0.1, 0.3, 0.2, 0.4)
+  )
+
+  expect_equal(result$mass, c(0.4, 0.6))
+  expect_equal(result$density, c(0.4, 0.2))
+  expect_equal(sum(result$density * result$width), 1)
+})
+
+test_that("histograms omit unavailable distributions at each modeling stage", {
+  p <- tibble::tibble(
+    prior = c(0.2, 0.3, 0.5),
+    full_confidence = NA_real_,
+    posterior = NA_real_
+  )
+
+  model <- weighted_distribution_histograms(
+    values = 1:3,
+    probabilities = p,
+    bins = 2L
+  )
+
+  expect_identical(
+    levels(model$distribution),
+    "prior"
+  )
+
+  expect_equal(
+    model$mass,
+    c(0.5, 0.5)
+  )
+
+  p$full_confidence <- c(0.1, 0.2, 0.7)
+
+  fit <- weighted_distribution_histograms(
+    values = 1:3,
+    probabilities = p,
+    bins = 2L
+  )
+
+  expect_identical(
+    levels(fit$distribution),
+    c("prior", "full_confidence")
+  )
+
+  expect_equal(
+    fit$mass,
+    c(0.5, 0.5, 0.3, 0.7)
+  )
+
+  p$posterior <- c(0.1, NA_real_, 0.7)
+
   expect_error(
-    weighted_histogram(
-      values = values,
-      probabilities = c(
-        0.5,
-        NA_real_,
-        0.5
-      ),
-      breaks = breaks
+    weighted_distribution_histograms(
+      values = 1:3,
+      probabilities = p,
+      bins = 2L
     ),
     class = "ffp_error_invalid_histogram_probabilities"
   )
 })
-
-
-test_that("weighted_histogram() validates breaks", {
-  values <- 1:3
-
-  probabilities <- c(
-    0.2,
-    0.3,
-    0.5
-  )
-
-  expect_error(
-    weighted_histogram(
-      values = values,
-      probabilities = probabilities,
-      breaks = c(
-        0,
-        2,
-        1,
-        3
-      )
-    ),
-    class = "ffp_error_invalid_histogram_breaks"
-  )
-
-  expect_error(
-    weighted_histogram(
-      values = values,
-      probabilities = probabilities,
-      breaks = c(
-        1.5,
-        2.5
-      )
-    ),
-    class = "ffp_error_invalid_histogram_breaks"
-  )
-})
-
 
 test_that("weighted distributions require a data frame", {
   expect_error(

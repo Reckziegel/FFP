@@ -58,41 +58,6 @@ weighted_histogram_breaks <- function(
 }
 
 
-weighted_histogram <- function(
-    values,
-    probabilities,
-    breaks,
-    call = rlang::caller_env()
-) {
-  validate_histogram_values(
-    values,
-    call = call
-  )
-
-  validate_histogram_probabilities(
-    probabilities,
-    n_values = length(values),
-    call = call
-  )
-
-  validate_histogram_breaks(
-    breaks,
-    values = values,
-    call = call
-  )
-
-  grid <- histogram_grid(
-    values = values,
-    breaks = breaks
-  )
-
-  histogram_mass_table(
-    grid = grid,
-    probabilities = probabilities
-  )
-}
-
-
 # Histogram grid ----------------------------------------------------------
 
 histogram_grid <- function(values, breaks) {

@@ -377,7 +377,7 @@ ffp_probability_plot <- function(
   if (panels) {
     plot <- plot +
       ggplot2::facet_wrap(
-        ggplot2::vars(distribution),
+        ggplot2::vars(.data$distribution),
         ncol = 1L,
         scales = "fixed",
         labeller = ffp_info_labeller(info$labels)

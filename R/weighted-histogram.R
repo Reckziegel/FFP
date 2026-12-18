@@ -83,7 +83,10 @@ histogram_mass_table <- function(grid, probabilities) {
     grid$bin
   )
 
-  mass <- numeric(length(grid$lower))
+  lower <- grid$lower
+  upper <- grid$upper
+  width <- upper - lower
+  mass <- numeric(length(lower))
 
   mass[as.integer(names(groups))] <- vapply(
     groups,
@@ -93,10 +96,10 @@ histogram_mass_table <- function(grid, probabilities) {
 
   tibble::tibble(
     bin = seq_along(mass),
-    lower = grid$lower,
-    upper = grid$upper,
+    lower = lower,
+    upper = upper,
     midpoint = lower / 2 + upper / 2,
-    width = upper - lower,
+    width = width,
     mass = mass,
     density = mass / width
   )

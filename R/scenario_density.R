@@ -38,8 +38,6 @@ scenario_density <- function(x, p, n = 10000) {
   # Calculate statistics for annotations
   cond_mean <- mean(cond_data)
   uncon_mean <- mean(uncon_data)
-  cond_median <- median(cond_data)
-  uncon_median <- median(uncon_data)
 
   tib_cond  <- tibble::tibble(.pnl = cond_data, scenario = as.factor("Conditional"))
   tib_uncon <- tibble::tibble(.pnl = uncon_data, scenario = as.factor("Unconditional"))

@@ -2,27 +2,63 @@
 % Please edit documentation in R/bind_probs.R
 \name{bind_probs}
 \alias{bind_probs}
-\title{Bind Flexible Probability Distributions}
+\title{Compare Scenario Probabilities Across Distributions}
 \usage{
 bind_probs(...)
 }
 \arguments{
-\item{...}{Objects of class \code{ffp}. Inputs can be named to identify the
-corresponding probability distributions in the output.}
+\item{...}{One or more \code{ffp} objects of equal length. Supply scenarios
+in the same order in every object. Names identify distributions and
+must be unique. Unnamed inputs are labeled by position, such as
+\code{distribution_1} and \code{distribution_2}.}
 }
 \value{
-A tibble with one row per scenario and probability distribution,
-containing:
+A tibble with one row per scenario and distribution:
 \itemize{
-\item \code{scenario}: scenario position;
-\item \code{distribution}: distribution identifier;
-\item \code{probability}: scenario probability.
+\item \code{scenario}: one-based position in the original scenario data.
+\item \code{distribution}: supplied name or generated label.
+\item \code{probability}: probability assigned to the scenario.
 }
 }
 \description{
-Stacks flexible probability distributions in long format for comparison,
-visualization, and tabular analysis.
+Stack probability vectors in a long-format tibble to compare the
+weights assigned to the same scenarios under different assumptions.
 }
 \details{
-All distributions must refer to scenario supports of the same size.
+Scenarios are matched by position. The function checks vector lengths
+but cannot verify that the underlying observations are aligned.
+Each distribution keeps its original weights, including zeros.
+}
+\examples{
+# Compare two assessments of the same three scenarios
+base_case <- as_ffp(c(0.20, 0.60, 0.20))
+stress <- as_ffp(c(0.50, 0.40, 0.10))
+
+bind_probs(base_case = base_case, stress = stress)
+
+# A Brazilian importer pays for oil in US dollars.
+# How likely is a cost increase of more than 10\% in local currency?
+# Hypothetical monthly changes, ordered from oldest to newest
+oil_usd <- c(-0.06, 0.04, -0.03, 0.08, -0.02, 0.12)
+usd_brl <- c(0.02, -0.01, 0.05, 0.04, 0.01, -0.01)
+cost_brl <- (1 + oil_usd) * (1 + usd_brl) - 1
+
+weights <- bind_probs(
+  uniform = as_ffp(rep(1 / 6, 6)),
+  recent = exp_decay(cost_brl, lambda = log(2) / 2),
+  oil_up = crisp(cost_brl, oil_usd > 0)
+)
+
+# Compare equal weights, a two-month half-life, and rising oil prices
+weights |>
+  dplyr::group_by(distribution) |>
+  dplyr::summarise(
+    prob_cost_spike = sum(probability[cost_brl[scenario] > 0.10])
+  )
+
+# Under uniform weights, two of six scenarios exceed the threshold.
+# Conditional on rising oil prices, 2/3 do.
+}
+\seealso{
+\code{\link[=as_ffp]{as_ffp()}}, \code{\link[=exp_decay]{exp_decay()}}, \code{\link[=crisp]{crisp()}}, \code{\link[=ffp_probabilities]{ffp_probabilities()}}
 }

@@ -126,7 +126,7 @@ kernel_entropy.data.frame <- function(x, mean, sigma = NULL) {
 #'
 #'   slow <- 0.0055
 #'   fast <- 0.0166
-#'   ret <- diff(log(EuStockMarkets))
+#'   ret <- diff(log(EuStockMarkets[ , 3:4]))
 #'
 #'   dd <- double_decay(ret, slow, fast)
 #'   dd

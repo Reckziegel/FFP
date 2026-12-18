@@ -1,38 +1,95 @@
-# data <- stats::runif(20)
-# index <- seq(Sys.Date(), Sys.Date() + 9, "day")
-# # data numeric
-# data_dbl <- data
-# # matrix data
-# data_mtx <- matrix(data, ncol = 2)
-# # data xts
-# data_xts <- xts::xts(matrix(data, ncol = 2), order.by = index)
-# # data data.frame
-# data_df <- data.frame(matrix(data, ncol = 2))
-# # data tbl
-# data_tbl <- tibble::tibble(index = index, a = data[1:10], b = data[11:20])
-#
-# test_that("check_input objects into a matrix", {
-#   # dbl
-#   expect_type(check_input(data_dbl), "double")
-#   expect_length(check_input(data_tbl), 20L)
-#   # mtx
-#   expect_type(check_input(data_mtx), "double")
-#   expect_equal(nrow(check_input(data_mtx)), 10L)
-#   expect_equal(ncol(check_input(data_mtx)), 2L)
-#   # xts
-#   expect_type(check_input(data_xts), "double")
-#   expect_equal(nrow(check_input(data_xts)), 10L)
-#   expect_equal(ncol(check_input(data_xts)), 2L)
-#   # data.frame
-#   expect_type(check_input(data_df), "double")
-#   expect_equal(nrow(check_input(data_df)), 10L)
-#   expect_equal(ncol(check_input(data_df)), 2L)
-#   # tbl
-#   expect_type(check_input(data_tbl), "double")
-#   expect_equal(nrow(check_input(data_tbl)), 10L)
-#   expect_equal(ncol(check_input(data_tbl)), 2L)
-# })
-#
-# test_that("ts throws and error", {
-#   expect_error(check_input(AirPassengers))
-# })
+test_that("check_input converts numeric vectors to one-column matrices", {
+  expect_identical(
+    check_input(1:3),
+    matrix(1:3, ncol = 1L)
+  )
+
+  x <- c(-0.02, 0.01, 0.03)
+
+  expect_identical(
+    check_input(x),
+    matrix(x, ncol = 1L)
+  )
+})
+
+
+test_that("check_input preserves matrix values and dimension names", {
+  x <- cbind(
+    equity = c(-2, 1, 3),
+    bonds = c(1, 0, -1)
+  )
+
+  expect_identical(
+    check_input(x),
+    x
+  )
+})
+
+
+test_that("check_input keeps numeric tibble columns in their original order", {
+  x <- tibble::tibble(
+    date = as.Date("2026-01-01") + 0:2,
+    equity = c(-2, 1, 3),
+    regime = c("stress", "neutral", "growth"),
+    bonds = c(1, 0, -1)
+  )
+
+  expected <- cbind(
+    equity = x$equity,
+    bonds = x$bonds
+  )
+
+  expect_identical(
+    check_input(x),
+    expected
+  )
+})
+
+
+test_that("check_input converts xts observations to a matrix", {
+  skip_if_not_installed("xts")
+
+  values <- cbind(
+    equity = c(-2, 1, 3),
+    bonds = c(1, 0, -1)
+  )
+
+  dates <- as.Date("2026-01-01") + 0:2
+
+  x <- xts::xts(
+    values,
+    order.by = dates
+  )
+
+  expect_identical(
+    check_input(x),
+    as.matrix(x)
+  )
+})
+
+
+test_that("check_input rejects unsupported classes", {
+  expect_error(
+    check_input(stats::ts(1:3)),
+    "ts"
+  )
+
+  expect_error(
+    check_input(list(1, 2)),
+    "list"
+  )
+})
+
+
+test_that("legacy marginal views accept integer target samples", {
+  view <- view_on_marginal_distribution(
+    x = matrix(0:4, ncol = 1L),
+    simul = 1:3,
+    p = c(0.25, 0.50, 0.25)
+  )
+
+  expect_equal(
+    as.double(view$beq),
+    c(2, 4.5)
+  )
+})

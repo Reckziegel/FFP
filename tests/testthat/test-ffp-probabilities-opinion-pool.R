@@ -1,345 +1,102 @@
-# Helpers -----------------------------------------------------------------
-
 make_probability_path_test_fit <- function(with_index = FALSE) {
+  scenarios <- data.frame(x = c(-1, 0, 1, 2))
+
   if (with_index) {
-    scenarios <- data.frame(
-      date = as.Date("2026-01-01") + 0:3,
-      x = c(-1, 0, 1, 2)
-    )
-  } else {
-    scenarios <- data.frame(
-      x = c(-1, 0, 1, 2)
-    )
+    scenarios$date <- as.Date("2026-01-01") + 0:3
   }
 
   ffp_model(scenarios) |>
-    ffp_prior(
-      prior_uniform()
-    ) |>
-    ffp_view(
-      view_mean(
-        x,
-        target = 1
-      )
-    ) |>
+    ffp_prior(prior_uniform()) |>
+    ffp_view(view_mean(x, target = 1)) |>
     ffp_fit()
 }
 
 
-# Full-confidence fit -----------------------------------------------------
-
-test_that("ffp probabilities expose the full-confidence probability path", {
+test_that("pooling fills the posterior without changing the table structure", {
   fit <- make_probability_path_test_fit()
+  before <- ffp_probabilities(fit = fit)
 
-  probabilities <- ffp_probabilities(fit)
+  pooled <- ffp_opinion_pooling(fit, confidence = 0.40)
+  after <- ffp_probabilities(fit = pooled)
 
-  expect_s3_class(
-    probabilities,
-    "tbl_df"
-  )
+  columns <- c("scenario", "index", "prior", "full_confidence", "posterior")
+  unchanged <- c("scenario", "index", "prior", "full_confidence")
 
-  expect_identical(
-    names(probabilities),
-    c(
-      "scenario",
-      "index",
-      "prior",
-      "full_confidence",
-      "difference"
-    )
-  )
+  expect_s3_class(before, "tbl_df")
+  expect_s3_class(after, "tbl_df")
+  expect_named(before, columns)
+  expect_named(after, columns)
+  expect_identical(dim(before), c(4L, 5L))
+  expect_identical(dim(after), dim(before))
 
-  expect_identical(
-    probabilities$scenario,
-    seq_len(fit$n_scenarios)
-  )
+  expect_identical(before$scenario, 1:4)
+  expect_identical(before$index, rep(NA_real_, 4L))
+  expect_identical(before$prior, as.double(fit$prior))
+  expect_identical(before$full_confidence, as.double(fit$posterior))
+  expect_identical(before$posterior, rep(NA_real_, 4L))
 
-  expect_identical(
-    probabilities$prior,
-    fit$prior
-  )
+  expect_identical(after[unchanged], before[unchanged])
+  expect_identical(after$posterior, as.double(pooled$posterior))
+  expect_false(anyNA(after$posterior))
 
-  expect_identical(
-    probabilities$full_confidence,
-    fit$posterior
-  )
-
-  expect_identical(
-    probabilities$difference,
-    fit$posterior - fit$prior
-  )
+  expect_identical(ffp_probabilities(fit), before)
+  expect_identical(pooled$fit, fit)
 })
 
 
-test_that("full-confidence probability output has exactly five columns", {
-  fit <- make_probability_path_test_fit()
+test_that("pooling preserves the original dates in scenario order", {
+  fit <- make_probability_path_test_fit(with_index = TRUE)
+  pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
 
-  probabilities <- ffp_probabilities(fit)
+  dates <- as.Date("2026-01-01") + 0:3
 
-  expect_identical(
-    ncol(probabilities),
-    5L
-  )
-
-  expect_false(
-    "posterior" %in% names(probabilities)
-  )
+  expect_identical(ffp_probabilities(fit)$index, dates)
+  expect_identical(ffp_probabilities(pooled)$index, dates)
 })
 
 
-# Opinion pooling ---------------------------------------------------------
-
-test_that("opinion pooling appends posterior to the probability path", {
+test_that("confidence limits recover the prior and full-confidence probabilities", {
   fit <- make_probability_path_test_fit()
+  before <- ffp_probabilities(fit)
 
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0.40
-  )
+  zero <- ffp_opinion_pooling(fit, confidence = 0) |>
+    ffp_probabilities()
 
-  probabilities <- ffp_probabilities(pooled)
+  one <- ffp_opinion_pooling(fit, confidence = 1) |>
+    ffp_probabilities()
 
-  expect_identical(
-    names(probabilities),
-    c(
-      "scenario",
-      "index",
-      "prior",
-      "full_confidence",
-      "difference",
-      "posterior"
-    )
-  )
-
-  expect_identical(
-    ncol(probabilities),
-    6L
-  )
+  expect_identical(zero$posterior, before$prior)
+  expect_identical(zero$full_confidence, before$full_confidence)
+  expect_identical(one$posterior, before$full_confidence)
+  expect_identical(one$prior, before$prior)
 })
 
 
-test_that("opinion pooling preserves the fitted probability columns", {
+test_that("confidence scales each scenario's probability change", {
   fit <- make_probability_path_test_fit()
-
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0.40
-  )
-
-  fit_probabilities <- ffp_probabilities(fit)
-  pooled_probabilities <- ffp_probabilities(pooled)
-
-  expect_identical(
-    pooled_probabilities[
-      names(fit_probabilities)
-    ],
-    fit_probabilities
-  )
-})
-
-
-test_that("opinion-pool posterior matches the pooled distribution", {
-  fit <- make_probability_path_test_fit()
-
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0.40
-  )
-
-  probabilities <- ffp_probabilities(pooled)
-
-  expect_identical(
-    probabilities$posterior,
-    pooled$posterior
-  )
-})
-
-
-test_that("difference keeps its full-confidence meaning after pooling", {
-  fit <- make_probability_path_test_fit()
-
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0.25
-  )
-
-  fit_probabilities <- ffp_probabilities(fit)
-  pooled_probabilities <- ffp_probabilities(pooled)
-
-  expect_identical(
-    pooled_probabilities$difference,
-    fit_probabilities$difference
-  )
-
-  expect_identical(
-    pooled_probabilities$difference,
-    pooled$full_confidence_posterior - pooled$prior
-  )
-})
-
-
-# Confidence limits -------------------------------------------------------
-
-test_that("confidence zero appends the prior as posterior", {
-  fit <- make_probability_path_test_fit()
-
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0
-  )
-
-  probabilities <- ffp_probabilities(pooled)
-
-  expect_identical(
-    probabilities$posterior,
-    probabilities$prior
-  )
-
-  expect_identical(
-    probabilities$full_confidence,
-    fit$posterior
-  )
-})
-
-
-test_that("confidence one appends full confidence as posterior", {
-  fit <- make_probability_path_test_fit()
-
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 1
-  )
-
-  probabilities <- ffp_probabilities(pooled)
-
-  expect_identical(
-    probabilities$posterior,
-    probabilities$full_confidence
-  )
-})
-
-
-test_that("partial-confidence posterior follows opinion pooling", {
-  fit <- make_probability_path_test_fit()
-
+  before <- ffp_probabilities(fit)
   confidence <- 0.35
 
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = confidence
-  )
+  after <- ffp_opinion_pooling(fit, confidence = confidence) |>
+    ffp_probabilities()
 
-  probabilities <- ffp_probabilities(pooled)
+  full_change <- before$full_confidence - before$prior
+  pooled_change <- after$posterior - before$prior
 
-  expected <- probabilities$prior +
-    confidence *
-    (
-      probabilities$full_confidence -
-        probabilities$prior
-    )
-
-  expect_equal(
-    probabilities$posterior,
-    expected,
-    tolerance = 1e-15
-  )
+  expect_true(any(abs(full_change) > 1e-8))
+  expect_equal(pooled_change, confidence * full_change, tolerance = 1e-12)
 })
 
 
-# Scenario index ----------------------------------------------------------
-
-test_that("probability path preserves the original scenario index", {
-  fit <- make_probability_path_test_fit(
-    with_index = TRUE
-  )
-
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0.60
-  )
-
-  fit_probabilities <- ffp_probabilities(fit)
-  pooled_probabilities <- ffp_probabilities(pooled)
-
-  expect_s3_class(
-    fit_probabilities$index,
-    "Date"
-  )
-
-  expect_identical(
-    fit_probabilities$index,
-    fit$model$metadata$index
-  )
-
-  expect_identical(
-    pooled_probabilities$index,
-    fit_probabilities$index
-  )
-})
-
-
-test_that("probability path uses double NA when no index exists", {
+test_that("ffp_probabilities() rejects a partially missing pooled posterior", {
   fit <- make_probability_path_test_fit()
+  pooled <- ffp_opinion_pooling(fit, confidence = 0.40)
+  pooled$posterior[1] <- NA_real_
 
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0.60
-  )
-
-  fit_probabilities <- ffp_probabilities(fit)
-  pooled_probabilities <- ffp_probabilities(pooled)
-
-  expect_type(
-    fit_probabilities$index,
-    "double"
-  )
-
-  expect_true(
-    all(is.na(fit_probabilities$index))
-  )
-
-  expect_identical(
-    pooled_probabilities$index,
-    fit_probabilities$index
-  )
+  expect_error(ffp_probabilities(pooled), class = "ffp_error_invalid_opinion_pool")
 })
 
 
-# Dispatch ---------------------------------------------------------------
-
-test_that("ffp_probabilities() supports the existing named argument", {
-  fit <- make_probability_path_test_fit()
-
-  fit_probabilities <- ffp_probabilities(
-    fit = fit
-  )
-
-  pooled <- ffp_opinion_pooling(
-    fit,
-    confidence = 0.50
-  )
-
-  pooled_probabilities <- ffp_probabilities(
-    fit = pooled
-  )
-
-  expect_identical(
-    fit_probabilities$full_confidence,
-    fit$posterior
-  )
-
-  expect_identical(
-    pooled_probabilities$posterior,
-    pooled$posterior
-  )
-})
-
-
-test_that("ffp_probabilities() retains invalid-fit validation", {
-  expect_error(
-    ffp_probabilities(
-      list()
-    ),
-    class = "ffp_error_invalid_fit"
-  )
+test_that("ffp_probabilities() rejects unsupported objects", {
+  expect_error(ffp_probabilities(list()), class = "ffp_error_invalid_fit")
 })

@@ -131,8 +131,9 @@
 #'   geom_hline(yintercept = 4, linetype = "dashed", color = "grey60") +
 #'   geom_line(linewidth = 1.1, color = "#2563EB") +
 #'   geom_point(
-#'     data = filter(confidence_path, confidence %in% c(0, 0.5, 1)),
-#'     size = 3, color = "#1E3A8A") +
+#'     data = dplyr::filter(confidence_path, confidence %in% c(0, 0.5, 1)),
+#'     size = 3, color = "#1E3A8A"
+#'   ) +
 #'   scale_x_continuous(labels = scales::label_percent()) +
 #'   scale_y_continuous(breaks = seq(2.5, 4, by = 0.25)) +
 #'   labs(

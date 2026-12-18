@@ -72,7 +72,9 @@ make_kernel_entropy <- function(x, mean, sigma) {
 #' @keywords internal
 make_double_decay <- function(x, decay_low, decay_high) {
   moments <- DoubleDecay(x = x, decay_low = decay_low, decay_high = decay_high)
-  fit_to_moments(X = x, m = moments$m, S = moments$s) |>
+  control <- entropy_solver_control(relative_tolerance = 1e-8)
+
+  fit_to_moments(X = x, m = moments$m, S = moments$s, control = control) |>
     as.double()
 }
 

@@ -1,34 +1,30 @@
 #' Summary Statistics for Empirical Distributions
 #'
-#' Computes marginal distribution statistics under flexible probabilities.
+#' Compute weighted moments and lower-tail risk measures for each variable.
 #'
-#' `empirical_stats()` is the compatibility interface for the original FFP API.
-#' The statistics are computed using the FFP 2.0 distributional core.
+#' @param x A numeric vector, matrix, time series, or data frame of scenarios.
+#' @param p An `ffp` object with one probability per scenario.
+#' @param level A single number strictly between 0 and 1. This is the
+#'   lower-tail probability, equivalent to `tail_prob` in [ffp_risk()].
 #'
-#' @param x A time series or tabular object defining the scenario distribution.
-#' @param p An object of class `ffp`.
-#' @param level A single number strictly between 0 and 1 defining the
-#'   lower-tail probability used for Value-at-Risk and Expected Shortfall.
+#' @details
+#' As in [ffp_stats()], `excess_kurtosis` is zero for a normal distribution.
+#' For a distribution concentrated at a single value, skewness and
+#' excess kurtosis are undefined and reported as `NA_real_`.
 #'
-#' @return A tibble with one row per variable and the columns:
+#' Value at Risk and Expected Shortfall follow the loss convention of
+#' [ffp_risk()]. Expected Shortfall uses exactly the requested tail mass.
 #'
-#' - `variable`: variable name;
-#' - `mean`: probability-weighted mean;
-#' - `sd`: probability-weighted standard deviation;
-#' - `skewness`: probability-weighted skewness;
-#' - `kurtosis`: probability-weighted kurtosis;
-#' - `value_at_risk`: lower-tail quantile reported using a loss convention;
-#' - `expected_shortfall`: lower-tail expected shortfall reported using a
-#'   loss convention.
+#' @return A tibble with one row per variable and seven columns:
+#'   `variable`, `mean`, `sd`, `skewness`, `excess_kurtosis`, `value_at_risk`,
+#'   and `expected_shortfall`.
 #'
 #' @export
 #'
 #' @examples
 #' ret <- diff(log(EuStockMarkets))
-#'
 #' p <- exp_decay(ret, lambda = 0.015)
-#'
-#' empirical_stats(x = ret,p = p)
+#' empirical_stats(ret, p, level = 0.05)
 empirical_stats <- function(x, p, level = 0.01) {
   UseMethod("empirical_stats", x)
 }
@@ -92,27 +88,24 @@ empirical_stats.tbl_df <- function(x, p, level = 0.01) {
 
 
 legacy_empirical_stats <- function(x, p, level) {
-
   if (!is_ffp(p)) {
-    cli::cli_abort(
-      "{.arg p} must be an {.cls ffp} object."
-    )
+    cli::cli_abort("{.arg p} must be an {.cls ffp} object.")
   }
 
-  level <- ffp_stats_validate_prob(level)
+  tail_prob <- ffp_risk_validate_tail_prob(level)
+  x <- ffp_stats_prepare_data(x)
+  p <- ffp_stats_prepare_probabilities(p, n_scenarios = nrow(x))
 
-  statistics <- ffp_stats(x = x, p = p, prob = level)$statistics
+  stats <- ffp_stats_compute(x, p)
+  risk <- ffp_risk_compute(x, p, tail_prob = tail_prob)
 
-  dplyr::transmute(
-    statistics,
-    variable = .data$variable,
-    mean     = .data$mean,
-    sd       = .data$sd,
-    skewness = .data$skewness,
-    kurtosis = .data$kurtosis,
-    value_at_risk      = -.data$quantile,
-    expected_shortfall = -.data$expected_shortfall
+  tibble::tibble(
+    variable = stats$variable,
+    mean = stats$mean,
+    sd = stats$sd,
+    skewness = stats$skewness,
+    excess_kurtosis = stats$excess_kurtosis,
+    value_at_risk = risk$value_at_risk,
+    expected_shortfall = risk$expected_shortfall
   )
 }
-
-

@@ -61,24 +61,25 @@ check_input.default <- function(x) {
 }
 
 #' @rdname check_input
+#' @exportS3Method
 check_input.numeric <- function(x) as.matrix(x)
-#' @exportS3Method
+
 
 #' @rdname check_input
+#' @exportS3Method
 check_input.double <- function(x) as.matrix(x)
-#' @exportS3Method
 
 #' @rdname check_input
+#' @exportS3Method
 check_input.matrix <- function(x) x
-#' @exportS3Method
 
 #' @rdname check_input
+#' @exportS3Method
 check_input.xts <- function(x) as.matrix(x)
-#' @exportS3Method
 
 #' @rdname check_input
-check_input.tbl_df <- function(x) tbl_to_mtx(x)
 #' @exportS3Method
+check_input.tbl_df <- function(x) tbl_to_mtx(x)
 
 
 

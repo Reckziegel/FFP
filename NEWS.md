@@ -1,5 +1,29 @@
 # ffp (development version)
 
+# ffp 1.0.0
+
+## Breaking changes
+
+* `ffp_moments()` now computes the covariance matrix of the scenario
+  distribution without a degrees-of-freedom correction. The result is
+  consistent with `stats::cov.wt()` using `method = "ML"`.
+
+* `empirical_stats()` now returns one row per variable, with separate
+  columns for each statistic. Kurtosis is reported as excess kurtosis,
+  consistently with `ffp_stats()`.
+
+* `bind_probs()` now returns a tibble with the columns `scenario`,
+  `distribution`, and `probability`. Named inputs provide explicit
+  distribution labels.
+
+* `new_ffp()` and `fit_to_moments()` are now internal functions.
+  Use `ffp()` or `as_ffp()` to construct probability distributions.
+
+## Numerical improvements
+
+* Expected Shortfall now uses exactly the requested lower-tail probability
+  mass, including partial probability mass at the quantile when necessary.
+
 # ffp 0.2.2
 
 * Added `relative_entropy()` to compute the relative entropy between two distributions;

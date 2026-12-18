@@ -28,37 +28,31 @@ empirical_stats(x, p, level = 0.01)
 \method{empirical_stats}{tbl_df}(x, p, level = 0.01)
 }
 \arguments{
-\item{x}{A time series or tabular object defining the scenario distribution.}
+\item{x}{A numeric vector, matrix, time series, or data frame of scenarios.}
 
-\item{p}{An object of class \code{ffp}.}
+\item{p}{An \code{ffp} object with one probability per scenario.}
 
-\item{level}{A single number strictly between 0 and 1 defining the
-lower-tail probability used for Value-at-Risk and Expected Shortfall.}
+\item{level}{A single number strictly between 0 and 1. This is the
+lower-tail probability, equivalent to \code{tail_prob} in \code{\link[=ffp_risk]{ffp_risk()}}.}
 }
 \value{
-A tibble with one row per variable and the columns:
-\itemize{
-\item \code{variable}: variable name;
-\item \code{mean}: probability-weighted mean;
-\item \code{sd}: probability-weighted standard deviation;
-\item \code{skewness}: probability-weighted skewness;
-\item \code{kurtosis}: probability-weighted kurtosis;
-\item \code{value_at_risk}: lower-tail quantile reported using a loss convention;
-\item \code{expected_shortfall}: lower-tail expected shortfall reported using a
-loss convention.
-}
+A tibble with one row per variable and seven columns:
+\code{variable}, \code{mean}, \code{sd}, \code{skewness}, \code{excess_kurtosis}, \code{value_at_risk},
+and \code{expected_shortfall}.
 }
 \description{
-Computes marginal distribution statistics under flexible probabilities.
+Compute weighted moments and lower-tail risk measures for each variable.
 }
 \details{
-\code{empirical_stats()} is the compatibility interface for the original FFP API.
-The statistics are computed using the FFP 2.0 distributional core.
+As in \code{\link[=ffp_stats]{ffp_stats()}}, \code{excess_kurtosis} is zero for a normal distribution.
+For a distribution concentrated at a single value, skewness and
+excess kurtosis are undefined and reported as \code{NA_real_}.
+
+Value at Risk and Expected Shortfall follow the loss convention of
+\code{\link[=ffp_risk]{ffp_risk()}}. Expected Shortfall uses exactly the requested tail mass.
 }
 \examples{
 ret <- diff(log(EuStockMarkets))
-
 p <- exp_decay(ret, lambda = 0.015)
-
-empirical_stats(x = ret,p = p)
+empirical_stats(ret, p, level = 0.05)
 }

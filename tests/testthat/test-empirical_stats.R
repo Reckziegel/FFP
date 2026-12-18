@@ -1,384 +1,177 @@
-ret_ts <- diff(
-  log(EuStockMarkets)
-)
-
-ret_mtx <- matrix(
-  ret_ts,
-  ncol = 4,
-  dimnames = list(
-    NULL,
-    colnames(ret_ts)
-  )
-)
-
-ret_xts <- xts::xts(
-  ret_mtx,
-  order.by = Sys.Date() + seq_len(nrow(ret_mtx))
-)
-
-ret_df <- as.data.frame(
-  ret_ts
-)
-
-ret_tbl <- tibble::as_tibble(
-  ret_ts
-)
-
-p_ts <- exp_decay(
-  ret_ts,
-  0.001
-)
-
-p_mtx <- exp_decay(
-  ret_mtx,
-  0.001
-)
-
-p_xts <- exp_decay(
-  ret_xts,
-  0.001
-)
-
-p_df <- exp_decay(
-  ret_df,
-  0.001
-)
-
-p_tbl <- exp_decay(
-  ret_tbl,
-  0.001
-)
+ret_ts <- diff(log(EuStockMarkets))
+ret_mtx <- matrix(ret_ts, ncol = 4L, dimnames = list(NULL, colnames(ret_ts)))
+p_mtx <- exp_decay(ret_mtx, lambda = 0.001)
 
 
 test_that("empirical_stats returns one row per variable", {
-  result <- empirical_stats(
-    x = ret_mtx,
-    p = p_mtx,
-    level = 0.05
-  )
+  result <- empirical_stats(ret_mtx, p_mtx, level = 0.05)
 
-  expect_s3_class(
-    result,
-    "tbl_df"
-  )
-
-  expect_identical(
-    nrow(result),
-    4L
-  )
-
-  expect_identical(
-    ncol(result),
-    7L
-  )
+  expect_s3_class(result, "tbl_df")
+  expect_identical(dim(result), c(4L, 7L))
 
   expect_named(
     result,
     c(
-      "variable",
-      "mean",
-      "sd",
-      "skewness",
-      "kurtosis",
-      "value_at_risk",
-      "expected_shortfall"
+      "variable", "mean", "sd", "skewness", "excess_kurtosis",
+      "value_at_risk", "expected_shortfall"
     )
   )
 
-  expect_identical(
-    result$variable,
-    colnames(ret_mtx)
-  )
+  expect_identical(result$variable, colnames(ret_mtx))
 })
 
 
-test_that("empirical_stats supports legacy input classes", {
+test_that("legacy input classes give the same statistics", {
   inputs <- list(
-    ts = list(
-      x = ret_ts,
-      p = p_ts
-    ),
-    matrix = list(
-      x = ret_mtx,
-      p = p_mtx
-    ),
-    xts = list(
-      x = ret_xts,
-      p = p_xts
-    ),
-    data_frame = list(
-      x = ret_df,
-      p = p_df
-    ),
-    tibble = list(
-      x = ret_tbl,
-      p = p_tbl
-    )
+    ret_ts,
+    as.data.frame(ret_ts),
+    tibble::as_tibble(ret_ts)
   )
 
-  for (input in inputs) {
-    result <- empirical_stats(
-      x = input$x,
-      p = input$p,
-      level = 0.05
-    )
+  expected <- empirical_stats(ret_mtx, p_mtx)
 
-    expect_s3_class(
-      result,
-      "tbl_df"
-    )
+  purrr::walk(inputs, function(x) {
+    p <- exp_decay(x, lambda = 0.001)
 
-    expect_identical(
-      nrow(result),
-      4L
+    expect_equal(
+      empirical_stats(x, p),
+      expected
     )
-
-    expect_identical(
-      ncol(result),
-      7L
-    )
-  }
+  })
 })
 
 
-test_that("empirical_stats supports univariate distributions", {
-  result <- empirical_stats(
-    x = ret_mtx[, 1],
-    p = p_mtx,
-    level = 0.05
-  )
+test_that("empirical_stats supports xts inputs", {
+  skip_if_not_installed("xts")
 
-  expect_identical(
-    nrow(result),
-    1L
-  )
+  dates <- as.Date("2000-01-01") + seq_len(nrow(ret_mtx))
+  x <- xts::xts(ret_mtx, order.by = dates)
+  p <- exp_decay(x, lambda = 0.001)
 
-  expect_identical(
-    result$variable,
-    "x"
-  )
-
-  expect_true(
-    all(
-      is.finite(
-        unlist(
-          result[
-            setdiff(
-              names(result),
-              "variable"
-            )
-          ]
-        )
-      )
-    )
+  expect_equal(
+    empirical_stats(x, p),
+    empirical_stats(ret_mtx, p_mtx)
   )
 })
 
 
-test_that("empirical_stats delegates marginal statistics to ffp_stats", {
-  result <- empirical_stats(
-    x = ret_mtx,
-    p = p_mtx,
-    level = 0.05
-  )
+test_that("empirical_stats agrees with the modern statistics and risk APIs", {
+  result <- empirical_stats(ret_mtx, p_mtx, level = 0.05)
 
-  expected <- ffp_stats(
-    x = ret_mtx,
-    p = p_mtx,
-    prob = 0.05
-  )$statistics
-
-  expect_equal(
-    result$mean,
-    expected$mean
-  )
-
-  expect_equal(
-    result$sd,
-    expected$sd
-  )
-
-  expect_equal(
-    result$skewness,
-    expected$skewness
-  )
-
-  expect_equal(
-    result$kurtosis,
-    expected$kurtosis
-  )
-})
-
-
-test_that("empirical_stats uses the FFP 2.0 loss convention", {
-  x <- c(
-    -3,
-    -1,
-    2
-  )
-
-  p <- as_ffp(
-    c(
-      0.1,
-      0.4,
-      0.5
-    )
-  )
-
-  result <- empirical_stats(
-    x = x,
-    p = p,
-    level = 0.25
+  stats <- ffp_stats(
+    ret_mtx,
+    p = p_mtx
   )
 
   risk <- ffp_risk(
-    x = x,
-    p = p,
-    confidence = 0.75
-  )$risk
-
-  expect_equal(
-    result$value_at_risk,
-    risk$value_at_risk
+    ret_mtx,
+    p = p_mtx,
+    tail_prob = 0.05
   )
 
-  expect_equal(
-    result$expected_shortfall,
-    risk$expected_shortfall
-  )
+  expect_equal(result$mean, stats$mean)
+  expect_equal(result$sd, stats$sd)
+  expect_equal(result$skewness, stats$skewness)
+  expect_equal(result$excess_kurtosis, stats$excess_kurtosis)
+  expect_equal(result$value_at_risk, risk$value_at_risk)
+  expect_equal(result$expected_shortfall, risk$expected_shortfall)
 })
 
 
-test_that("empirical_stats uses exactly the requested tail mass", {
-  x <- c(
-    -10,
-    -2,
-    1,
-    3
-  )
+test_that("weighted moments ignore zero mass and preserve excess kurtosis", {
+  x <- c(-100, -1, 3)
+  p <- as_ffp(c(0, 0.75, 0.25))
 
-  p <- as_ffp(
-    c(
-      0.05,
-      0.35,
-      0.30,
-      0.30
-    )
-  )
+  result <- empirical_stats(x, p)
 
+  expect_identical(result$variable, "x")
+  expect_equal(result$mean, 0)
+  expect_equal(result$sd, sqrt(3))
+  expect_equal(result$skewness, 2 / sqrt(3))
+  expect_equal(result$excess_kurtosis, -2 / 3)
+  expect_equal(result$value_at_risk, 1)
+  expect_equal(result$expected_shortfall, 1)
+})
+
+
+test_that("a point mass has undefined standardized moments", {
   result <- empirical_stats(
-    x = x,
-    p = p,
-    level = 0.20
+    c(-5, 2),
+    as_ffp(c(0, 1))
   )
 
-  expected_shortfall <- -(
-    -10 * 0.05 +
-      -2 * 0.15
-  ) / 0.20
-
-  expect_equal(
-    result$value_at_risk,
-    2
-  )
-
-  expect_equal(
-    result$expected_shortfall,
-    expected_shortfall
-  )
+  expect_equal(result$mean, 2)
+  expect_equal(result$sd, 0)
+  expect_identical(result$skewness, NA_real_)
+  expect_identical(result$excess_kurtosis, NA_real_)
+  expect_equal(result$value_at_risk, -2)
+  expect_equal(result$expected_shortfall, -2)
 })
 
 
-test_that("empirical_stats tail level changes the risk measures", {
-  level_001 <- empirical_stats(
-    ret_mtx[, 1],
-    p_mtx,
-    level = 0.01
-  )
+test_that("expected shortfall uses only the required mass at the quantile", {
+  x <- c(-10, -2, 1, 3)
+  p <- as_ffp(c(0.05, 0.35, 0.30, 0.30))
 
-  level_005 <- empirical_stats(
-    ret_mtx[, 1],
-    p_mtx,
-    level = 0.05
-  )
+  result <- empirical_stats(x, p, level = 0.20)
 
-  level_010 <- empirical_stats(
-    ret_mtx[, 1],
-    p_mtx,
-    level = 0.10
-  )
-
-  expect_gte(
-    level_001$value_at_risk,
-    level_005$value_at_risk
-  )
-
-  expect_gte(
-    level_005$value_at_risk,
-    level_010$value_at_risk
-  )
+  expect_equal(result$value_at_risk, 2)
+  expect_equal(result$expected_shortfall, 4)
 })
 
 
-test_that("empirical_stats requires an ffp probability distribution", {
+test_that("level controls lower-tail risk and defaults to one percent", {
+  x <- c(-10, -2, 1)
+  p <- as_ffp(c(0.01, 0.04, 0.95))
+
+  expect_equal(
+    empirical_stats(x, p),
+    empirical_stats(x, p, level = 0.01)
+  )
+
+  expect_equal(empirical_stats(x, p)$value_at_risk, 10)
+  expect_equal(empirical_stats(x, p, level = 0.05)$value_at_risk, 2)
+  expect_equal(empirical_stats(x, p, level = 0.10)$value_at_risk, -1)
+})
+
+
+test_that("empirical_stats requires matching ffp probabilities", {
   expect_error(
-    empirical_stats(
-      ret_mtx[, 1],
-      as.double(p_mtx)
-    ),
+    empirical_stats(ret_mtx, as.double(p_mtx)),
     "must be an"
   )
-})
 
-
-test_that("empirical_stats validates scenario and probability sizes", {
   expect_error(
-    empirical_stats(
-      EuStockMarkets,
-      p_ts
-    ),
+    empirical_stats(EuStockMarkets, p_mtx),
     "same number"
   )
 })
 
 
-test_that("empirical_stats validates tail probability", {
+test_that("empirical_stats validates the lower-tail probability", {
+  x <- c(-1, 1)
+  p <- as_ffp(c(0.5, 0.5))
+
   expect_error(
-    empirical_stats(
-      ret_mtx[, 1],
-      p_mtx,
-      level = 0
-    ),
+    empirical_stats(x, p, level = 0),
     "strictly between 0 and 1"
   )
 
   expect_error(
-    empirical_stats(
-      ret_mtx[, 1],
-      p_mtx,
-      level = 1
-    ),
+    empirical_stats(x, p, level = 1),
     "strictly between 0 and 1"
   )
 
-  expect_error(
-    empirical_stats(
-      ret_mtx[, 1],
-      p_mtx,
-      level = c(
-        0.02,
-        0.05
-      )
-    ),
-    "single finite number"
-  )
+  purrr::walk(list(NA_real_, Inf, c(0.02, 0.05), matrix(0.01)), function(level) {
+    expect_error(
+      empirical_stats(x, p, level = level),
+      "single finite number"
+    )
+  })
+})
 
-  expect_error(
-    empirical_stats(
-      ret_mtx[, 1],
-      p_mtx,
-      level = matrix(0.01)
-    ),
-    "single finite number"
-  )
+test_that("a standardized fourth moment of three gives zero excess kurtosis", {
+  p <- as_ffp(c(1, 4, 1) / 6)
+  result <- empirical_stats(c(-1, 0, 1), p)
+  expect_equal(result$excess_kurtosis, 0, tolerance = 1e-12)
 })

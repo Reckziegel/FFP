@@ -16,9 +16,10 @@ test_that("entropy_solver_control() creates valid defaults", {
   control <- entropy_solver_control()
 
   expect_identical(control$max_iterations, 10000L)
-  expect_equal(control$relative_tolerance, 1e-10)
-  expect_equal(control$gradient_tolerance, 1e-10)
-  expect_equal(control$constraint_tolerance, 1e-8)
+  expect_identical(control$relative_tolerance, 1e-12)
+  expect_identical(control$gradient_tolerance, 1e-10)
+  expect_identical(control$constraint_tolerance, 1e-8)
+  expect_identical(control$refinement_iterations, 20L)
 })
 
 

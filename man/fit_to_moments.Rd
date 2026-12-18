@@ -4,7 +4,7 @@
 \alias{fit_to_moments}
 \title{Double-Decay Covariance Matrix by Entropy-Pooling}
 \usage{
-fit_to_moments(X, m, S)
+fit_to_moments(X, m, S, control = entropy_solver_control())
 }
 \arguments{
 \item{X}{A numeric matrix of size \verb{T x N} containing the scenario features.}
@@ -14,6 +14,8 @@ posterior means.}
 
 \item{S}{A numeric matrix of size \verb{N x N} containing the target posterior
 covariance matrix.}
+
+\item{control}{Numerical settings from \code{\link[=entropy_solver_control]{entropy_solver_control()}}.}
 }
 \value{
 A numeric vector containing the posterior probabilities.

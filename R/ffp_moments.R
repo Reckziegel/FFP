@@ -18,6 +18,16 @@
 #'   When `x` is an `ffp_fit` or `ffp_opinion_pool` object, probabilities
 #'   are obtained directly from the object and `p` must be omitted.
 #'
+#' @param cols <[tidy-select][dplyr::select]> Numeric scenario variables
+#'   to include in the calculation. Defaults to `everything()`, which
+#'   includes all numeric scenario variables. Supports selection by name,
+#'   position, ranges, and tidy selection helpers. The order of the
+#'   selected variables is preserved. Column positions refer to numeric
+#'   variables only. Selecting variables does not change the scenario
+#'   probabilities associated with the supplied object.
+#'
+#' @importFrom dplyr everything
+#'
 #' @details
 #' Let \eqn{\mathbf{x}_j} denote the joint realization of \eqn{N}
 #' variables in scenario \eqn{j}, and let \eqn{p_j} denote its
@@ -63,6 +73,27 @@
 #' Because probabilities are assigned to joint scenarios, a view on
 #' one variable can affect the expected values, variances, and
 #' covariances of other variables.
+#'
+#'
+#' @section Selecting scenario variables:
+#'
+#' A scenario distribution may contain both investable assets and
+#' economic variables used to express investment views or construct
+#' prior probabilities.
+#'
+#' The `cols` argument allows the user to calculate moments for a
+#' subset of these variables while retaining the probability distribution
+#' associated with the complete scenario model.
+#'
+#' For example, an investor may express a view on inflation and
+#' subsequently calculate the expected returns and covariance matrix
+#' of stocks and bonds using `cols = c(stocks, bonds)`.
+#'
+#' Selection takes place before the calculation of the moments and
+#' preserves the original ordering of the scenarios.
+#'
+#' At least one numeric variable must be selected.
+#'
 #'
 #' @section Portfolio construction:
 #'
@@ -126,32 +157,29 @@
 #' # Suppose a portfolio manager considers eight possible annual
 #' # return scenarios for nominal and inflation-linked bonds.
 #'
-#' returns <- data.frame(
-#'   nominal = c(11, 9, 7, 6, 5, 4, -1, -5),
-#'   linked = c(2, 4, 1, 6, -2, 3, 5, 9)
-#' ) / 100
-#'
-#' # Annual inflation associated with each return scenario
-#' inflation <- c(1.5, 2, 2.5, 3, 3.5, 4, 5.5, 7) / 100
+#' scenario <- data.frame(
+#'   nominal   = c(11, 9, 7, 6, 5, 4, -1, -5),
+#'   linked    = c(2, 4, 1, 6, -2, 3, 5, 9),
+#'   inflation = c(1.5, 2, 2.5, 3, 3.5, 4, 5.5, 7)
+#'   ) / 100
 #'
 #' # 1. Prior moments ---------------------------------------------------
 #'
 #' # Compute moments under equal probabilities
-#' prior <- ffp_moments(returns)
-#'
+#' prior <- ffp_moments(scenario, cols = c(nominal, linked))
 #' prior$mu
 #' prior$sigma
 #'
 #' # Alternatively, supply scenario probabilities directly
 #' p <- c(0.05, 0.10, 0.10, 0.15, 0.15, 0.15, 0.15, 0.15)
 #'
-#' ffp_moments(returns, p = p)
+#' ffp_moments(scenario, p = p)
 #'
 #' # 2. Incorporate inflation expectations -----------------------------
 #'
 #' # Under equal probabilities, inflation exceeds 5% in two
 #' # of the eight scenarios
-#' model <- ffp_model(returns) |>
+#' model <- ffp_model(scenario) |>
 #'   ffp_prior(prior_uniform())
 #'
 #' # Suppose the manager assigns a 50% probability to this event
@@ -164,8 +192,18 @@
 #' # Consider a confidence level of 50% in the inflation view
 #' pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 #'
-#' full_confidence <- ffp_moments(fit)
-#' confidence_weighted <- ffp_moments(pooled)
+#' # Extract moments for the investable assets only
+#' full_confidence <- ffp_moments(
+#'   fit,
+#'   cols = c(nominal, linked)
+#' )
+#' full_confidence
+#'
+#' confidence_weighted <- ffp_moments(
+#'   pooled,
+#'   cols = c(nominal, linked)
+#' )
+#' confidence_weighted
 #'
 #' # 3. Compare distribution moments -----------------------------------
 #'
@@ -266,13 +304,16 @@
 #'     panel.grid.minor = element_blank(),
 #'     plot.title = element_text(face = "bold")
 #'   )
-ffp_moments <- function(x, p = NULL) {
+ffp_moments <- function(x, p = NULL, cols = everything()) {
   UseMethod("ffp_moments", x)
 }
 
+
+# Default -----------------------------------------------------------------
+
 #' @rdname ffp_moments
 #' @export
-ffp_moments.default <- function(x, p = NULL) {
+ffp_moments.default <- function(x, p = NULL, cols = everything()) {
   cli::cli_abort(
     c(
       "x" = "{.fn ffp_moments} doesn't know how to deal with class {.cls {class(x)[[1L]]}}.",
@@ -284,60 +325,78 @@ ffp_moments.default <- function(x, p = NULL) {
   )
 }
 
+
+# Numeric -----------------------------------------------------------------
+
 #' @rdname ffp_moments
 #' @export
-ffp_moments.numeric <- function(x, p = NULL) {
-  ffp_moments_(x = x, p = p)
+ffp_moments.numeric <- function(x, p = NULL, cols = everything()) {
+  selection <- if (!missing(cols)) rlang::enquo(cols)
+
+  selected_moments(x, p, selection)
 }
 
+
+# Matrix ------------------------------------------------------------------
+
 #' @rdname ffp_moments
 #' @export
-ffp_moments.matrix <- function(x, p = NULL) {
-  ffp_moments_(x = x, p = p)
+ffp_moments.matrix <- function(x, p = NULL, cols = everything()) {
+  selection <- if (!missing(cols)) rlang::enquo(cols)
+
+  selected_moments(x, p, selection)
 }
 
+
+# Time series -------------------------------------------------------------
+
 #' @rdname ffp_moments
 #' @export
-ffp_moments.ts <- function(x, p = NULL) {
-  ffp_moments_(x = as.matrix(x), p = p)
+ffp_moments.ts <- function(x, p = NULL, cols = everything()) {
+  selection <- if (!missing(cols)) rlang::enquo(cols)
+
+  selected_moments(x, p, selection)
 }
 
+
+# xts ---------------------------------------------------------------------
+
 #' @rdname ffp_moments
 #' @export
-ffp_moments.xts <- function(x, p = NULL) {
-  ffp_moments_(x = as.matrix(x), p = p)
+ffp_moments.xts <- function(x, p = NULL, cols = everything()) {
+  selection <- if (!missing(cols)) rlang::enquo(cols)
+
+  selected_moments(x, p, selection)
 }
 
+
+# Data frame --------------------------------------------------------------
+
 #' @rdname ffp_moments
 #' @export
-ffp_moments.data.frame <- function(x, p = NULL) {
-  x <- dplyr::select(x, where(is.numeric))
+ffp_moments.data.frame <- function(x, p = NULL, cols = everything()) {
+  selection <- if (!missing(cols)) rlang::enquo(cols)
 
-  assertthat::assert_that(
-    !is_empty(x),
-    msg = "`x` argument must contain at least one numeric column."
-  )
-
-  ffp_moments_(x = as.matrix(x), p = p)
+  selected_moments(x, p, selection)
 }
 
+
+# Tibble ------------------------------------------------------------------
+
 #' @rdname ffp_moments
 #' @export
-ffp_moments.tbl_df <- function(x, p = NULL) {
-  x <- dplyr::select(x, where(is.numeric))
+ffp_moments.tbl_df <- function(x, p = NULL, cols = everything()) {
+  selection <- if (!missing(cols)) rlang::enquo(cols)
 
-  assertthat::assert_that(
-    !is_empty(x),
-    msg = "`x` argument must contain at least one numeric column."
-  )
-
-  ffp_moments_(x = as.matrix(x), p = p)
+  selected_moments(x, p, selection)
 }
 
+
+# Fitted model ------------------------------------------------------------
+
 #' @rdname ffp_moments
 #' @export
-ffp_moments.ffp_fit <- function(x, p = NULL) {
-
+ffp_moments.ffp_fit <- function(x, p = NULL, cols = everything()) {
   validate_ffp_fit(x)
 
   if (!is.null(p)) {
@@ -351,12 +410,22 @@ ffp_moments.ffp_fit <- function(x, p = NULL) {
       )
     )
   }
-  ffp_moments(x = x$model$scenarios, p = x$posterior)
+
+  selection <- if (!missing(cols)) rlang::enquo(cols)
+
+  selected_moments(
+    x = x$model$scenarios,
+    p = x$posterior,
+    selection = selection
+  )
 }
+
+
+# Opinion pooling ---------------------------------------------------------
 
 #' @rdname ffp_moments
 #' @export
-ffp_moments.ffp_opinion_pool <- function(x, p = NULL) {
+ffp_moments.ffp_opinion_pool <- function(x, p = NULL, cols = everything()) {
   validate_ffp_opinion_pool(x)
 
   if (!is.null(p)) {
@@ -371,22 +440,102 @@ ffp_moments.ffp_opinion_pool <- function(x, p = NULL) {
     )
   }
 
-  ffp_moments(x = x$fit$model$scenarios, p = x$posterior)
+  selection <- if (!missing(cols)) rlang::enquo(cols)
+
+  selected_moments(
+    x = x$fit$model$scenarios,
+    p = x$posterior,
+    selection = selection
+  )
 }
+
+
+# Scenario selection ------------------------------------------------------
+
+#' @noRd
+selected_moments <- function(x, p, selection) {
+  if (is.data.frame(x)) {
+    x <- dplyr::select(
+      dplyr::ungroup(x),
+      where(is.numeric)
+    )
+
+    if (ncol(x) == 0L) {
+      cli::cli_abort(
+        "{.arg x} must contain at least one numeric column."
+      )
+    }
+  } else {
+    x <- as.matrix(x)
+  }
+
+  if (!is.null(selection)) {
+    unnamed <- is.null(colnames(x))
+
+    if (!is.data.frame(x)) {
+      x <- as.data.frame(x, optional = TRUE)
+
+      if (unnamed) {
+        names(x) <- paste0("V", seq_len(ncol(x)))
+      }
+    }
+
+    original_names <- names(x)
+
+    x <- dplyr::select(x, !!selection)
+
+    if (ncol(x) == 0L) {
+      cli::cli_abort(
+        "{.arg cols} must select at least one numeric variable.",
+        class = "ffp_error_empty_moment_selection"
+      )
+    }
+
+    x <- as.matrix(x)
+
+    if (unnamed && all(colnames(x) %in% original_names)) {
+      colnames(x) <- NULL
+    }
+  }
+
+  ffp_moments_(x = x, p = p)
+}
+
+
+# Weighted moments --------------------------------------------------------
 
 #' @keywords internal
 weighted_moments <- function(x, p, call = rlang::caller_env()) {
-
   x <- as.matrix(x)
   probabilities <- as.double(p)
 
-  validate_reference_prior(prior = probabilities,n_scenarios = nrow(x), call = call)
+  validate_reference_prior(
+    prior = probabilities,
+    n_scenarios = nrow(x),
+    call = call
+  )
 
   probabilities <- probabilities / sum(probabilities)
-  mu <- reference_feature_means(feature_values = x, prior = probabilities, call = call)
 
-  centered <- sweep(x, MARGIN = 2, STATS = mu, FUN = "-")
-  weighted_centered <- sweep(centered, MARGIN = 1, STATS = probabilities, FUN = "*")
+  mu <- reference_feature_means(
+    feature_values = x,
+    prior = probabilities,
+    call = call
+  )
+
+  centered <- sweep(
+    x,
+    MARGIN = 2,
+    STATS = mu,
+    FUN = "-"
+  )
+
+  weighted_centered <- sweep(
+    centered,
+    MARGIN = 1,
+    STATS = probabilities,
+    FUN = "*"
+  )
 
   sigma <- crossprod(centered, weighted_centered)
   sigma <- (sigma + t(sigma)) / 2
@@ -398,18 +547,25 @@ weighted_moments <- function(x, p, call = rlang::caller_env()) {
     dimnames(sigma) <- list(variable_names, variable_names)
   }
 
-  list(mu = mu, sigma = sigma)
+  list(
+    mu = mu,
+    sigma = sigma
+  )
 }
+
+
+# Moment calculation ------------------------------------------------------
 
 #' @keywords internal
 ffp_moments_ <- function(x, p = NULL) {
   x <- as.matrix(x)
+
   if (is.null(p)) {
     p <- rep(1 / nrow(x), nrow(x))
   }
-  weighted_moments(x = x, p = as_ffp(p))
+
+  weighted_moments(
+    x = x,
+    p = as_ffp(p)
+  )
 }
-
-
-
-

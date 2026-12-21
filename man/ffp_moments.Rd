@@ -13,25 +13,25 @@
 \alias{ffp_moments.ffp_opinion_pool}
 \title{Compute probability-weighted moments}
 \usage{
-ffp_moments(x, p = NULL)
+ffp_moments(x, p = NULL, cols = everything())
 
-\method{ffp_moments}{default}(x, p = NULL)
+\method{ffp_moments}{default}(x, p = NULL, cols = everything())
 
-\method{ffp_moments}{numeric}(x, p = NULL)
+\method{ffp_moments}{numeric}(x, p = NULL, cols = everything())
 
-\method{ffp_moments}{matrix}(x, p = NULL)
+\method{ffp_moments}{matrix}(x, p = NULL, cols = everything())
 
-\method{ffp_moments}{ts}(x, p = NULL)
+\method{ffp_moments}{ts}(x, p = NULL, cols = everything())
 
-\method{ffp_moments}{xts}(x, p = NULL)
+\method{ffp_moments}{xts}(x, p = NULL, cols = everything())
 
-\method{ffp_moments}{data.frame}(x, p = NULL)
+\method{ffp_moments}{data.frame}(x, p = NULL, cols = everything())
 
-\method{ffp_moments}{tbl_df}(x, p = NULL)
+\method{ffp_moments}{tbl_df}(x, p = NULL, cols = everything())
 
-\method{ffp_moments}{ffp_fit}(x, p = NULL)
+\method{ffp_moments}{ffp_fit}(x, p = NULL, cols = everything())
 
-\method{ffp_moments}{ffp_opinion_pool}(x, p = NULL)
+\method{ffp_moments}{ffp_opinion_pool}(x, p = NULL, cols = everything())
 }
 \arguments{
 \item{x}{Scenario data, an \code{ffp_fit} object, or an \code{ffp_opinion_pool}
@@ -45,6 +45,14 @@ that sum to one, with one probability per scenario.
 If \code{NULL}, scenario data receive equal probabilities.
 When \code{x} is an \code{ffp_fit} or \code{ffp_opinion_pool} object, probabilities
 are obtained directly from the object and \code{p} must be omitted.}
+
+\item{cols}{<\link[dplyr:select]{tidy-select}> Numeric scenario variables
+to include in the calculation. Defaults to \code{everything()}, which
+includes all numeric scenario variables. Supports selection by name,
+position, ranges, and tidy selection helpers. The order of the
+selected variables is preserved. Column positions refer to numeric
+variables only. Selecting variables does not change the scenario
+probabilities associated with the supplied object.}
 }
 \value{
 A list containing two elements:
@@ -108,6 +116,27 @@ one variable can affect the expected values, variances, and
 covariances of other variables.
 }
 
+\section{Selecting scenario variables}{
+
+
+A scenario distribution may contain both investable assets and
+economic variables used to express investment views or construct
+prior probabilities.
+
+The \code{cols} argument allows the user to calculate moments for a
+subset of these variables while retaining the probability distribution
+associated with the complete scenario model.
+
+For example, an investor may express a view on inflation and
+subsequently calculate the expected returns and covariance matrix
+of stocks and bonds using \code{cols = c(stocks, bonds)}.
+
+Selection takes place before the calculation of the moments and
+preserves the original ordering of the scenarios.
+
+At least one numeric variable must be selected.
+}
+
 \section{Portfolio construction}{
 
 
@@ -158,32 +187,29 @@ outside the investment universe.
 # Suppose a portfolio manager considers eight possible annual
 # return scenarios for nominal and inflation-linked bonds.
 
-returns <- data.frame(
-  nominal = c(11, 9, 7, 6, 5, 4, -1, -5),
-  linked = c(2, 4, 1, 6, -2, 3, 5, 9)
-) / 100
-
-# Annual inflation associated with each return scenario
-inflation <- c(1.5, 2, 2.5, 3, 3.5, 4, 5.5, 7) / 100
+scenario <- data.frame(
+  nominal   = c(11, 9, 7, 6, 5, 4, -1, -5),
+  linked    = c(2, 4, 1, 6, -2, 3, 5, 9),
+  inflation = c(1.5, 2, 2.5, 3, 3.5, 4, 5.5, 7)
+  ) / 100
 
 # 1. Prior moments ---------------------------------------------------
 
 # Compute moments under equal probabilities
-prior <- ffp_moments(returns)
-
+prior <- ffp_moments(scenario, cols = c(nominal, linked))
 prior$mu
 prior$sigma
 
 # Alternatively, supply scenario probabilities directly
 p <- c(0.05, 0.10, 0.10, 0.15, 0.15, 0.15, 0.15, 0.15)
 
-ffp_moments(returns, p = p)
+ffp_moments(scenario, p = p)
 
 # 2. Incorporate inflation expectations -----------------------------
 
 # Under equal probabilities, inflation exceeds 5\% in two
 # of the eight scenarios
-model <- ffp_model(returns) |>
+model <- ffp_model(scenario) |>
   ffp_prior(prior_uniform())
 
 # Suppose the manager assigns a 50\% probability to this event
@@ -196,8 +222,18 @@ fit <- model |>
 # Consider a confidence level of 50\% in the inflation view
 pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 
-full_confidence <- ffp_moments(fit)
-confidence_weighted <- ffp_moments(pooled)
+# Extract moments for the investable assets only
+full_confidence <- ffp_moments(
+  fit,
+  cols = c(nominal, linked)
+)
+full_confidence
+
+confidence_weighted <- ffp_moments(
+  pooled,
+  cols = c(nominal, linked)
+)
+confidence_weighted
 
 # 3. Compare distribution moments -----------------------------------
 

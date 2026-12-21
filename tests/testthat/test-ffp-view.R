@@ -2721,8 +2721,10 @@ test_that("ffp_model printing reports accumulated view count", {
     )
 
   output <- capture.output(print(model))
+  output <- paste(output, collapse = "\n")
 
-  expect_true(any(grepl("2 view(s)", output, fixed = TRUE)))
+  expect_length(model$views, 2L)
+  expect_match(output, "Views:?\\s+(Count:\\s+)?2\\b", perl = TRUE)
 })
 
 

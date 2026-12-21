@@ -577,13 +577,15 @@ ffp_abort <- function(
     message,
     class,
     ...,
-    call = rlang::caller_env()
+    call = rlang::caller_env(),
+    .envir = rlang::caller_env()
 ) {
   cli::cli_abort(
     message = message,
     class = c(class, "ffp_error"),
     ...,
-    call = call
+    call = call,
+    .envir = .envir
   )
 }
 
@@ -593,64 +595,63 @@ ffp_abort <- function(
 #' @export
 #' @noRd
 print.ffp_model <- function(x, ...) {
-  n_scenarios <- scenario_count(x$scenarios)
-  n_variables <- scenario_variable_count(x$scenarios)
-  confidence_label <- format_model_confidence(x$confidence)
+  n <- scenario_count(x$scenarios)
+  index <- x$metadata$index
 
-  cat("<ffp_model>\n\n")
-
-  cat("Scenarios\n")
+  cat("<ffp_model>\n\nScenarios\n")
 
   cat(
     "  Count:     ",
-    format(
-      n_scenarios,
-      big.mark = ",",
-      scientific = FALSE,
-      trim = TRUE
-    ),
+    format_model_count(n),
     "\n",
     sep = ""
   )
 
   cat(
     "  Variables: ",
-    format(
-      n_variables,
-      big.mark = ",",
-      scientific = FALSE,
-      trim = TRUE
-    ),
+    format_model_count(scenario_variable_count(x$scenarios)),
     "\n",
     sep = ""
   )
+
+  if (inherits(index, c("Date", "POSIXt"))) {
+    bounds <- range(index)
+
+    dates <- if (inherits(index, "POSIXt")) {
+      format(bounds, "%Y-%m-%d %H:%M:%S %Z")
+    } else {
+      format(bounds, "%Y-%m-%d")
+    }
+
+    cat(
+      "  Period:    ",
+      paste(unique(dates), collapse = " to "),
+      "\n",
+      sep = ""
+    )
+  }
 
   cat("\nPrior\n")
 
   if (is.null(x$prior)) {
     cat("  None\n")
   } else {
-    cat("  Specified\n")
+    print_model_prior(x$prior_spec, x$prior)
   }
 
-  cat("\nViews\n")
+  n_views <- length(x$views)
 
-  if (length(x$views) == 0L) {
-    cat("  None\n")
+  views <- if (n_views == 0L) {
+    "None"
   } else {
-    cat(
-      "  ",
-      length(x$views),
-      " view(s)\n",
-      sep = ""
-    )
+    paste(n_views, if (n_views == 1L) "view" else "views")
   }
 
-  cat("\nConfidence\n")
+  cat("\nViews\n  ", views, "\n", sep = "")
 
   cat(
-    "  ",
-    confidence_label,
+    "\nConfidence\n  ",
+    format_model_confidence(x$confidence),
     "\n",
     sep = ""
   )
@@ -658,6 +659,104 @@ print.ffp_model <- function(x, ...) {
   invisible(x)
 }
 
+
+# Model count formatting ---------------------------------------------------
+
+format_model_count <- function(x) {
+  format(
+    x,
+    big.mark = ",",
+    scientific = FALSE,
+    trim = TRUE
+  )
+}
+
+
+# Model prior summary ------------------------------------------------------
+
+print_model_prior <- function(spec, p) {
+  params <- spec$parameters
+
+  field <- function(label, value) {
+    cat(sprintf("  %-12s%s\n", paste0(label, ":"), value))
+  }
+
+  field("Method", format_prior_method(spec$method))
+
+  switch(
+    spec$method,
+
+    exp_decay = field(
+      "Half-life",
+      paste(format_prior_number(params$half_life), "observations")
+    ),
+
+    rolling_window = field(
+      "Window",
+      paste(params$window, "observations")
+    ),
+
+    crisp = {
+      labels <- vapply(
+        params$conditions,
+        rlang::as_label,
+        character(1)
+      )
+
+      field(
+        "Conditions",
+        paste(labels, collapse = "; ")
+      )
+    },
+
+    kernel = {
+      field("Variable", rlang::as_label(params$variable))
+      field("Target", format_prior_number(params$target))
+      field("Bandwidth", format_prior_number(params$bandwidth))
+    },
+
+    product = ,
+    mixture = {
+      field("Components", length(params$priors))
+
+      for (i in seq_along(params$priors)) {
+        label <- format_prior_method(params$priors[[i]]$method)
+
+        if (!is.null(params$weights)) {
+          label <- paste0(
+            label,
+            " [weight: ",
+            format_prior_number(params$weights[[i]]),
+            "]"
+          )
+        }
+
+        cat(sprintf("    %d. %s\n", i, label))
+      }
+    },
+
+    invisible(NULL)
+  )
+
+  field(
+    "Support",
+    paste(
+      format_model_count(sum(p > 0)),
+      "of",
+      format_model_count(length(p))
+    )
+  )
+
+  field(
+    "ENS",
+    format_model_count(round(ens(as_ffp(p)), 2))
+  )
+
+  invisible(NULL)
+}
+
+
+# Model confidence formatting ---------------------------------------------
 
 format_model_confidence <- function(confidence) {
   if (is.null(confidence)) {

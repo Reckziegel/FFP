@@ -786,7 +786,7 @@ test_that("ffp_model() does not print scenario names", {
 })
 
 
-test_that("ffp_model() does not print scenario index metadata", {
+test_that("ffp_model() does not expose internal index metadata", {
   skip_if_not_installed("tibble")
 
   dates <- as.Date(
@@ -860,5 +860,108 @@ test_that("ffp_model() prints the same scenario fields across input types", {
 
   expect_false(
     grepl("Names:", vector_output, fixed = TRUE)
+  )
+})
+
+# Extended model printing -------------------------------------------------
+
+test_that("model summaries distinguish support from effective scenarios", {
+  model <- ffp_model(1:4) |>
+    ffp_prior(
+      prior_custom(c(0.75, 0.25, 0, 0))
+    )
+
+  output <- capture_model_output(model)
+
+  expect_match(output, "Support: +2 of 4")
+  expect_match(output, "ENS: +1.75")
+
+  expect_false(
+    grepl("Period:", output, fixed = TRUE)
+  )
+
+  invisible(
+    capture.output(result <- withVisible(print(model)))
+  )
+
+  expect_false(result$visible)
+  expect_identical(result$value, model)
+})
+
+
+test_that("model summaries show the date range and prior parameters", {
+  model <- ffp_model(
+    data.frame(
+      date = as.Date("2026-01-01") + 0:2,
+      stocks = c(-1, 0, 1)
+    )
+  )
+
+  show_prior <- function(spec) {
+    capture_model_output(ffp_prior(model, spec))
+  }
+
+  expect_match(
+    capture_model_output(model),
+    "Period: +2026-01-01 to 2026-01-03"
+  )
+
+  unordered <- ffp_model(
+    data.frame(
+      date = as.Date("2026-01-01") + c(2, 0, 1),
+      x = 1:3
+    )
+  )
+
+  expect_match(
+    capture_model_output(unordered),
+    "Period: +2026-01-01 to 2026-01-03"
+  )
+
+  expect_match(
+    show_prior(prior_uniform()),
+    "Method: +uniform"
+  )
+
+  expect_match(
+    show_prior(prior_exp_decay(2)),
+    "Half-life: +2 observations"
+  )
+
+  expect_match(
+    show_prior(prior_rolling_window(2)),
+    "Window: +2 observations"
+  )
+
+  expect_match(
+    show_prior(prior_crisp(stocks > 0)),
+    "Conditions: +stocks > 0"
+  )
+
+  expect_match(
+    show_prior(prior_kernel(stocks, 0, 1)),
+    "Bandwidth: +1"
+  )
+
+  product <- prior_product(
+    prior_uniform(),
+    prior_crisp(stocks > 0)
+  )
+
+  expect_match(
+    show_prior(product),
+    "Components: +2"
+  )
+
+  mixture <- prior_mixture(
+    prior_uniform(),
+    product,
+    weights = c(0.7, 0.3)
+  )
+
+  expect_match(
+    show_prior(mixture),
+    "product [weight: 0.3]",
+    fixed = TRUE
   )
 })

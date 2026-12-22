@@ -1315,34 +1315,61 @@ validate_reference_prior <- function(prior, n_scenarios, call = rlang::caller_en
 }
 
 
+# Reference mean ----------------------------------------------------------
+
 reference_mean <- function(x, prior, call = rlang::caller_env()) {
-  n_scenarios <- length(x)
-  validate_reference_prior(prior = prior, n_scenarios = n_scenarios, call = call)
-  sum(prior * x) / sum(prior)
+  support <- active_probability_support(
+    x = x,
+    p = prior,
+    call = call
+  )
+
+  stable_weighted_mean(
+    x = support$values,
+    p = support$probabilities
+  )
 }
 
+
+# Reference second raw moment ---------------------------------------------
 
 reference_second_moment <- function(x, prior, call = rlang::caller_env()) {
-  n_scenarios <- length(x)
-  validate_reference_prior(prior = prior, n_scenarios = n_scenarios, call = call)
-  sum(prior * x^2) / sum(prior)
-}
+  support <- active_probability_support(
+    x = x,
+    p = prior,
+    call = call
+  )
 
+  weighted_values <- sqrt(support$probabilities) *
+    support$values
+
+  stable_euclidean_norm(weighted_values)^2
+}
 
 
 # Reference variance ------------------------------------------------------
 
 reference_variance <- function(x, prior, call = rlang::caller_env()) {
-  n_scenarios <- length(x)
-  validate_reference_prior(prior = prior, n_scenarios = n_scenarios, call = call)
+  moments <- stable_weighted_moments(
+    x = x,
+    p = prior,
+    call = call
+  )
 
-  mean <- reference_mean(x = x, prior = prior, call = call)
-  sum(prior * (x - mean)^2) / sum(prior)
+  moments$sd^2
 }
 
 
+# Reference standard deviation --------------------------------------------
+
 reference_sd <- function(x, prior, call = rlang::caller_env()) {
-  sqrt(reference_variance(x = x, prior = prior, call = call))
+  moments <- stable_weighted_moments(
+    x = x,
+    p = prior,
+    call = call
+  )
+
+  moments$sd
 }
 
 

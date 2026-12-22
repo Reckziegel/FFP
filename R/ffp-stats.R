@@ -449,32 +449,7 @@ ffp_stats_compute <- function(x, p) {
 
 
 ffp_stats_moments <- function(x, p) {
-  keep <- p > 0
-
-  x <- x[keep]
-  p <- p[keep] / sum(p[keep])
-
-  if (min(x) == max(x)) {
-    return(
-      c(x[[1L]], 0, NA_real_, NA_real_)
-    )
-  }
-
-  mu <- sum(p * x)
-
-  centered <- x - mu
-  scale <- max(abs(centered))
-
-  sigma <- scale * sqrt(sum(p * (centered / scale)^2))
-
-  z <- centered / sigma
-
-  c(
-    mu,
-    sigma,
-    sum(p * z^3),
-    sum(p * z^4) - 3
-  )
+  stable_standardized_moments(x = x, p = p)
 }
 
 

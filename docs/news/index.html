@@ -16,17 +16,19 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../index.html">Home</a></li>
-<li class="nav-item"><a class="nav-link" href="../reference/index.html">Function Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-vignettes" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Vignettes</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-vignettes"><li><a class="dropdown-item" href="../articles/getting-started.html">Getting Started</a></li>
-    <li><a class="dropdown-item" href="../articles/Working-with-Views.html">Working with Views</a></li>
-    <li><a class="dropdown-item" href="../articles/diagnosing-entropy-pooling-fits.html">Diagnosing Entropy Pooling Fits</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/getting-started.html">Getting started</a></li>
+    <li><a class="dropdown-item" href="../articles/Working-with-Views.html">Working with views</a></li>
+    <li><a class="dropdown-item" href="../articles/diagnosing-entropy-pooling-fits.html">Diagnosing Entropy Pooling fits</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><a class="dropdown-item" href="../articles/index.html">All articles</a></li>
   </ul></li>
 <li class="active nav-item"><a class="nav-link" href="../news/index.html">News</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
-<li class="nav-item"><a class="external-link nav-link" href="https://github.com/Reckziegel/FFP/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/Reckziegel/FFP" aria-label="GitHub repository"><span class="fa fab fa-github"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch"><li><button class="dropdown-item" data-bs-theme-value="light"><span class="fa fa-sun"></span> Light</button></li>
@@ -47,6 +49,20 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="ffp-development-version">ffp (development version)<a class="anchor" aria-label="anchor" href="#ffp-development-version"></a></h2>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.0.0" id="ffp-100">ffp 1.0.0<a class="anchor" aria-label="anchor" href="#ffp-100"></a></h2>
+<div class="section level3">
+<h3 id="breaking-changes-1-0-0">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-1-0-0"></a></h3>
+<ul><li><p><code><a href="../reference/ffp_moments.html">ffp_moments()</a></code> now computes the covariance matrix of the scenario distribution without a degrees-of-freedom correction. The result is consistent with <code><a href="https://rdrr.io/r/stats/cov.wt.html" class="external-link">stats::cov.wt()</a></code> using <code>method = "ML"</code>.</p></li>
+<li><p><code><a href="../reference/empirical_stats.html">empirical_stats()</a></code> now returns one row per variable, with separate columns for each statistic. Kurtosis is reported as excess kurtosis, consistently with <code><a href="../reference/ffp_stats.html">ffp_stats()</a></code>.</p></li>
+<li><p><code><a href="../reference/bind_probs.html">bind_probs()</a></code> now returns a tibble with the columns <code>scenario</code>, <code>distribution</code>, and <code>probability</code>. Named inputs provide explicit distribution labels.</p></li>
+<li><p><code>new_ffp()</code> and <code><a href="../reference/fit_to_moments.html">fit_to_moments()</a></code> are now internal functions. Use <code><a href="../reference/ffp.html">ffp()</a></code> or <code><a href="../reference/ffp.html">as_ffp()</a></code> to construct probability distributions.</p></li>
+</ul></div>
+<div class="section level3">
+<h3 id="numerical-improvements-1-0-0">Numerical improvements<a class="anchor" aria-label="anchor" href="#numerical-improvements-1-0-0"></a></h3>
+<ul><li>Expected Shortfall now uses exactly the requested lower-tail probability mass, including partial probability mass at the quantile when necessary.</li>
+</ul></div>
 </div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.2" id="ffp-022">ffp 0.2.2<a class="anchor" aria-label="anchor" href="#ffp-022"></a></h2><p class="text-muted">CRAN release: 2022-09-29</p>

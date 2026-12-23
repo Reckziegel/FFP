@@ -2,132 +2,274 @@
 % Please edit documentation in R/ffp-volatility.R
 \name{ffp_volatility}
 \alias{ffp_volatility}
-\title{Compute Volatility Under Flexible Probabilities}
+\title{Compute probability-weighted volatilities}
 \usage{
 ffp_volatility(x, ...)
 }
 \arguments{
-\item{x}{An \code{ffp_model} with a specified prior, an \code{ffp_fit}, or an
-\code{ffp_opinion_pool} object.}
+\item{x}{An \code{ffp_model} object with an assigned prior, an \code{ffp_fit}
+object, or an \code{ffp_opinion_pool} object.}
 
 \item{...}{<\link[rlang:args_data_masking]{data-masking}> Numeric scenario
-variables or expressions evaluated within the original scenario data.
-Expressions may be named to customize their labels in the output.
-Each expression must return one or more numeric features with one
-observation per scenario.}
+variables, expressions, or multivariate numeric objects.
+Expressions may be named to identify the corresponding results.
+When omitted, all eligible numeric scenario variables are evaluated.}
 }
 \value{
-A tibble with classes \code{ffp_volatility} and \code{ffp_statistic}, containing
-one row per feature and four columns:
+A tibble with classes \code{ffp_volatility} and \code{ffp_statistic},
+containing one row per variable and four columns:
 
 \describe{
 \item{variable}{The variable name or expression label.}
 \item{prior}{Volatility under the prior probabilities.}
-\item{full_confidence}{Volatility under full-confidence probabilities.}
-\item{posterior}{Volatility under the posterior probabilities.}
+\item{full_confidence}{Volatility under the full-confidence
+probabilities.}
+\item{posterior}{Volatility under the confidence-weighted
+posterior probabilities.}
 }
 
-Unavailable probability distributions are represented by \code{NA_real_}.
+The result stores the statistic name in the \code{statistic} attribute,
+the number of scenarios in \code{n_scenarios}, and the confidence level
+in \code{confidence}, when applicable.
+
+Use \code{\link[tibble:as_tibble]{tibble::as_tibble()}} to obtain a conventional tibble without
+the statistical classes and associated metadata.
 }
 \description{
-Computes the probability-weighted standard deviation of scenario
-variables or user-defined expressions under the probability
-distributions available in an \code{ffp_model}, \code{ffp_fit}, or
-\code{ffp_opinion_pool} object.
-
-When no expressions are supplied, volatility is computed for all
-numeric scenario variables.
+Calculate the standard deviations of scenario variables and derived
+quantities under the probability distributions available in an
+\code{ffp} model.
 }
 \details{
-For a scenario variable \eqn{X_t} and a probability distribution
-\eqn{p_t}, volatility is defined as
+Let \eqn{X_t} denote the realization of a variable of interest
+in scenario \eqn{t}, and let \eqn{p_t} denote the probability
+assigned to that scenario.
+
+The probability-weighted volatility is:
 
 \deqn{
-  \sigma_p =
-  \sqrt{\sum_{t = 1}^{T} p_t (X_t - \mu_p)^2}
+  \sigma_X =
+  \sqrt{
+    \sum_{t = 1}^{T} p_t (X_t - \mu_X)^2
+  }
 }
 
-where
+where \eqn{T} is the number of scenarios and
+\eqn{\mu_X} is the probability-weighted mean:
 
 \deqn{
-  \mu_p = \sum_{t = 1}^{T} p_t X_t.
+  \mu_X =
+  \sum_{t = 1}^{T} p_t X_t
 }
 
-The mean is computed separately for each available probability
+The mean is computed separately under each available probability
 distribution.
 
-The calculation uses the population standard deviation associated
-with the scenario distribution. No degrees-of-freedom correction
-is applied.
+Volatility is the square root of the population variance returned
+by \code{\link[=ffp_variance]{ffp_variance()}}. No degrees-of-freedom correction is applied.
+
+Under uniform probabilities, the standard deviation is therefore
+computed using denominator \eqn{T} inside the square root, whereas
+\code{\link[stats:sd]{stats::sd()}} uses \eqn{T - 1}.
+}
+\section{Units and frequency}{
+
 
 Volatility is expressed in the same units and at the same frequency
-as the original scenario variable. No annualization is performed.
+as the original scenario variable.
+
+For example, when monthly returns are expressed in decimal units,
+a volatility of \code{0.04} corresponds to a monthly standard deviation
+of 4\%.
+
+When credit spreads are expressed in basis points, their standard
+deviation is also expressed in basis points.
+
+No annualization is performed.
 }
+
+\section{Scenario expressions}{
+
+
+Expressions are evaluated against the original scenario variables
+and the environment in which they were supplied.
+
+This allows volatility to be calculated for derived quantities,
+including portfolio returns, leveraged exposures, return spreads,
+and nonlinear payoffs.
+
+Each resulting variable must contain exactly one finite numeric
+value per scenario.
+
+External vectors and multivariate objects are matched to the
+original scenarios by position. Their ordering must be consistent
+with the scenario model.
+
+Named expressions retain their supplied names. For named
+multivariate expressions, the supplied name is used as a prefix
+for the original variable names.
+}
+
+\section{Portfolio exposures}{
+
+
+For constants \eqn{a} and \eqn{b}, volatility satisfies:
+
+\deqn{
+  \sigma(aX + b) = |a|\sigma(X)
+}
+
+Consequently, doubling an exposure doubles its volatility, while
+adding a constant to every scenario leaves volatility unchanged.
+
+Long and short positions of equal magnitude have identical
+volatility, even when their downside risks differ.
+
+For an assessment of downside risk, see \code{\link[=ffp_quantile]{ffp_quantile()}},
+\code{\link[=ffp_probability]{ffp_probability()}}, and \code{\link[=ffp_risk]{ffp_risk()}}.
+
+Portfolio volatility can be evaluated directly from an expression
+combining multiple scenario variables. This calculation incorporates
+their joint distribution and dependence structure.
+}
+
+\section{Available distributions}{
+
+
+The probability distributions available for evaluation depend
+on the supplied object.\tabular{lccc}{
+   Object \tab \code{prior} \tab \code{full_confidence} \tab \code{posterior} \cr
+   \code{ffp_model} \tab Yes \tab No \tab No \cr
+   \code{ffp_fit} \tab Yes \tab Yes \tab No \cr
+   \code{ffp_opinion_pool} \tab Yes \tab Yes \tab Yes \cr
+}
+
+
+The full-confidence distribution is obtained from \code{\link[=ffp_fit]{ffp_fit()}}.
+The confidence-weighted posterior distribution is obtained from
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+
+Unavailable distributions are represented by \code{NA_real_}.
+
+An \code{ffp_model} must have an explicitly assigned prior.
+}
+
 \section{Volatility views and realized volatility}{
 
 
 A volatility view constructed with \code{\link[=view_volatility]{view_volatility()}} imposes a
-constraint on the second raw moment using the prior mean as a
+constraint on the second raw moment, using the prior mean as a
 reference.
 
 For a volatility target \eqn{s}, the corresponding equality
-constraint is
+constraint is:
 
 \deqn{
-  \sum_{t = 1}^{T} q_t X_t^2 = \mu_p^2 + s^2,
+  \mathbb{E}_{\mathrm{full}}[X^2] =
+  \mu_{\mathrm{prior}}^2 + s^2
 }
 
-where \eqn{p_t} denotes the prior probabilities and \eqn{q_t} denotes
-the full-confidence probabilities.
+When the constraint is satisfied, the resulting volatility under
+the full-confidence distribution is:
 
-Since the mean may change after Entropy Pooling, the resulting
-volatility may differ from the specified target even when the
-constraint is satisfied.
+\deqn{
+  \sigma_{\mathrm{full}} =
+  \sqrt{
+    s^2 +
+    \mu_{\mathrm{prior}}^2 -
+    \mu_{\mathrm{full}}^2
+  }
+}
 
-Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} to assess constraint satisfaction and
-\code{\link[=ffp_volatility]{ffp_volatility()}} to evaluate the resulting scenario distribution.
+Consequently, the realized volatility may differ from the specified
+target whenever the squared mean changes after Entropy Pooling.
+
+A volatility target of \code{0.05} is equivalent to a variance target
+of \code{0.05^2}.
+
+See \code{\link[=ffp_variance]{ffp_variance()}} for a detailed derivation and a numerical
+example illustrating this distinction.
+
+Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} to assess numerical constraint satisfaction
+and \code{ffp_volatility()} to inspect the volatility of the resulting
+distribution.
+}
+
+\section{Partial confidence}{
+
+
+Under \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, posterior volatility is computed
+directly from the confidence-weighted scenario probabilities.
+
+In general, posterior volatility differs from the weighted average
+of the prior and full-confidence volatilities.
+
+The resulting volatility reflects both the dispersion within each
+distribution and the difference between their expected values.
+
+See \code{\link[=ffp_variance]{ffp_variance()}} for the corresponding variance decomposition.
 }
 
 \examples{
-scenarios <- tibble::tibble(
-  stocks = c(-0.10, -0.06, -0.03, 0.01, 0.02, 0.04, 0.06, 0.09),
-  bonds = c(-0.04, -0.02, 0.02, 0.01, 0.00, 0.01, -0.01, 0.02),
-  oil = c(0.35, 0.25, -0.15, 0.03, -0.05, 0.08, 0.12, -0.10)
-)
-
-model <- ffp_model(scenarios) |>
+# Assign equal probabilities to the simulated monthly scenarios
+model <- ffp_model(market_scenarios) |>
   ffp_prior(prior_uniform())
 
-# Volatility under the prior distribution
-ffp_volatility(model)
+# Monthly asset volatilities under the prior distribution
+ffp_volatility(model, stocks, bonds, oil)
 
-# Increase the probability of an oil supply shock
+# An investor assigns a 30\% probability to credit stress
 fit <- model |>
   ffp_view(
-    view_probability(oil > 0.20, target = 0.50)
+    view_probability(credit_spread > 300, target = 0.30)
   ) |>
   ffp_fit()
 
+# How does credit stress affect individual asset volatilities?
+ffp_volatility(fit, stocks, bonds, oil)
+
+# Incorporate 70\% confidence in the investment view
 pool <- ffp_opinion_pooling(fit, confidence = 0.70)
 
-# Compare individual asset volatilities
-ffp_volatility(pool, stocks, bonds, oil)
-
-# Evaluate alternative portfolio allocations
+# Compare monthly portfolio volatilities
 ffp_volatility(
   pool,
   balanced = 0.60 * stocks + 0.40 * bonds,
   diversified = 0.50 * stocks + 0.40 * bonds + 0.10 * oil
 )
 
-# Evaluate a nonlinear exposure with a downside floor
+# Volatility of the return spread between equities and bonds
+ffp_volatility(
+  pool,
+  spread = stocks - bonds
+)
+
+# Examine the effect of exposure direction and leverage
+ffp_volatility(
+  pool,
+  long = stocks,
+  short = -stocks,
+  leveraged = 2 * stocks
+)
+
+# Long and short positions have identical volatility,
+# but their downside quantiles may differ
+ffp_quantile(
+  pool,
+  long = stocks,
+  short = -stocks,
+  level = 0.05
+)
+
+# Evaluate a hypothetical downside floor of 5\%,
+# ignoring the cost of protection
 ffp_volatility(
   pool,
   unhedged = stocks,
   protected = pmax(stocks, -0.05)
 )
 
-# Use portfolio weights from the calling environment
+# Use a portfolio weight defined outside the scenario model
 equity_weight <- 0.65
 
 ffp_volatility(
@@ -135,8 +277,16 @@ ffp_volatility(
   portfolio = .env$equity_weight * stocks +
     (1 - .env$equity_weight) * bonds
 )
+
+# Verify the relationship between volatility and variance
+volatility <- ffp_volatility(pool, stocks)
+variance <- ffp_variance(pool, stocks)
+
+volatility$posterior
+sqrt(variance$posterior)
 }
 \seealso{
-\code{\link[=ffp_mean]{ffp_mean()}}, \code{\link[=ffp_variance]{ffp_variance()}}, \code{\link[=ffp_moments]{ffp_moments()}},
+\code{\link[=ffp_mean]{ffp_mean()}}, \code{\link[=ffp_variance]{ffp_variance()}}, \code{\link[=ffp_covariance]{ffp_covariance()}},
+\code{\link[=ffp_correlation]{ffp_correlation()}}, \code{\link[=ffp_risk]{ffp_risk()}}, \code{\link[=ffp_moments]{ffp_moments()}},
 \code{\link[=view_volatility]{view_volatility()}}, \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
 }

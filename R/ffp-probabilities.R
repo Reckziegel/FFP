@@ -107,17 +107,10 @@
 #' pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 #'
 #' probabilities <- ffp_probabilities(pooled)
-#'
 #' probabilities
 #'
 #' # Compare recession probabilities across the three distributions
-#' recession <- scenarios$gdp_growth < 0
-#'
-#' c(
-#'   prior = sum(probabilities$prior[recession]),
-#'   full_confidence = sum(probabilities$full_confidence[recession]),
-#'   posterior = sum(probabilities$posterior[recession])
-#' )
+#' ffp_probability(pooled, gdp_growth < 0)
 #'
 #' # 4. Examine changes in individual scenario probabilities ------------
 #'

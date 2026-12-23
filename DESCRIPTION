@@ -11,7 +11,8 @@ Description: Implements numerical entropy-pooling for portfolio construction and
     scenario analysis as described in Meucci, Attilio (2008) and Meucci, Attilio (2010)
     <doi:10.2139/ssrn.1696802>.
 License: MIT + file LICENSE
-URL: https://github.com/Reckziegel/FFP
+URL: https://reckziegel.github.io/FFP/,
+    https://github.com/Reckziegel/FFP
 BugReports: https://github.com/Reckziegel/FFP/issues
 Depends:
     R (>= 4.1.0)

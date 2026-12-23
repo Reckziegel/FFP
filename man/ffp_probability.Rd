@@ -10,64 +10,92 @@ ffp_probability(x, ...)
 \item{x}{An \code{ffp_model} object with an assigned prior, an \code{ffp_fit}
 object, or an \code{ffp_opinion_pool} object.}
 
-\item{...}{<\link[rlang:args_data_masking]{data-masking}> Logical
-scenario variables, event expressions, or multivariate logical
-objects. Expressions may be named to identify the corresponding
-events. When omitted, all logical scenario variables are evaluated.}
+\item{...}{<\link[rlang:args_data_masking]{data-masking}> Logical scenario
+variables, event expressions, or multivariate logical objects.
+Expressions may be named to identify the corresponding events.
+When omitted, all eligible logical scenario variables are evaluated.}
 }
 \value{
-An \code{ffp_probability} object inheriting from \code{ffp_statistic} and
-\code{tbl_df}, with one row per event and four columns:
-\itemize{
-\item \code{variable}: the event name or expression label.
-\item \code{prior}: the event probability under the prior distribution.
-\item \code{full_confidence}: the event probability under the
-full-confidence posterior distribution.
-\item \code{posterior}: the event probability under the
-confidence-weighted posterior distribution.
+A tibble with classes \code{ffp_probability} and \code{ffp_statistic},
+containing one row per event and four columns:
+
+\describe{
+\item{variable}{The event name or expression label.}
+\item{prior}{Event probability under the prior probabilities.}
+\item{full_confidence}{Event probability under the full-confidence
+probabilities.}
+\item{posterior}{Event probability under the confidence-weighted
+posterior probabilities.}
 }
+
+The result stores the statistic name in the \code{statistic} attribute,
+the number of scenarios in \code{n_scenarios}, and the confidence level
+in \code{confidence}, when applicable.
+
+Use \code{\link[tibble:as_tibble]{tibble::as_tibble()}} to obtain a conventional tibble without
+the statistical classes and associated metadata.
 }
 \description{
-Calculate the probability of one or more events under the
-probability distributions available in an \code{ffp} model.
+Calculate the probability of one or more events under the probability
+distributions available in an \code{ffp} model.
 }
 \details{
-Let \eqn{A} denote an event, and let \eqn{A_j} indicate whether
-the event occurs in scenario \eqn{j}.
+Let \eqn{A} denote an event and let \eqn{A_t} indicate whether
+the event occurs in scenario \eqn{t}.
 
 Under scenario probabilities \eqn{\mathbf{p}}, the probability
-of the event is
+of the event is:
 
 \deqn{
-  P_{\mathbf{p}}(A)
-  =
-  \sum_{j=1}^{J}p_j\mathbb{1}(A_j),
+  \mathbb{P}_{\mathbf{p}}(A) =
+  \sum_{t = 1}^{T} p_t \mathbf{1}(A_t)
 }
 
-where \eqn{J} is the number of scenarios and
-\eqn{\mathbb{1}(\cdot)} is the indicator function.
+where \eqn{T} is the number of scenarios, \eqn{p_t} is the
+probability assigned to scenario \eqn{t}, and
+\eqn{\mathbf{1}(A_t)} equals one when the event occurs and
+zero otherwise.
 
-Equivalently, the event probability is the total probability
-assigned to the scenarios in which the event occurs.
+An event probability is therefore the total probability assigned
+to the scenarios in which the event occurs.
+
+Under uniform probabilities, this expression reduces to the
+proportion of scenarios satisfying the event.
+
+Probabilities are expressed as decimal values between zero and one.
+For example, a probability of \code{0.30} corresponds to 30\%.
 }
 \section{Defining events}{
 
 
-Events are expressed using ordinary logical operations in R.
-Each event must evaluate to a logical vector containing exactly
-one value per scenario.
+Events are defined using ordinary logical operations in R.
+Expressions are evaluated against the original scenario variables
+and the environment in which they were supplied.
 
-The operators \code{&} and \code{|} can be used to express intersections
-and unions of events, respectively.
+Each event must contain exactly one logical value per scenario.
+Missing values are not permitted.
 
-Missing logical values are not permitted. Every scenario must
-unambiguously determine whether the event occurs.
+Multiple conditions can be combined using logical operators.\tabular{ll}{
+   Expression \tab Interpretation \cr
+   \code{stocks < 0} \tab Equities decline. \cr
+   \code{credit_spread > 300} \tab Credit spreads exceed 300 basis points. \cr
+   \code{stocks < 0 & bonds < 0} \tab Both equities and bonds decline. \cr
+   \code{!(stocks < 0)} \tab Equities do not decline. \cr
+}
 
-External event vectors and multivariate objects are matched to
-the original scenarios by position.
 
-Events that never occur have probability zero. Events that
-occur in every scenario have probability one.
+Use \code{&} for intersections, \code{|} for unions, and \code{!} for complements.
+
+External logical vectors and multivariate objects are matched to
+the original scenarios by position. Their ordering must be consistent
+with the scenario model.
+
+Named expressions retain their supplied names. For named
+multivariate expressions, the supplied name is used as a prefix
+for the original variable names.
+
+Events that never occur have probability zero. Events that occur
+in every scenario have probability one.
 }
 
 \section{Scenario and event probabilities}{
@@ -77,21 +105,32 @@ occur in every scenario have probability one.
 individual scenario.
 
 \code{ffp_probability()} aggregates those probabilities over the
-scenarios satisfying an event.
+scenarios satisfying a specified event.
+
+For example, the probability of an equity loss is obtained by
+summing the probabilities of all scenarios in which the equity
+return is negative.
+
+Multiple events are evaluated independently. Their probabilities
+need not sum to one because events may overlap or leave some
+scenarios uncovered.
 }
 
 \section{Available distributions}{
 
 
-Event probabilities are evaluated independently under the
-available distributions.
-\itemize{
-\item \code{prior}: the original scenario probabilities.
-\item \code{full_confidence}: the posterior probabilities obtained from
-\code{\link[=ffp_fit]{ffp_fit()}}.
-\item \code{posterior}: the confidence-weighted probabilities obtained
-from \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+The probability distributions available for evaluation depend
+on the supplied object.\tabular{lccc}{
+   Object \tab \code{prior} \tab \code{full_confidence} \tab \code{posterior} \cr
+   \code{ffp_model} \tab Yes \tab No \tab No \cr
+   \code{ffp_fit} \tab Yes \tab Yes \tab No \cr
+   \code{ffp_opinion_pool} \tab Yes \tab Yes \tab Yes \cr
 }
+
+
+The full-confidence distribution is obtained from \code{\link[=ffp_fit]{ffp_fit()}}.
+The confidence-weighted posterior distribution is obtained from
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
 
 Unavailable distributions are represented by \code{NA_real_}.
 
@@ -101,85 +140,133 @@ An \code{ffp_model} must have an explicitly assigned prior.
 \section{Investment views}{
 
 
-Event probabilities specified through \code{\link[=view_probability]{view_probability()}} can
-be inspected directly after fitting the model.
+When an event probability is specified through \code{\link[=view_probability]{view_probability()}},
+the corresponding full-confidence probability can be inspected
+directly with \code{ffp_probability()}.
 
-The same probability distribution can also be used to evaluate
-events that were not explicitly constrained during optimization.
+Because Entropy Pooling reweights the original joint scenarios,
+a view on one event may also affect the probabilities of other
+events, even when no views are imposed on them.
+
+For example, assigning a higher probability to financial distress
+may affect the probability of equity losses, simultaneous declines
+in equities and bonds, or losses on a diversified portfolio.
+
+Numerical constraint satisfaction can be examined separately
+using \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
+}
+
+\section{Partial confidence}{
+
+
+Under \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, the posterior probability of an
+event is a weighted average of its prior and full-confidence
+probabilities.
+
+For a confidence level \eqn{c \in [0, 1]}:
+
+\deqn{
+  \mathbb{P}_{\mathrm{posterior}}(A) =
+  (1 - c)\mathbb{P}_{\mathrm{prior}}(A) +
+  c\mathbb{P}_{\mathrm{full}}(A)
+}
+
+For example, if an event has a prior probability of 10\% and a
+full-confidence probability of 30\%, a confidence level of 70\%
+produces a posterior probability of 24\%.
+
+This relationship holds for every event, including events that
+were not explicitly specified through investment views.
 }
 
 \examples{
-scenarios <- data.frame(
-  stocks = c(-0.12, -0.07, -0.03, 0.01, 0.04, 0.08),
-  bonds = c(-0.04, 0.03, 0.02, 0.01, -0.01, -0.02),
-  credit_spread = c(450, 350, 250, 200, 150, 100)
-)
-
-model <- scenarios |>
-  ffp_model() |>
+# Assign equal probabilities to the simulated monthly scenarios
+model <- ffp_model(market_scenarios) |>
   ffp_prior(prior_uniform())
 
-# Probability of credit stress under the prior
+# Probability of credit stress under the prior distribution
 ffp_probability(
   model,
-  credit_spread > 300
+  credit_stress = credit_spread > 300
 )
 
-# The investor assigns a 50\% probability to credit stress
+# Under uniform probabilities, the result equals the
+# proportion of scenarios satisfying the event
+mean(market_scenarios$credit_spread > 300)
+
+# An investor assigns a 30\% probability to credit stress
 fit <- model |>
   ffp_view(
-    view_probability(credit_spread > 300, target = 0.50)
+    view_probability(credit_spread > 300, target = 0.30)
   ) |>
   ffp_fit()
 
-# Verify the probability implied by the fitted distribution
+# Inspect the probability implied by the investment view
 ffp_probability(
   fit,
   credit_stress = credit_spread > 300
 )
 
-# Incorporate partial confidence
-pooled <- ffp_opinion_pooling(fit, confidence = 0.75)
+# Incorporate 70\% confidence in the investment view
+pool <- ffp_opinion_pooling(fit, confidence = 0.70)
 
-# Evaluate multiple events simultaneously
+# Compare event probabilities across all three distributions
 ffp_probability(
-  pooled,
+  pool,
   credit_stress = credit_spread > 300,
+  oil_shock = oil > 0.20,
+  joint_shock = credit_spread > 300 & oil > 0.20
+)
+
+# How does credit stress affect the probability of asset losses?
+ffp_probability(
+  pool,
   equity_loss = stocks < 0,
   bond_loss = bonds < 0,
   joint_loss = stocks < 0 & bonds < 0
 )
 
-# Probability of a portfolio loss
+# Compare the probability of a monthly loss across portfolios
 ffp_probability(
-  pooled,
-  portfolio_loss = 0.60 * stocks + 0.40 * bonds < 0
+  pool,
+  balanced = 0.60 * stocks + 0.40 * bonds < 0,
+  diversified = 0.50 * stocks + 0.40 * bonds + 0.10 * oil < 0
 )
 
-# Compare alternative loss thresholds
+# Compare alternative monthly equity loss thresholds
 ffp_probability(
-  pooled,
+  pool,
   loss_2pct = stocks < -0.02,
   loss_5pct = stocks < -0.05,
   loss_10pct = stocks < -0.10
 )
 
-# Intersections and unions of events
+# Intersections, unions, and complementary events
 ffp_probability(
-  pooled,
+  pool,
   both_assets_decline = stocks < 0 & bonds < 0,
-  either_asset_declines = stocks < 0 | bonds < 0
+  at_least_one_declines = stocks < 0 | bonds < 0,
+  neither_asset_declines = !(stocks < 0 | bonds < 0)
+)
+
+# Use a loss threshold defined outside the scenario model
+loss_threshold <- -0.05
+
+ffp_probability(
+  pool,
+  equity_loss = stocks < .env$loss_threshold
 )
 
 # Evaluate an external panel of logical events
 events <- data.frame(
-  credit_stress = scenarios$credit_spread > 300,
-  stock_loss = scenarios$stocks < 0
+  credit_stress = market_scenarios$credit_spread > 300,
+  equity_loss = market_scenarios$stocks < 0
 )
 
-ffp_probability(pooled, events)
+ffp_probability(pool, events)
 }
 \seealso{
-\code{\link[=ffp_probabilities]{ffp_probabilities()}}, \code{\link[=ffp_mean]{ffp_mean()}}, \code{\link[=ffp_risk]{ffp_risk()}},
-\code{\link[=ffp_diagnostics]{ffp_diagnostics()}}, \code{\link[=view_probability]{view_probability()}}.
+\code{\link[=ffp_probabilities]{ffp_probabilities()}}, \code{\link[=ffp_mean]{ffp_mean()}}, \code{\link[=ffp_quantile]{ffp_quantile()}},
+\code{\link[=ffp_risk]{ffp_risk()}}, \code{\link[=view_probability]{view_probability()}}, \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}},
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
 }

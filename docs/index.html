@@ -33,13 +33,15 @@
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
 <li class="active nav-item"><a class="nav-link" href="index.html">Home</a></li>
-<li class="nav-item"><a class="nav-link" href="reference/index.html">Function Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-vignettes" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Vignettes</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-vignettes">
-<li><a class="dropdown-item" href="articles/getting-started.html">Getting Started</a></li>
-    <li><a class="dropdown-item" href="articles/Working-with-Views.html">Working with Views</a></li>
-    <li><a class="dropdown-item" href="articles/diagnosing-entropy-pooling-fits.html">Diagnosing Entropy Pooling Fits</a></li>
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
+<li><a class="dropdown-item" href="articles/getting-started.html">Getting started</a></li>
+    <li><a class="dropdown-item" href="articles/Working-with-Views.html">Working with views</a></li>
+    <li><a class="dropdown-item" href="articles/diagnosing-entropy-pooling-fits.html">Diagnosing Entropy Pooling fits</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><a class="dropdown-item" href="articles/index.html">All articles</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">News</a></li>
@@ -48,7 +50,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="search.json">
 </form></li>
-<li class="nav-item"><a class="external-link nav-link" href="https://github.com/Reckziegel/FFP/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/Reckziegel/FFP" aria-label="GitHub repository"><span class="fa fab fa-github"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -102,7 +104,7 @@
 </h2>
 <p>Consider 500 simulated scenarios for equity returns, bond returns and inflation:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Reckziegel/FFP" class="external-link">ffp</a></span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://reckziegel.github.io/FFP/">ffp</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">123</span><span class="op">)</span></span>
 <span></span>
@@ -154,8 +156,7 @@
 <div class="section level2">
 <h2 id="choose-a-prior">Choose a prior<a class="anchor" aria-label="anchor" href="#choose-a-prior"></a>
 </h2>
-<p>The same set of scenarios can represent different distributions depending on the probabilities assigned to them. For instance, we may give more weight to recent observations or to scenarios that resemble current market conditions.</p>
-<!-- These probabilities, together with the scenarios, define the prior distribution, which serves as the reference model for Entropy Pooling. -->
+<p>The same set of scenarios can represent different distributions depending on the probabilities assigned to them. For instance, we may give more weight to recent observations.</p>
 <p>For simplicity, we start with a uniform prior, assigning equal probability to every scenario:</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">model</span> <span class="op">&lt;-</span> <span class="va">model</span> <span class="op">|&gt;</span></span>
@@ -233,12 +234,12 @@
 <div class="section level2">
 <h2 id="understanding-the-posterior">Understanding the posterior<a class="anchor" aria-label="anchor" href="#understanding-the-posterior"></a>
 </h2>
-<p>Because the fitted model retains the scenarios, the prior and posterior probabilities, distributional changes can be inspected directly:</p>
+<p>Distributional changes can be inspected directly:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">stats</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/ffp_stats.html">ffp_stats</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="va">stats</span></span>
 <span><span class="co">#&gt; &lt;&lt;ffp_stats&gt;&gt;</span></span>
-<span><span class="co">#&gt; Prior -&gt; posterior empirical distribution</span></span>
+<span><span class="co">#&gt; Prior -&gt; Posterior Full Confidence Distribution</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Scenarios: 500</span></span>
 <span><span class="co">#&gt; Variables: 3</span></span>
@@ -287,28 +288,8 @@
 </h2>
 <p>A uniform prior is only the simplest starting point.</p>
 <p><code>ffp</code> can construct priors from time decay (<code><a href="reference/prior_exp_decay.html">prior_exp_decay()</a></code>), rolling windows (<code><a href="reference/prior_rolling_window.html">prior_rolling_window()</a></code>), market conditioning (<code><a href="reference/prior_crisp.html">prior_crisp()</a></code>), custom probabilities (<code><a href="reference/prior_custom.html">prior_custom()</a></code>) or combinations of different prior specifications (<code><a href="reference/prior_product.html">prior_product()</a></code> and <code><a href="reference/prior_mixture.html">prior_mixture()</a></code>).</p>
-</div>
-</div>
-<div class="section level1">
-<h1 id="r-evalfalse--prior_exp_decayhalf_life--60--prior_kernelinflation-target--003-bandwidth--0005-">
-<code>{r eval=FALSE} # prior_exp_decay(half_life = 60) # prior_kernel(inflation, target = 0.03, bandwidth = 0.005) #</code><a class="anchor" aria-label="anchor" href="#r-evalfalse--prior_exp_decayhalf_life--60--prior_kernelinflation-target--003-bandwidth--0005-"></a>
-</h1>
-</div>
-<div class="section level1">
-<h1 id="section"></h1>
-</div>
-<div class="section level1">
-<h1 id="views-can-describe-different-features-of-the-posterior-distribution">Views can describe different features of the posterior distribution:<a class="anchor" aria-label="anchor" href="#views-can-describe-different-features-of-the-posterior-distribution"></a>
-</h1>
-</div>
-<div class="section level1">
-<h1 id="section-1"></h1>
-</div>
-<div class="section level1">
-<h1 id="r-evalfalse--view_meanequity-target--001--view_probabilityinflation--004-target--020--view_quantileequity-target---008-level--005-">
-<code>{r eval=FALSE} # view_mean(equity, target = 0.01) # view_probability(inflation &gt; 0.04, target = 0.20) # view_quantile(equity, target = -0.08, level = 0.05) #</code><a class="anchor" aria-label="anchor" href="#r-evalfalse--view_meanequity-target--001--view_probabilityinflation--004-target--020--view_quantileequity-target---008-level--005-"></a>
-</h1>
 <p>Several views can be attached to the same model and processed jointly.</p>
+</div>
 <div class="section level2">
 <h2 id="partial-confidence">Partial confidence<a class="anchor" aria-label="anchor" href="#partial-confidence"></a>
 </h2>

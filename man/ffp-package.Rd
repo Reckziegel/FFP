@@ -10,6 +10,7 @@ Implements numerical entropy-pooling for portfolio construction and scenario ana
 \seealso{
 Useful links:
 \itemize{
+  \item \url{https://reckziegel.github.io/FFP/}
   \item \url{https://github.com/Reckziegel/FFP}
   \item Report bugs at \url{https://github.com/Reckziegel/FFP/issues}
 }

@@ -1,4 +1,5 @@
-url: https://your-username.github.io/FFP/
+url: https://reckziegel.github.io/FFP/
+
 template:
   bootstrap: 5
   bootswatch: litera
@@ -7,39 +8,73 @@ template:
 
 navbar:
   title: "ffp"
-  left:
-    - text: "Home"
+  structure:
+    left: [home, reference, articles, news]
+    right: [search, github, lightswitch]
+
+  components:
+    home:
+      text: Home
       href: index.html
-    - text: "Function Reference"
+
+    reference:
+      text: Reference
       href: reference/index.html
-    - text: "Vignettes"
-      href: articles/index.html
+
+    articles:
+      text: Articles
       menu:
-        - text: "Getting Started"
+        - text: Getting started
           href: articles/getting-started.html
-        - text: "Working with Views"
+
+        - text: Working with views
           href: articles/Working-with-Views.html
-        - text: "Diagnosing Entropy Pooling Fits"
+
+        - text: Diagnosing Entropy Pooling fits
           href: articles/diagnosing-entropy-pooling-fits.html
-    - text: "News"
+
+        - text: "---"
+
+        - text: All articles
+          href: articles/index.html
+
+    news:
+      text: News
       href: news/index.html
 
+    github:
+      icon: fab fa-github
+      href: https://github.com/Reckziegel/FFP
+      aria-label: GitHub repository
+
 reference:
-  - title: Core Workflow
+
+  # Building a model -------------------------------------------------------
+
+  - title: Building a model
     desc: >
-      Build a scenario model, specify a prior, add views, and obtain the
-      posterior Fully Flexible Probabilities distribution.
-    contents:
+      Start with a set of historical or simulated scenarios, assign prior
+      probabilities, and incorporate investment views through Entropy Pooling.
+
+  - subtitle: Core workflow
+    desc: >
+      Build a scenario model, specify a prior distribution, add investment
+      views, and obtain posterior probabilities. Incorporate partial
+      confidence when appropriate.
+
+  - contents:
       - ffp_model
       - ffp_prior
       - ffp_view
       - ffp_fit
-      - entropy_solver_control
+      - ffp_opinion_pooling
 
-  - title: Prior Specification
+  - subtitle: Prior specification
     desc: >
-      Define the reference probability distribution over the scenario support.
-    contents:
+      Specify how much probability each scenario receives before
+      incorporating investment views.
+
+  - contents:
       - prior_uniform
       - prior_custom
       - prior_exp_decay
@@ -49,104 +84,209 @@ reference:
       - prior_mixture
       - prior_product
 
-  - title: Views
+  - subtitle: Investment views
     desc: >
-      Express economic statements and stress tests on features of the
-      posterior scenario distribution.
-    contents:
+      Express expectations, stress scenarios, and distributional
+      assumptions about individual variables or their dependence structure.
+
+  - contents:
       - view_mean
       - view_probability
-      - view_quantile
-      - view_median
       - view_rank
-      - view_volatility
       - view_variance
+      - view_volatility
       - view_covariance
       - view_correlation
+      - view_quantile
+      - view_median
       - view_marginal_distribution
       - view_joint_distribution
       - view_copula
 
-  - title: Posterior Analysis
+  # Analyzing distributions ------------------------------------------------
+
+  - title: Analyzing distributions
     desc: >
-      Inspect fitted probabilities, distributional changes, moments, risk,
-      numerical diagnostics, and partial-confidence results.
-    contents:
+      Examine how investment views and confidence levels affect scenario
+      probabilities, portfolio characteristics, and risk.
+
+  - subtitle: Distributional analysis
+    desc: >
+      Extract scenario probabilities and compare descriptive statistics,
+      distributional moments, and risk measures across available
+      probability distributions.
+
+  - contents:
       - ffp_probabilities
       - ffp_stats
-      - ffp_risk
       - ffp_moments
+      - ffp_risk
+
+  - subtitle: Statistical utilities
+    desc: >
+      Compute individual probability-weighted statistics for scenario
+      variables, portfolio returns, and user-defined expressions.
+
+  - contents:
+      - ffp_mean
+      - ffp_probability
+      - ffp_variance
+      - ffp_volatility
+      - ffp_covariance
+      - ffp_correlation
+      - ffp_quantile
+      - ffp_median
+
+  - subtitle: Diagnostics
+    desc: >
+      Assess numerical constraint satisfaction and examine how probability
+      concentration affects the effective number of scenarios.
+
+  - contents:
       - ffp_diagnostics
-      - ffp_opinion_pooling
+      - ffp_ens
+
+  # Visualizing results ----------------------------------------------------
+
+  - title: Visualizing results
+    desc: >
+      Explore how changes in scenario probabilities affect the
+      distributions of financial variables and portfolio returns.
+
+  - subtitle: Distribution plots
+    desc: >
+      Compare scenario probabilities and probability-weighted
+      distributions across models and fitted results.
+
+  - contents:
+      - ffp_plot_probabilities
+      - ffp_plot_distribution
+      - autoplot.ffp_model
+      - autoplot.ffp
+
+  - subtitle: Graphical components
+    desc: >
+      Build custom probability-weighted visualizations and apply
+      consistent graphical styles with ggplot2.
+
+  - contents:
+      - scenario_density
+      - scale_colour_ffp
+      - theme_ffp
+
+  # Summarizing results ----------------------------------------------------
+
+  - title: Summarizing results
+    desc: >
+      Inspect concise summaries of fitted models, confidence-weighted
+      distributions, descriptive statistics, and risk measures.
+
+  - contents:
       - summary.ffp_fit
       - summary.ffp_opinion_pool
+      - summary.ffp_stats
+      - summary.ffp_risk
 
-  - title: Visualization
-    desc: >
-      Visualize flexible probability distributions and fitted FFP models.
-    contents:
-      - autoplot.ffp
-      - autoplot.ffp_fit
-      - scenario_density
+  # Datasets ---------------------------------------------------------------
 
-  - title: Low-level Entropy Pooling
+  - title: Datasets
     desc: >
-      Work directly with mathematical constraints and relative-entropy
-      optimization.
-    contents:
+      Explore example datasets for financial modeling, scenario analysis,
+      and stress testing.
+
+  - contents:
+      - market_scenarios
+      - db
+      - db_tbl
+
+    # Advanced usage ---------------------------------------------------------
+
+  - title: Advanced usage
+    desc: >
+      Work directly with mathematical constraints, numerical optimization,
+      and additional tools for scenario analysis.
+
+  - subtitle: Entropy pooling
+    desc: >
+      Specify linear constraints directly, configure the numerical solver,
+      and evaluate relative entropy between probability distributions.
+
+  - contents:
       - entropy_pooling
+      - entropy_solver_control
       - relative_entropy
 
-  - title: Legacy View API
+  - subtitle: Additional utilities
     desc: >
-      Superseded constraint-based view constructors retained for backward
-      compatibility. New code should use the modern view_*() constructors
-      together with ffp_view().
-    contents:
-      - view_on_mean
-      - view_on_covariance
-      - view_on_correlation
-      - view_on_volatility
-      - view_on_rank
-      - view_on_copula
-      - view_on_marginal_distribution
-      - view_on_joint_distribution
-      - bind_views
+      Resample scenarios and work with exponential decay parameters.
 
-  - title: Full Information
-    desc: Functions that completely specify scenario probabilities.
-    contents:
+  - contents:
+      - bootstrap_scenarios
+      - half_life
+
+  # Legacy API -------------------------------------------------------------
+
+  - title: Legacy API
+    desc: >
+      The following functions are retained for backward compatibility
+      with earlier versions of ffp. For new applications, we recommend
+      the model-based workflow introduced in version 1.0.0.
+
+  - subtitle: Flexible probability vectors
+    desc: >
+      Create, inspect, and combine flexible probability vectors directly.
+      For new applications, use `ffp_model()` and `ffp_prior()` to
+      associate probabilities with scenarios.
+
+  - contents:
+      - ffp
+      - bind_probs
+      - average_ffp
+      - ens
+
+  - subtitle: Full information
+    desc: >
+      Specify scenario probabilities through selection rules, exponential
+      decay, or kernel weighting. For new applications, use the
+      corresponding `prior_*()` constructors.
+
+  - contents:
       - crisp
       - exp_decay
       - kernel_normal
 
-  - title: Partial Information
-    desc: Functions that impose partial information on scenario probabilities.
-    contents:
+  - subtitle: Partial information
+    desc: >
+      Construct flexible probabilities from partial information.
+      For new applications, consider the model-based workflow with
+      explicit priors and investment views.
+
+  - contents:
       - kernel_entropy
       - double_decay
 
-  - title: Utilities
-    desc: Supporting functions for flexible-probability workflows.
-    contents:
-      - bind_probs
-      - bootstrap_scenarios
-      - average_ffp
-      - fit_to_moments
-      - ens
+  - subtitle: Investment views
+    desc: >
+      Construct and combine mathematical constraints for Entropy Pooling.
+      For new applications, use the `view_*()` constructors together
+      with `ffp_view()`.
+
+  - contents:
+      - view_on_mean
+      - view_on_rank
+      - view_on_volatility
+      - view_on_covariance
+      - view_on_correlation
+      - view_on_marginal_distribution
+      - view_on_joint_distribution
+      - view_on_copula
+      - bind_views
+
+  - subtitle: Descriptive statistics
+    desc: >
+      Compute descriptive statistics from flexible probability vectors.
+      For new applications, use `ffp_stats()` or the individual
+      statistical utilities.
+
+  - contents:
       - empirical_stats
-      - half_life
-
-  - title: Probability Classes
-    desc: Create and inspect flexible probability vectors.
-    contents:
-      - ffp
-      - as_ffp
-      - is_ffp
-
-  - title: Data
-    contents:
-      - db
-      - db_tbl
-      - ffp_plot_distribution
-      - summary.ffp_stats

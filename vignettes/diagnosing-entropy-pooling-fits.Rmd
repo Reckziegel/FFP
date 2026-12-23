@@ -559,7 +559,7 @@ Economic interpretation belongs to the post-fit distribution tools.
 ```{r economic-interpretation}
 ffp_stats(fit)
 
-ffp_risk(fit, confidence = 0.99)
+ffp_risk(fit)
 ```
 
 Visual comparison of prior and posterior distributions can provide

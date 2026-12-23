@@ -2,173 +2,449 @@
 % Please edit documentation in R/ffp-quantile.R
 \name{ffp_quantile}
 \alias{ffp_quantile}
-\title{Compute Quantiles Under Flexible Probabilities}
+\title{Compute probability-weighted quantiles}
 \usage{
 ffp_quantile(x, ..., level)
 }
 \arguments{
-\item{x}{An \code{ffp_model} with a specified prior, an \code{ffp_fit}, or an
-\code{ffp_opinion_pool} object.}
+\item{x}{An \code{ffp_model} object with an assigned prior, an \code{ffp_fit}
+object, or an \code{ffp_opinion_pool} object.}
 
 \item{...}{<\link[rlang:args_data_masking]{data-masking}> Numeric scenario
-variables or expressions evaluated within the original scenario data.
-Expressions may be named to customize their labels in the output.
-Each expression must return one or more numeric features with one
-observation per scenario.}
+variables, expressions, or multivariate numeric objects.
+Expressions may be named to identify the corresponding results.
+When omitted, all eligible numeric scenario variables are evaluated.}
 
-\item{level}{A numeric vector of unique quantile levels strictly
-between zero and one. Each requested level is evaluated for every
-feature. This argument must be supplied by name.}
+\item{level}{A non-empty numeric vector of unique quantile levels
+strictly between zero and one. Each requested level is evaluated
+for every variable. This argument must be supplied by name.}
 }
 \value{
 A tibble with classes \code{ffp_quantile} and \code{ffp_statistic},
-containing one row per feature and quantile level and four columns:
+containing one row per variable and quantile level and four columns:
 
 \describe{
-\item{variable}{The quantile label, formatted as \code{quantile(x, level)}.}
+\item{variable}{The quantile label, formatted as
+\code{quantile(x, level)}.}
 \item{prior}{Quantile under the prior probabilities.}
-\item{full_confidence}{Quantile under full-confidence probabilities.}
-\item{posterior}{Quantile under the posterior probabilities.}
+\item{full_confidence}{Quantile under the full-confidence
+probabilities.}
+\item{posterior}{Quantile under the confidence-weighted
+posterior probabilities.}
 }
 
-Unavailable probability distributions are represented by \code{NA_real_}.
+The result stores the statistic name in the \code{statistic} attribute,
+the number of scenarios in \code{n_scenarios}, the requested quantile
+levels in \code{level}, and the confidence level in \code{confidence},
+when applicable.
 
-The requested quantile levels are stored in the \code{level} attribute.
+Use \code{\link[tibble:as_tibble]{tibble::as_tibble()}} to obtain a conventional tibble without
+the statistical classes and associated metadata.
 }
 \description{
-Computes probability-weighted empirical quantiles of scenario
-variables or user-defined expressions under the probability
-distributions available in an \code{ffp_model}, \code{ffp_fit}, or
-\code{ffp_opinion_pool} object.
-
-Multiple quantile levels can be evaluated simultaneously for
-each feature.
-
-When no expressions are supplied, all numeric scenario variables
-are included.
+Calculate empirical quantiles of scenario variables and derived
+quantities under the probability distributions available in an
+\code{ffp} model.
 }
 \details{
-For a scenario variable \eqn{X_t} and a probability distribution
-\eqn{p_t}, the weighted empirical distribution function is
+Multiple quantile levels can be evaluated simultaneously for
+each variable.
+
+Let \eqn{X_t} denote the realization of a variable of interest
+in scenario \eqn{t}, and let \eqn{p_t} denote the probability
+assigned to that scenario.
+
+The probability-weighted empirical distribution function is:
 
 \deqn{
   F_p(x) =
-  \sum_{t = 1}^{T} p_t \mathbf{1}_{\{X_t \leq x\}}.
+  \sum_{t = 1}^{T}
+  p_t \mathbf{1}(X_t \leq x)
 }
 
-The quantile at probability level \eqn{\alpha} is defined as
+where \eqn{T} is the number of scenarios and
+\eqn{\mathbf{1}(\cdot)} is the indicator function.
+
+The quantile at probability level \eqn{\alpha} is defined through
+the generalized inverse of the distribution function:
 
 \deqn{
   Q_p(\alpha) =
-  \inf\{x : F_p(x) \geq \alpha\}.
+  \inf\{x : F_p(x) \geq \alpha\}
 }
 
 The function returns the smallest observed value whose cumulative
-probability reaches the requested level, subject to a small numerical
-tolerance.
+probability reaches the requested level, subject to a small
+numerical tolerance.
+
+The calculation is performed independently under each available
+probability distribution.
+
+Quantiles retain the original units, sign, and frequency of the
+scenario variables. No annualization is performed.
+}
+\section{Empirical quantiles}{
+
+
+Consider a hypothetical distribution of asset returns:\tabular{rrr}{
+   Return \tab Probability \tab Cumulative probability \cr
+   -0.12 \tab 0.05 \tab 0.05 \cr
+   -0.08 \tab 0.10 \tab 0.15 \cr
+   -0.03 \tab 0.20 \tab 0.35 \cr
+   0.02 \tab 0.30 \tab 0.65 \cr
+   0.06 \tab 0.25 \tab 0.90 \cr
+   0.10 \tab 0.10 \tab 1.00 \cr
+}
+
+
+The 10th percentile is -0.08 because this is the first return
+whose cumulative probability reaches or exceeds 0.10.
+
+The median is 0.02 because this is the first return whose
+cumulative probability reaches or exceeds 0.50.
+
+The resulting quantiles are:\tabular{rr}{
+   Quantile level \tab Quantile \cr
+   0.01 \tab -0.12 \cr
+   0.05 \tab -0.12 \cr
+   0.10 \tab -0.08 \cr
+   0.25 \tab -0.03 \cr
+   0.50 \tab 0.02 \cr
+   0.75 \tab 0.06 \cr
+   0.95 \tab 0.10 \cr
+}
+
+
+Because the distribution is discrete, several quantile levels
+may correspond to the same observed value.
+}
+
+\section{Interpolation and scenario probabilities}{
+
+
+Quantiles are computed directly from the discrete distribution
+represented by the scenarios and their probabilities.
 
 Scenarios with zero probability are excluded from the calculation.
 No interpolation between observations is performed.
 
+Consequently, every reported quantile corresponds to an observed
+value with positive probability under the distribution being
+evaluated.
+
 Under uniform probabilities, this definition corresponds to
 \code{\link[stats:quantile]{stats::quantile()}} with \code{type = 1}.
 
-The order of the features and the order of the requested quantile
-levels are preserved.
+The default method of \code{\link[stats:quantile]{stats::quantile()}} uses \code{type = 7},
+which generally interpolates between adjacent observations
+and may produce different results.
 }
-\section{Quantile views and observed quantiles}{
+
+\section{Scenario expressions}{
 
 
-A quantile view constructed with \code{\link[=view_quantile]{view_quantile()}} imposes two
-probability constraints for a target \eqn{z} and a level
-\eqn{\alpha}:
+Expressions are evaluated against the original scenario variables
+and the environment in which they were supplied.
+
+This allows quantiles to be calculated for derived quantities,
+including portfolio returns, return spreads, and nonlinear payoffs.
+
+Each resulting variable must contain exactly one finite numeric
+value per scenario.
+
+External vectors and multivariate objects are matched to the
+original scenarios by position. Their ordering must be consistent
+with the scenario model.
+
+Named expressions retain their supplied names. For named
+multivariate expressions, the supplied name is used as a prefix
+for the original variable names.
+}
+
+\section{Multiple quantile levels}{
+
+
+Each requested quantile level is evaluated for every supplied
+variable.
+
+For \eqn{k} variables and \eqn{m} quantile levels, the number
+of rows in the resulting table is:
 
 \deqn{
-  P_q(X < z) \leq \alpha
+  k \times m
+}
+
+Both the order of the supplied variables and the order of the
+requested quantile levels are preserved.
+
+For example, \code{ffp_quantile(x, stocks, bonds, level = c(0.05, 0.95))}
+returns four rows:\tabular{ll}{
+   Variable \tab Interpretation \cr
+   \code{quantile(stocks, 0.05)} \tab Equity 5th percentile \cr
+   \code{quantile(stocks, 0.95)} \tab Equity 95th percentile \cr
+   \code{quantile(bonds, 0.05)} \tab Bond 5th percentile \cr
+   \code{quantile(bonds, 0.95)} \tab Bond 95th percentile \cr
+}
+
+
+Use \code{\link[=ffp_median]{ffp_median()}} to evaluate the quantile at level 0.50
+without explicitly supplying a quantile level.
+}
+
+\section{Available distributions}{
+
+
+The probability distributions available for evaluation depend
+on the supplied object.\tabular{lccc}{
+   Object \tab \code{prior} \tab \code{full_confidence} \tab \code{posterior} \cr
+   \code{ffp_model} \tab Yes \tab No \tab No \cr
+   \code{ffp_fit} \tab Yes \tab Yes \tab No \cr
+   \code{ffp_opinion_pool} \tab Yes \tab Yes \tab Yes \cr
+}
+
+
+The full-confidence distribution is obtained from \code{\link[=ffp_fit]{ffp_fit()}}.
+The confidence-weighted posterior distribution is obtained from
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+
+Unavailable distributions are represented by \code{NA_real_}.
+
+An \code{ffp_model} must have an explicitly assigned prior.
+}
+
+\section{Quantile views and realized quantiles}{
+
+
+A quantile view constructed with \code{\link[=view_quantile]{view_quantile()}} specifies
+a target \eqn{z} at a probability level \eqn{\alpha}.
+
+The corresponding full-confidence distribution must satisfy
+two probability constraints:
+
+\deqn{
+  \mathbb{P}_{\mathrm{full}}(X < z) \leq \alpha
 }
 
 \deqn{
-  P_q(X > z) \leq 1 - \alpha.
+  \mathbb{P}_{\mathrm{full}}(X > z) \leq 1 - \alpha
 }
 
-For discrete distributions, more than one value may satisfy these
-inequalities. The generalized inverse of the distribution function
-selects the lower endpoint of the corresponding quantile interval.
+Equivalently, the target must satisfy:
+
+\deqn{
+  F_{\mathrm{full}}(z^-) \leq
+  \alpha \leq
+  F_{\mathrm{full}}(z)
+}
+
+For discrete distributions, more than one value may satisfy
+these inequalities.
+
+The generalized inverse used by \code{ffp_quantile()} selects the
+lower endpoint of the corresponding quantile interval.
+
+For example, consider four equally probable returns:
+
+\deqn{
+  X = (-0.08, -0.02, 0.01, 0.05)
+}
+
+At level 0.25, every value between -0.08 and -0.02 satisfies
+the two quantile constraints.
+
+A target of -0.05 is therefore compatible with this distribution,
+while the empirical quantile returned by \code{ffp_quantile()} is -0.08.
 
 Consequently, the reported quantile may differ from the specified
 target even when both constraints are satisfied.
 
-Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} to assess constraint satisfaction.
+Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} to assess numerical constraint satisfaction
+and \code{\link[=ffp_probability]{ffp_probability()}} to inspect the probability mass strictly
+below and above the target.
+}
+
+\section{Partial confidence}{
+
+
+Under \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, the posterior cumulative distribution
+function is a weighted average of the prior and full-confidence
+cumulative distribution functions.
+
+For a confidence level \eqn{c \in [0, 1]}:
+
+\deqn{
+  F_{\mathrm{posterior}}(x) =
+  (1 - c)F_{\mathrm{prior}}(x) +
+  cF_{\mathrm{full}}(x)
+}
+
+Quantiles are obtained by applying the generalized inverse to
+the resulting distribution.
+
+In general, the posterior quantile differs from the weighted
+average of the prior and full-confidence quantiles:
+
+\deqn{
+  Q_{\mathrm{posterior}}(\alpha)
+  \neq
+  (1 - c)Q_{\mathrm{prior}}(\alpha) +
+  cQ_{\mathrm{full}}(\alpha)
+}
+
+Because scenario values are fixed, a quantile may remain unchanged
+as confidence varies, even when the underlying scenario
+probabilities change substantially.
+
+A change occurs when the cumulative probability associated with
+an observed value crosses the requested quantile level.
 }
 
 \section{Relationship with Value at Risk}{
 
 
-Quantiles retain the original units and sign of the scenario variable.
+For a return variable, lower quantiles describe the downside
+of the return distribution.
 
-For a return variable and a lower-tail probability \eqn{\alpha},
-the Value at Risk convention used by \code{\link[=ffp_risk]{ffp_risk()}} is
+For a lower-tail probability \eqn{\alpha}, the Value at Risk
+convention used by \code{\link[=ffp_risk]{ffp_risk()}} is:
 
 \deqn{
-  \operatorname{VaR}_{\alpha}(X) = -Q_p(\alpha).
+  \operatorname{VaR}_{\alpha}(X) = -Q_p(\alpha)
 }
+
+For example, a monthly return quantile of -0.08 at level 0.05
+corresponds to a 95\% Value at Risk of 8\%.
+
+The \code{level} argument of \code{ffp_quantile()} corresponds to the
+\code{tail_prob} argument of \code{\link[=ffp_risk]{ffp_risk()}} when evaluating lower-tail
+return quantiles.\tabular{rr}{
+   Quantile level \tab VaR confidence level \cr
+   0.10 \tab 90\% \cr
+   0.05 \tab 95\% \cr
+   0.01 \tab 99\% \cr
+}
+
+
+Quantiles identify return thresholds. Use \code{\link[=ffp_risk]{ffp_risk()}} to
+evaluate Expected Shortfall and examine the severity of losses
+within the lower tail.
 }
 
 \examples{
-scenarios <- tibble::tibble(
-  stocks = c(-0.12, -0.08, -0.04, -0.01, 0.02, 0.04, 0.06, 0.10),
-  bonds = c(-0.05, -0.02, 0.03, 0.02, 0.01, 0.00, -0.01, 0.02),
-  oil = c(0.40, 0.30, -0.15, 0.05, -0.08, 0.10, 0.15, -0.12)
+# A small example illustrating weighted empirical quantiles
+scenarios <- data.frame(
+  asset = c(-0.12, -0.08, -0.03, 0.02, 0.06, 0.10)
 )
 
+probabilities <- c(0.05, 0.10, 0.20, 0.30, 0.25, 0.10)
+
 model <- ffp_model(scenarios) |>
+  ffp_prior(prior_custom(probabilities))
+
+# Each quantile corresponds to an observed scenario value
+ffp_quantile(
+  model,
+  asset,
+  level = c(0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.95)
+)
+
+# Inspect the cumulative probabilities directly
+data.frame(
+  asset = scenarios$asset,
+  probability = probabilities,
+  cumulative = cumsum(probabilities)
+)
+
+# Assign equal probabilities to the simulated monthly scenarios
+model <- ffp_model(market_scenarios) |>
   ffp_prior(prior_uniform())
 
-# Evaluate the lower quartile of all numeric variables
-ffp_quantile(model, level = 0.25)
-
-# Inspect the interquartile range of stock and bond returns
+# Inspect the distribution of monthly equity and bond returns
 ffp_quantile(
   model,
   stocks,
   bonds,
-  level = c(0.25, 0.50, 0.75)
+  level = c(0.05, 0.25, 0.50, 0.75, 0.95)
 )
 
-# Increase the probability of an oil supply shock
+# Verify the empirical quantile convention
+ffp_quantile(model, stocks, level = 0.05)
+
+stats::quantile(
+  market_scenarios$stocks,
+  probs = 0.05,
+  type = 1
+)
+
+# An investor assigns a 30\% probability to credit stress
 fit <- model |>
   ffp_view(
-    view_probability(oil > 0.20, target = 0.50)
+    view_probability(credit_spread > 300, target = 0.30)
   ) |>
   ffp_fit()
 
+# Incorporate 70\% confidence in the investment view
 pool <- ffp_opinion_pooling(fit, confidence = 0.70)
 
-# Assess changes in the distribution of equity returns
+# How does credit stress affect the tails of equity returns?
 ffp_quantile(
   pool,
   stocks,
-  level = c(0.20, 0.50, 0.80)
+  level = c(0.01, 0.05, 0.50, 0.95, 0.99)
 )
 
 # Compare downside risk across portfolio allocations
 ffp_quantile(
   pool,
-  traditional = 0.60 * stocks + 0.40 * bonds,
+  balanced = 0.60 * stocks + 0.40 * bonds,
   diversified = 0.50 * stocks + 0.40 * bonds + 0.10 * oil,
-  level = c(0.20, 0.50, 0.80)
+  level = c(0.01, 0.05, 0.50)
 )
 
-# Evaluate the effect of a downside floor
+# Evaluate a hypothetical downside floor of 5\%,
+# ignoring the cost of protection
 ffp_quantile(
   pool,
   unhedged = stocks,
   protected = pmax(stocks, -0.05),
-  level = c(0.10, 0.25)
+  level = c(0.01, 0.05, 0.10)
 )
 
+# Compare lower-tail quantiles with Value at Risk
+ffp_quantile(pool, stocks, level = 0.05)
+ffp_risk(pool, tail_prob = 0.05)
+
+# A quantile target may belong to an interval of admissible
+# values under a discrete distribution
+scenarios <- data.frame(
+  asset = c(-0.08, -0.02, 0.01, 0.05)
+)
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Specify a target of -5\% for the 25th percentile
+fit <- model |>
+  ffp_view(
+    view_quantile(asset, target = -0.05, level = 0.25)
+  ) |>
+  ffp_fit()
+
+# Inspect the probability mass on each side of the target
+ffp_probability(
+  fit,
+  below_target = asset < -0.05,
+  above_target = asset > -0.05
+)
+
+# Both probability constraints are satisfied
+ffp_diagnostics(fit)
+
+# The generalized inverse selects the lower endpoint
+ffp_quantile(fit, asset, level = 0.25)
 }
 \seealso{
 \code{\link[=ffp_median]{ffp_median()}}, \code{\link[=ffp_probability]{ffp_probability()}}, \code{\link[=ffp_risk]{ffp_risk()}},
-\code{\link[=view_quantile]{view_quantile()}}, \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
+\code{\link[=ffp_mean]{ffp_mean()}}, \code{\link[=view_quantile]{view_quantile()}}, \code{\link[=view_median]{view_median()}},
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
 }

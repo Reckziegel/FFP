@@ -10,37 +10,40 @@
 #' @param x An `ffp_model` object with an assigned prior, an `ffp_fit`
 #'   object, or an `ffp_opinion_pool` object.
 #'
-#' @param ... <[data-masking][rlang::args_data_masking]> Scenario
-#'   variables, numeric expressions, or multivariate numeric objects.
+#' @param ... <[data-masking][rlang::args_data_masking]> Numeric scenario
+#'   variables, expressions, or multivariate numeric objects.
 #'   Expressions may be named to identify the corresponding results.
-#'   When omitted, all numeric scenario variables are evaluated.
+#'   When omitted, all eligible numeric scenario variables are evaluated.
 #'
 #' @details
-#' Let \eqn{X_j} denote the realization of a quantity of interest
-#' in scenario \eqn{j}, and let \eqn{p_j} denote the probability
+#' Let \eqn{X_t} denote the realization of a variable of interest
+#' in scenario \eqn{t}, and let \eqn{p_t} denote the probability
 #' assigned to that scenario.
 #'
-#' The probability-weighted expectation is
+#' The probability-weighted mean is:
 #'
 #' \deqn{
-#'   \mathbb{E}_{\mathbf{p}}[X]
-#'   =
-#'   \sum_{j=1}^{J} p_j X_j,
+#'   \mu_X =
+#'   \sum_{t = 1}^{T} p_t X_t
 #' }
 #'
-#' where \eqn{J} is the number of scenarios.
+#' where \eqn{T} is the number of scenarios and
+#' \eqn{\sum_{t = 1}^{T} p_t = 1}.
 #'
-#' The same calculation is performed independently under each
-#' available probability distribution.
+#' Under uniform probabilities, this expression reduces to the
+#' arithmetic mean.
+#'
+#' The calculation is performed independently under each available
+#' probability distribution. Expected values retain the original units
+#' and frequency of the scenario variables. No annualization is performed.
 #'
 #' @section Scenario expressions:
 #'
 #' Expressions are evaluated against the original scenario variables
 #' and the environment in which they were supplied.
 #'
-#' This allows expected values to be calculated for quantities derived
-#' from the original scenarios, including portfolio returns, return
-#' spreads, and nonlinear payoffs.
+#' This allows expected values to be calculated for derived quantities,
+#' including portfolio returns, return spreads, and nonlinear payoffs.
 #'
 #' Each resulting variable must contain exactly one finite numeric
 #' value per scenario.
@@ -55,13 +58,18 @@
 #'
 #' @section Available distributions:
 #'
-#' The probability distributions depend on the supplied object.
+#' The probability distributions available for evaluation depend
+#' on the supplied object.
 #'
-#' - `prior`: the original scenario probabilities.
-#' - `full_confidence`: the posterior probabilities obtained from
-#'   [ffp_fit()].
-#' - `posterior`: the confidence-weighted probabilities obtained
-#'   from [ffp_opinion_pooling()].
+#' | Object | `prior` | `full_confidence` | `posterior` |
+#' |:-------|:-------:|:-----------------:|:-----------:|
+#' | `ffp_model` | Yes | No | No |
+#' | `ffp_fit` | Yes | Yes | No |
+#' | `ffp_opinion_pool` | Yes | Yes | Yes |
+#'
+#' The full-confidence distribution is obtained from [ffp_fit()].
+#' The confidence-weighted posterior distribution is obtained from
+#' [ffp_opinion_pooling()].
 #'
 #' Unavailable distributions are represented by `NA_real_`.
 #'
@@ -69,98 +77,111 @@
 #'
 #' @section Investment views:
 #'
-#' When an expected value has been specified through [view_mean()],
-#' the corresponding full-confidence expectation can be inspected
+#' When an expected value is specified through [view_mean()], the
+#' corresponding full-confidence expectation can be inspected
 #' directly with `ffp_mean()`.
 #'
-#' This function evaluates statistical properties of the resulting
-#' distributions. Numerical constraint satisfaction can be examined
-#' separately using [ffp_diagnostics()].
+#' Because Entropy Pooling reweights the original joint scenarios,
+#' a view on one variable may also affect the expected values of
+#' other variables, even when no views are imposed on them.
+#'
+#' Under partial confidence, the posterior expectation reflects
+#' both the prior distribution and the full-confidence distribution.
+#'
+#' Numerical constraint satisfaction can be examined separately
+#' using [ffp_diagnostics()].
 #'
 #' @return
-#' An `ffp_mean` object inheriting from `ffp_statistic` and `tbl_df`,
-#' with one row per variable and four columns:
+#' A tibble with classes `ffp_mean` and `ffp_statistic`, containing
+#' one row per variable and four columns:
 #'
-#' - `variable`: the variable name or expression label.
-#' - `prior`: the expectation under the prior distribution.
-#' - `full_confidence`: the expectation under the full-confidence
-#'   posterior distribution.
-#' - `posterior`: the expectation under the confidence-weighted
-#'   posterior distribution.
+#' \describe{
+#'   \item{variable}{The variable name or expression label.}
+#'   \item{prior}{Expected value under the prior probabilities.}
+#'   \item{full_confidence}{Expected value under the full-confidence
+#'   probabilities.}
+#'   \item{posterior}{Expected value under the confidence-weighted
+#'   posterior probabilities.}
+#' }
+#'
+#' The result stores the statistic name in the `statistic` attribute,
+#' the number of scenarios in `n_scenarios`, and the confidence level
+#' in `confidence`, when applicable.
+#'
+#' Use [tibble::as_tibble()] to obtain a conventional tibble without
+#' the statistical classes and associated metadata.
 #'
 #' @seealso
-#' [ffp_probability()], [ffp_stats()], [ffp_moments()],
-#' [ffp_probabilities()], [view_mean()].
+#' [ffp_probability()], [ffp_variance()], [ffp_volatility()],
+#' [ffp_stats()], [ffp_moments()], [ffp_probabilities()],
+#' [view_mean()], [ffp_diagnostics()].
 #'
 #' @export
 #'
 #' @examples
-#' # Monthly returns and economic scenarios
-#' scenarios <- data.frame(
-#'   stocks = c(-0.08, -0.04, -0.01, 0.02, 0.04, 0.07),
-#'   bonds = c(0.03, 0.02, 0.01, 0.00, -0.01, -0.02),
-#'   oil = c(0.18, 0.12, -0.08, -0.03, 0.04, -0.10)
-#' )
-#'
-#' model <- scenarios |>
-#'   ffp_model() |>
+#' # Assign equal probabilities to the simulated monthly scenarios
+#' model <- ffp_model(market_scenarios) |>
 #'   ffp_prior(prior_uniform())
 #'
-#' # Expected values under the prior distribution
-#' ffp_mean(model)
+#' # Expected monthly returns under the prior distribution
+#' ffp_mean(model, stocks, bonds, oil)
 #'
-#' # An investor expects a positive return on oil
+#' # An investor expects a monthly oil return of 5%
 #' fit <- model |>
 #'   ffp_view(
-#'     view_mean(oil, target = 0.06)
+#'     view_mean(oil, target = 0.05)
 #'   ) |>
 #'   ffp_fit()
 #'
 #' # Inspect the expected return implied by the view
 #' ffp_mean(fit, oil)
 #'
-#' # Examine the implications for the remaining assets
+#' # How does the oil view affect other asset classes?
 #' ffp_mean(fit, stocks, bonds)
 #'
-#' # Incorporate partial confidence
-#' pooled <- ffp_opinion_pooling(fit, confidence = 0.75)
+#' # Incorporate 70% confidence in the investment view
+#' pool <- ffp_opinion_pooling(fit, confidence = 0.70)
 #'
-#' # Compare alternative portfolio allocations
+#' # Compare expected returns across all three distributions
+#' ffp_mean(pool, stocks, bonds, oil)
+#'
+#' # Compare a traditional balanced portfolio with an alternative
+#' # allocation that replaces part of the equity exposure with oil
 #' ffp_mean(
-#'   pooled,
-#'   conservative = 0.30 * stocks + 0.70 * bonds,
+#'   pool,
 #'   balanced = 0.60 * stocks + 0.40 * bonds,
-#'   aggressive = 0.90 * stocks + 0.10 * bonds
+#'   diversified = 0.50 * stocks + 0.40 * bonds + 0.10 * oil
 #' )
 #'
-#' # Expected return spread
+#' # Expected return spread between equities and bonds
 #' ffp_mean(
-#'   pooled,
+#'   pool,
 #'   spread = stocks - bonds
 #' )
 #'
-#' # Expected payoff of a protective put
+#' # Expected payoff of a protective put with a strike 5% below
+#' # the initial equity price, expressed per unit of initial value
 #' ffp_mean(
-#'   pooled,
+#'   pool,
 #'   put_payoff = pmax(-0.05 - stocks, 0)
 #' )
 #'
-#' # Use an external portfolio weight
+#' # Use a portfolio weight defined outside the scenario model
 #' equity_weight <- 0.60
 #'
 #' ffp_mean(
-#'   pooled,
+#'   pool,
 #'   portfolio = .env$equity_weight * stocks +
 #'     (1 - .env$equity_weight) * bonds
 #' )
 #'
-#' # Evaluate a multivariate panel of asset returns
-#' assets <- scenarios[c("stocks", "bonds")]
+#' # Evaluate an external panel of asset returns
+#' assets <- market_scenarios[c("stocks", "bonds", "oil")]
 #'
 #' ffp_mean(
-#'   pooled,
+#'   pool,
 #'   assets,
-#'   portfolio = 0.60 * stocks + 0.40 * bonds
+#'   balanced = 0.60 * stocks + 0.40 * bonds
 #' )
 ffp_mean <- function(x, ...) {
   call <- rlang::caller_env()

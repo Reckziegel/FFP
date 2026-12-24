@@ -7,121 +7,506 @@
 view_copula(x, target, order = 2L)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric panel
-or expression resolving to at least two features on the uniform
-scale, with one row per scenario and values in \verb{[0, 1]}.
-External observations must follow the same order as the model
-scenarios.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric
+matrix, data frame, or expression that evaluates to a rectangular
+panel containing at least two features on the uniform scale.
+Each row represents a scenario and each column represents a
+feature. External observations must follow the same order as
+the model scenarios. All values must be finite and lie in
+\verb{[0, 1]}.}
 
-\item{target}{A numeric sample representing the desired copula.
-Each row represents an equally likely joint observation with
-values in \verb{[0, 1]}. The sample may contain a different number of
-observations from \code{x} but must contain one variable per feature.
-When both inputs are named, their names and order must match.}
+\item{target}{A numeric matrix or data frame representing the
+desired copula. Each row represents an equally likely joint
+observation on the uniform scale. The sample may contain a
+different number of observations from \code{x} but must contain one
+variable per feature. When both inputs have variable names,
+their names and order must match exactly. All values must be
+finite and lie in \verb{[0, 1]}.}
 
 \item{order}{The highest total degree of the raw moments and
-cross-moments to match. Supported values are \code{2L}, \code{3L} and \code{4L}.
-Defaults to \code{2L}.}
+cross-moments to match. Supported values are \code{2L}, \code{3L}, and
+\code{4L}. Defaults to \code{2L}. All moments up to and including the
+specified order are matched simultaneously.}
 }
 \value{
-An object of class \code{ffp_view_copula_spec} and \code{ffp_view_spec}.
+An object of class \code{ffp_view_copula_spec} and \code{ffp_view_spec}
+containing the copula view specification.
 }
 \description{
-Creates a view on the dependence structure of two or more scenario
-features by matching the moments of a target copula.
+Specifies a view on the dependence structure of two or more
+features expressed on the uniform scale.
+
+The view combines the theoretical moments of uniform marginal
+distributions with empirical cross-moments obtained from a
+target copula.
 }
 \details{
-A copula describes the dependence structure between random variables
-independently of their marginal distributions.
+A copula describes the dependence structure among random variables
+independently of their individual marginal distributions.
 
-Before specifying a copula view, transform each feature to the uniform
-scale using its marginal cumulative distribution function or its
-empirical ranks.
+Expressing observations on the uniform scale allows dependence
+relationships to be studied across variables with different units,
+scales, and distributional characteristics.
 
-For a sample of size \eqn{T}, empirical pseudo-observations can be
-constructed as:
+Let \eqn{X_1, \ldots, X_K} denote continuous random variables with
+marginal cumulative distribution functions
+\eqn{F_1, \ldots, F_K}.
 
-\deqn{
-  U_t = \frac{\mathrm{rank}(X_t)}{T + 1}
-}
-
-where \eqn{X_t} is the observed value of a scenario feature.
-}
-\section{Mathematical definition}{
-
-
-Since copula marginals are uniformly distributed on \eqn{[0, 1]},
-their raw moments are known analytically:
+The probability integral transform maps each variable to the
+uniform scale:
 
 \deqn{
-  \sum_{t=1}^{T} p_t U_t^r = \frac{1}{r + 1},
-  \quad r = 1, \ldots, R
+  U_j = F_j(X_j)
 }
 
-where \eqn{p_t} is the posterior probability of scenario \eqn{t}
-and \eqn{R} is the specified order.
-
-Mixed moments are estimated from the target copula. For two features
-\eqn{U} and \eqn{V} and a target sample \eqn{(A, B)}, the corresponding
-constraints are
+Each transformed variable has a uniform marginal distribution:
 
 \deqn{
-  \sum_{t=1}^{T} p_t U_t^i V_t^j
+  U_j \sim \mathcal{U}(0,1)
+}
+
+The copula is the joint cumulative distribution function of the
+transformed variables:
+
+\deqn{
+  C(u_1, \ldots, u_K)
   =
-  \frac{1}{N} \sum_{n=1}^{N} A_n^i B_n^j
+  \mathbb{P}(U_1 \leq u_1, \ldots, U_K \leq u_K)
 }
 
-for positive integers \eqn{i} and \eqn{j} satisfying
-\eqn{i + j \leq R}, where \eqn{N} is the target sample size.
+By Sklar's theorem, the original joint cumulative distribution
+function can be expressed as:
 
-For example, with two features and \code{order = 2L}, the view matches
-the theoretical first and second moments of each uniform marginal
-and the empirical cross-moment of the target copula.
+\deqn{
+  F(x_1, \ldots, x_K)
+  =
+  C\left(F_1(x_1), \ldots, F_K(x_K)\right)
+}
 
-Higher orders incorporate additional information about dependence.
-Matching a finite number of moments does not uniquely determine
-the entire copula.
+This representation separates the marginal distributions from
+the dependence structure among the variables.
+}
+\section{Constructing pseudo-observations}{
 
-For data frames and tibbles, a single \code{Date} or \code{POSIXt} column is
-treated as an observation index and excluded from the calculation.
-The indices of \code{x} and \code{target} need not match.
+Both \code{x} and \code{target} must be supplied on the uniform scale.
+The transformation is performed by the user before specifying
+the copula view.
+
+When the marginal distributions are unknown, empirical
+pseudo-observations can be constructed using normalized ranks.
+
+For a sample of \eqn{T} scenarios, the pseudo-observation
+associated with feature \eqn{j} in scenario \eqn{t} is:
+
+\deqn{
+  U_{t,j}
+  =
+  \frac{\operatorname{rank}(X_{t,j})}{T + 1}
+}
+
+Similarly, for a target sample containing \eqn{N} observations:
+
+\deqn{
+  V_{n,j}
+  =
+  \frac{\operatorname{rank}(Y_{n,j})}{N + 1}
+}
+
+Ranks are calculated separately within each feature and sample
+when estimating their respective empirical marginal distributions.
+Dividing by the sample size plus one keeps pseudo-observations
+strictly inside the unit interval.
+
+Average ranks provide one possible convention for handling tied
+observations. Variables with many ties may provide a poor
+approximation to continuous uniform marginals.
+
+Conventional empirical ranks assign equal weight to observations.
+When pseudo-observations are intended to reflect a nonuniform
+prior distribution, an appropriate weighted cumulative distribution
+function should be used instead.
+}
+
+\section{Marginal moment constraints}{
+
+Let \eqn{U_{t,j}} denote the realization of feature
+\eqn{j = 1, \ldots, K} on the uniform scale in scenario
+\eqn{t = 1, \ldots, T}, and let \eqn{\widetilde{p}_t} denote the
+corresponding full-confidence posterior probability.
+
+The raw moments of a continuous uniform distribution on
+\eqn{[0,1]} are known analytically:
+
+\deqn{
+  \mathbb{E}[U^r]
+  =
+  \int_0^1 u^r \, du
+  =
+  \frac{1}{r + 1}
+}
+
+For a specified order \eqn{R}, the marginal moment constraints
+are therefore:
+
+\deqn{
+  \sum_{t = 1}^{T}
+  \widetilde{p}_t U_{t,j}^{r}
+  =
+  \frac{1}{r + 1}
+}
+
+for:
+
+\deqn{
+  j = 1, \ldots, K
+  \qquad
+  r = 1, \ldots, R
+}
+
+The following table presents the theoretical marginal moments
+used by \code{view_copula()}.\tabular{ll}{
+   Moment \tab Theoretical value \cr
+   \eqn{\mathbb{E}[U]} \tab \eqn{1/2} \cr
+   \eqn{\mathbb{E}[U^2]} \tab \eqn{1/3} \cr
+   \eqn{\mathbb{E}[U^3]} \tab \eqn{1/4} \cr
+   \eqn{\mathbb{E}[U^4]} \tab \eqn{1/5} \cr
+}
+
+
+Matching the first two marginal moments implies:
+
+\deqn{
+  \operatorname{Var}_{\widetilde{p}}(U)
+  =
+  \frac{1}{3} - \frac{1}{4}
+  =
+  \frac{1}{12}
+}
+
+These marginal moment targets are independent of the empirical
+marginal moments of the target sample.
+}
+
+\section{Cross-moment constraints}{
+
+Let \eqn{V_{n,j}} denote observation \eqn{n = 1, \ldots, N} of
+feature \eqn{j} in the target copula.
+
+Cross-moments are estimated from the joint observations of the
+target sample:
+
+\deqn{
+  \sum_{t = 1}^{T}
+  \widetilde{p}_t
+  \prod_{j = 1}^{K} U_{t,j}^{r_j}
+  =
+  \frac{1}{N}
+  \sum_{n = 1}^{N}
+  \prod_{j = 1}^{K} V_{n,j}^{r_j}
+}
+
+for all combinations of non-negative integer exponents
+\eqn{r_1, \ldots, r_K} containing at least two positive
+exponents and satisfying:
+
+\deqn{
+  2 \leq \sum_{j = 1}^{K} r_j \leq R
+}
+
+For two features \eqn{U} and \eqn{V}, \code{order = 2L} matches the
+empirical cross-moment associated with \eqn{UV}.
+
+Setting \code{order = 3L} additionally incorporates the cross-moments
+associated with:
+
+\deqn{
+  U^2V,\quad UV^2
+}
+
+Setting \code{order = 4L} further incorporates the cross-moments
+associated with:
+
+\deqn{
+  U^3V,\quad U^2V^2,\quad UV^3
+}
+
+Higher-order cross-moments capture additional information about
+the dependence structure among the transformed variables.
+}
+
+\section{Joint distribution views and copula views}{
+
+\code{\link[=view_joint_distribution]{view_joint_distribution()}} obtains both marginal moments and
+cross-moments from the target sample.
+
+\code{view_copula()} combines theoretical uniform marginal moments
+with empirical cross-moments from the target sample.
+
+For two features on the uniform scale and \code{order = 2L}, the
+corresponding moment targets are:\tabular{lll}{
+   Moment \tab Joint distribution view \tab Copula view \cr
+   \eqn{\mathbb{E}[U]} \tab Empirical \tab \eqn{1/2} \cr
+   \eqn{\mathbb{E}[V]} \tab Empirical \tab \eqn{1/2} \cr
+   \eqn{\mathbb{E}[U^2]} \tab Empirical \tab \eqn{1/3} \cr
+   \eqn{\mathbb{E}[V^2]} \tab Empirical \tab \eqn{1/3} \cr
+   \eqn{\mathbb{E}[UV]} \tab Empirical \tab Empirical \cr
+}
+
+
+Both specifications generate the same number of linear equality
+constraints for a given number of features and moment order:
+
+\deqn{
+  C = \binom{K + R}{R} - 1
+}
+
+Each row of \code{target} must represent a meaningful joint observation.
+Independently permuting observations within individual columns
+may change the implied dependence structure.
+}
+
+\section{Copula views and rank correlation}{
+
+For two variables with continuous uniform marginal distributions,
+their correlation can be expressed as:
+
+\deqn{
+  \operatorname{Corr}(U,V)
+  =
+  \frac{
+    \mathbb{E}[UV] - 1/4
+  }{
+    1/12
+  }
+  =
+  12\mathbb{E}[UV] - 3
+}
+
+When the variables are obtained through the probability integral
+transform of continuous random variables, this expression
+corresponds to Spearman's rank correlation.
+
+For a two-dimensional target copula, the correlation implied by
+the second-order moment constraints is:
+
+\deqn{
+  \rho_{\widetilde{p}}
+  =
+  \frac{12}{N}
+  \sum_{n = 1}^{N} V_{n,1}V_{n,2} - 3
+}
+
+In finite samples, this value may differ from the sample
+correlation of the target pseudo-observations because their
+empirical marginal moments may differ from the theoretical
+uniform moments.
+}
+
+\section{Distributional interpretation}{
+
+A copula view adjusts the probabilities assigned to the original
+scenarios through moment constraints imposed on the uniform scale.
+
+The model itself may retain the original scenario variables in
+their measurement units. An external panel of pseudo-observations
+can be supplied to \code{x}, provided that its rows correspond to the
+same scenarios in the same order.
+
+This allows the implications of a dependence view to be evaluated
+directly on the original variables and on quantities derived
+from them.
+
+Matching a finite number of moments does not generally reproduce
+the entire target copula or preserve the complete original marginal
+distributions.
+
+In particular, matching higher-order cross-moments does not
+guarantee the reproduction of joint tail probabilities or tail
+dependence coefficients.
+
+Use \code{\link[=view_probability]{view_probability()}} when the objective is to impose a specific
+probability on a joint event.
+}
+
+\section{Feasibility and numerical considerations}{
+
+Feasibility depends on the available scenarios, the support of the
+prior distribution, and the other views imposed on the model.
+
+A finite sample of pseudo-observations may be unable to reproduce
+the theoretical uniform marginal moments together with the
+empirical cross-moments of the target sample.
+
+Small samples, repeated observations, and limited coverage of the
+unit interval may restrict the set of feasible moment combinations.
+
+Increasing \code{order} introduces additional constraints and may
+increase the numerical difficulty of the optimization problem.
+
+Solver settings can be customized through
+\code{\link[=entropy_solver_control]{entropy_solver_control()}}. Increasing the number of iterations
+cannot resolve mathematically infeasible constraints.
+
+Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} with \code{level = "constraint"} to inspect
+the individual marginal and cross-moment constraints.
+}
+
+\section{Temporal indices}{
+
+For data frames and tibbles, a single \code{Date} or \code{POSIXt} column
+is treated as an observation index and excluded from the moment
+calculations.
+
+The temporal indices of \code{x} and \code{target} need not match.
 }
 
 \examples{
-set.seed(123)
+# Example 1: Understanding dependence on the uniform scale
+# -----------------------------------------------------------------
+# Consider two independent variables represented on a grid of
+# equally likely scenarios on the uniform scale.
 
-# Simulate joint scenarios driven by a common financial stress factor
-n <- 1000L
-stress <- rnorm(n)
+grid <- seq(0.1, 0.9, by = 0.1)
 
-scenarios <- data.frame(
-  equity = 0.008 - 0.018 * stress + 0.04 * rnorm(n) -
-    0.025 * pmax(stress - 1, 0)^2,
-  bonds = 0.003 + 0.005 * stress + 0.015 * rnorm(n),
-  credit_spread = 220 * exp(0.4 * stress)
+scenarios <- expand.grid(
+  u = grid,
+  v = grid
 )
 
-# Select the assets to be modelled
-returns <- scenarios[c("equity", "bonds")]
+# An external sample provides information about the desired
+# dependence structure between the two variables.
 
-# Identify joint returns observed during periods of credit stress
-stress_returns <- returns[scenarios$credit_spread > 300, ]
+observations <- data.frame(
+  u = c(10, 20, 30, 40, 50),
+  v = c(15, 35, 25, 55, 45)
+)
 
-# Transform observations to the uniform scale
+# Construct empirical pseudo-observations using normalized ranks.
 to_uniform <- function(x) {
-  rank(x) / (length(x) + 1)
+  rank(x, ties.method = "average") / (length(x) + 1)
 }
 
-# Construct the empirical copulas
-copula <- as.data.frame(lapply(returns, to_uniform))
-target <- as.data.frame(lapply(stress_returns, to_uniform))
+target <- as.data.frame(
+  lapply(observations, to_uniform)
+)
 
-# Specify a model on the uniform scale
-model <- ffp_model(copula) |>
-  ffp_prior(prior_uniform())
+target
 
-# Incorporate the dependence structure observed during credit stress
-fit <- model |>
+# Calculate the empirical cross-moment of the target copula.
+target_cross_moment <- mean(target$u * target$v)
+
+target_cross_moment
+
+# Calculate the correlation implied by the copula constraints.
+12 * target_cross_moment - 3
+
+# Compare it with the sample correlation of the pseudo-observations.
+stats::cor(target$u, target$v)
+
+# The empirical cross-moment is approximately 0.2944.
+# Combined with the theoretical uniform marginal moments, it
+# implies a correlation of approximately 0.5333.
+#
+# The sample correlation of the pseudo-observations is 0.8.
+# The difference arises from the finite-sample marginal moments.
+
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
+  ffp_view(
+    view_copula(
+      x = scenarios,
+      target = target,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+
+# Verify the five moment constraints directly.
+ffp_mean(
+  fit,
+  u,
+  v,
+  u_squared = u^2,
+  v_squared = v^2,
+  cross_moment = u * v
+)
+
+# Both posterior means equal 1/2.
+# Both posterior second raw moments equal 1/3.
+# The posterior cross-moment equals approximately 0.2944.
+
+# Compare the prior and posterior correlations.
+ffp_correlation(fit, u, v)
+
+# The correlation increases from zero to approximately 0.5333.
+
+# Inspect the underlying marginal and cross-moment constraints.
+ffp_diagnostics(fit, level = "constraint")
+
+
+# Example 2: Bank liquidity risk and simultaneous funding pressures
+# -----------------------------------------------------------------
+# A commercial bank is assessing the adequacy of its liquidity
+# buffer under adverse funding conditions.
+#
+# The bank faces two potential sources of cash outflows.
+#
+# - Customers withdrawing deposits.
+# - Borrowers drawing on committed credit facilities.
+#
+# The risk management team believes that unusually large deposit
+# withdrawals may coincide with unusually large credit drawdowns
+# during periods of financial distress.
+#
+# How would stronger dependence between these two sources of
+# funding pressure affect the bank's liquidity requirements?
+
+# Construct a grid of 400 equally likely joint scenarios.
+n <- 20L
+
+grid <- (seq_len(n) - 0.5) / n
+
+copula <- expand.grid(
+  withdrawals = grid,
+  credit_drawdowns = grid
+)
+
+# Map the uniform observations into hypothetical cash outflows
+# expressed in millions of USD.
+
+scenarios <- data.frame(
+  withdrawals = 100 * copula$withdrawals^2,
+  credit_drawdowns = 80 * copula$credit_drawdowns^2
+)
+
+# Construct a target copula with stronger positive dependence.
+# The aligned observations represent simultaneous movements
+# toward the same marginal percentiles.
+
+aligned <- data.frame(
+  withdrawals = grid,
+  credit_drawdowns = grid
+)
+
+target <- rbind(
+  copula,
+  aligned[
+    rep(seq_len(n), each = 3L * n),
+  ]
+)
+
+# The target sample combines 25\% independent observations with
+# 75\% perfectly aligned observations while preserving the
+# empirical marginal distributions of the original grid.
+
+# Calculate the correlation implied by the target cross-moment.
+12 * mean(target$withdrawals * target$credit_drawdowns) - 3
+
+# Specify the model in monetary units and impose the dependence
+# view using the corresponding observations on the uniform scale.
+
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
   ffp_view(
     view_copula(
       x = copula,
@@ -131,25 +516,85 @@ fit <- model |>
   ) |>
   ffp_fit()
 
-# Inspect the posterior marginal moments
-posterior <- ffp_moments(fit)
+# Verify the dependence view on the uniform scale.
+ffp_correlation(fit, copula)
 
-posterior$mu
-diag(posterior$sigma)
+# The correlation increases from zero to approximately 0.7481.
 
-# Compare the implied dependence structures
-prior <- ffp_moments(copula)
+# Evaluate the implications in the original monetary units.
+ffp_mean(
+  fit,
+  withdrawals,
+  credit_drawdowns,
+  total_outflow = withdrawals + credit_drawdowns
+)
 
-stats::cov2cor(prior$sigma)
-stats::cov2cor(posterior$sigma)
+# The bank maintains a liquidity buffer of USD 120 million.
+liquidity_buffer <- 120
 
-# Inspect the underlying moment constraints
-ffp_diagnostics(fit)
+# Evaluate the probability that total cash outflows exceed
+# the available liquidity buffer.
+ffp_probability(
+  fit,
+  liquidity_shortfall =
+    withdrawals + credit_drawdowns > liquidity_buffer
+)
+
+# Estimate the expected amount of emergency funding required.
+ffp_mean(
+  fit,
+  emergency_funding = pmax(
+    withdrawals + credit_drawdowns - liquidity_buffer,
+    0
+  )
+)
+
+# Evaluate the probability that both sources of cash outflows
+# exceed the 90th percentiles of their respective continuous
+# reference distributions.
+
+withdrawal_threshold <- 100 * 0.90^2
+drawdown_threshold <- 80 * 0.90^2
+
+ffp_probability(
+  fit,
+  simultaneous_stress =
+    withdrawals > withdrawal_threshold &
+    credit_drawdowns > drawdown_threshold
+)
+
+# Expected total cash outflows remain close to USD 60 million
+# under both distributions.
+#
+# The probability of simultaneous funding pressures increases
+# from 1\% to approximately 3.39\%.
+#
+# The probability of exceeding the liquidity buffer increases
+# from 7.75\% to approximately 17.10\%.
+#
+# Expected emergency funding requirements increase from
+# approximately USD 1.37 million to USD 3.66 million.
+#
+# Stronger dependence more than doubles the probability of a
+# liquidity shortfall despite little change in expected outflows.
+#
+# The bank can use these results to reassess the adequacy of
+# its liquidity buffer and contingent funding arrangements.
+#
+# All distributions, scenarios, and funding assumptions are
+# hypothetical.
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+\emph{Risk}, 21(10), 97-102.
+
+Sklar, A. (1959). Fonctions de repartition a n dimensions et
+leurs marges. \emph{Publications de l'Institut de Statistique de
+l'Universite de Paris}, 8, 229-231.
 }
 \seealso{
 \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_marginal_distribution]{view_marginal_distribution()}},
-\code{\link[=view_joint_distribution]{view_joint_distribution()}}, \code{\link[=view_correlation]{view_correlation()}}, \code{\link[=ffp_moments]{ffp_moments()}}
+\code{\link[=view_joint_distribution]{view_joint_distribution()}}, \code{\link[=view_correlation]{view_correlation()}},
+\code{\link[=view_probability]{view_probability()}}, \code{\link[=ffp_correlation]{ffp_correlation()}},
+and \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
 }

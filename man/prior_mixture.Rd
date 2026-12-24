@@ -9,52 +9,162 @@ prior_mixture(..., weights)
 \arguments{
 \item{...}{Two or more \code{ffp_prior_spec} objects.}
 
-\item{weights}{A numeric vector of non-negative mixture weights, with one
-value per component prior, summing to one. Weights are matched to
-component priors by position.}
+\item{weights}{A numeric vector of finite, nonnegative mixture weights
+that sum to one, with one weight per component prior.}
 }
 \value{
 An object of class \code{ffp_prior_mixture} and \code{ffp_prior_spec}.
 }
 \description{
-Combines two or more prior specifications as a weighted mixture.
+Combines two or more prior specifications into a single probability
+distribution using a weighted mixture.
 }
 \details{
-If the component priors produce probability vectors
-\eqn{p^{(1)}, \ldots, p^{(K)}} and the mixture weights are
-\eqn{w_1, \ldots, w_K}, the resulting prior is:
+A mixture prior allows different assumptions about the relevance of
+historical observations, economic regimes, or market conditions to
+contribute to a single probability distribution.
+
+For example, an analyst may combine an unconditional historical
+distribution with a distribution emphasizing periods of market stress.
+}
+\section{Mathematical definition}{
+
+
+Let \eqn{\mathbf{p}^{(1)}, \ldots, \mathbf{p}^{(K)}} denote the
+probability vectors associated with \eqn{K} component priors and
+\eqn{w_1, \ldots, w_K} their corresponding mixture weights.
+
+The probability assigned to scenario \eqn{t} is:
 
 \deqn{
   p_t = \sum_{k=1}^{K} w_k p_t^{(k)}
 }
 
-The weights must be non-negative and sum to one. They are matched to the
-component priors by position.
+The mixture weights must satisfy:
 
-Unlike \code{\link[=prior_product]{prior_product()}}, a mixture does not require all components to
-support the same scenarios positively. A scenario receiving zero
-probability from one component can still receive positive probability in
-the mixture through another component.
+\deqn{
+  w_k \geq 0
+  \quad \text{for all } k
+  \qquad \text{and} \qquad
+  \sum_{k=1}^{K} w_k = 1
+}
+
+A scenario receives positive probability whenever at least one
+component with a positive mixture weight assigns positive probability
+to that scenario.
+
+Consequently, a mixture can combine prior distributions representing
+mutually exclusive economic regimes.
+}
+
+\section{Interpreting mixture weights}{
+
+
+Mixture weights determine the contribution of each component
+distribution to the resulting prior. They do not necessarily
+correspond to the probabilities of particular events.
+
+For any event \eqn{A}, its probability under the mixture is:
+
+\deqn{
+  P_p(A) =
+  \sum_{k=1}^{K} w_k P_{p^{(k)}}(A)
+}
+
+For example, assigning a weight of 30\% to a distribution conditioned
+on market stress can result in a probability of market stress greater
+than 30\% if other components also assign positive probability to
+that event.
+
+To impose a specific probability on an event through Entropy Pooling,
+see \code{\link[=view_probability]{view_probability()}}.
+}
+
+\section{Specifying mixture weights}{
+
 
 Mixture weights are required explicitly because they are part of the
-modelling assumption. No equal-weight default is imposed automatically.
+modeling assumption. No equal-weight default is imposed automatically.
+
+Weights are matched to component priors strictly by position. Names
+attached to weights are ignored and removed with a warning.
+
+All component priors must be valid for the scenario data, including
+components assigned zero weight.
 }
+
 \examples{
+# A bank treasury department wants to assess the interest rate risk
+# of a fixed-rate bond portfolio under normal and stressed conditions.
+#
+# Consider eight hypothetical parallel shifts in the yield curve,
+# expressed in basis points.
 scenarios <- data.frame(
-  inflation = c(0.01, 0.02, 0.03, 0.04)
+  yield_change = c(-100, -50, -25, 0, 25, 50, 125, 200)
 )
 
-model <- ffp_model(scenarios) |>
+model <- ffp_model(scenarios)
+
+# Assign equal probability to all scenarios
+unconditional <- model |>
+  ffp_prior(prior_uniform())
+
+# Define a stress regime as an increase in yields exceeding
+# 100 basis points
+stress <- model |>
+  ffp_prior(prior_crisp(yield_change > 100))
+
+# Assign 70\% weight to the unconditional distribution and
+# 30\% weight to the stress distribution
+mixture <- model |>
   ffp_prior(
     prior_mixture(
-      prior_exp_decay(half_life = 2),
-      prior_kernel(inflation, target = 0.03, bandwidth = 0.01),
-      weights = c(0.7, 0.3)
+      prior_uniform(),
+      prior_crisp(yield_change > 100),
+      weights = c(0.70, 0.30)
     )
   )
-model
-model$prior
+
+# Compare scenario probabilities across the three distributions
+data.frame(
+  yield_change = scenarios$yield_change,
+  unconditional = unconditional$prior,
+  stress = stress$prior,
+  mixture = mixture$prior
+)
+
+# What is the probability of a rate increase exceeding 100 basis points?
+ffp_probability(
+  mixture,
+  rate_shock = yield_change > 100
+)
+
+# The probability of a rate shock is 47.5\%, since the unconditional
+# distribution already assigns a 25\% probability to this event.
+
+# The bond portfolio has a DV01 of USD 50,000. The treasury department
+# considers entering a pay-fixed, receive-floating interest rate swap
+# that offsets USD 35,000 of the portfolio's DV01.
+bond_dv01 <- 50000
+swap_dv01 <- 35000
+
+# Approximate portfolio profit and loss using first-order interest
+# rate sensitivities, ignoring convexity, carry, and transaction costs.
+unhedged <- -bond_dv01 * scenarios$yield_change
+hedged <- -(bond_dv01 - swap_dv01) * scenarios$yield_change
+
+# Compare expected portfolio profit and loss before and after hedging
+ffp_mean(mixture, unhedged, hedged)
+
+# How does the hedge affect the probability of a portfolio loss
+# exceeding USD 5 million?
+ffp_probability(
+  mixture,
+  unhedged = unhedged < -5e6,
+  hedged = hedged < -5e6
+)
 }
 \seealso{
-\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_product]{prior_product()}}
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_product]{prior_product()}}, \code{\link[=view_probability]{view_probability()}},
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}
 }

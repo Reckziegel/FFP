@@ -15,28 +15,120 @@ An object of class \code{ffp_prior_exp_decay} and \code{ffp_prior_spec}.
 }
 \description{
 Creates a prior specification that assigns progressively greater
-probability to later scenarios using exponential decay.
+probability to more recent scenarios using exponential decay.
 }
 \details{
-\code{half_life} is measured in observations and determines how quickly scenario
-weights decay over time. After \code{half_life} observations, the weight is reduced by half.
-
-The last scenario is treated as the most recent observation. If the model
-contains a temporal scenario index, the index must therefore be ordered
-from oldest to newest. The scenario data are never reordered automatically.
+Exponential decay is useful when recent observations are considered
+more representative of current market conditions than older observations.
 }
+\section{Mathematical definition}{
+
+
+Let \eqn{T} denote the number of scenarios and \eqn{h} the half-life
+measured in observations. The probability assigned to scenario
+\eqn{t} is:
+
+\deqn{
+  p_t =
+  \frac{2^{-(T-t)/h}}
+  {\sum_{s=1}^{T} 2^{-(T-s)/h}}
+}
+
+The last scenario is treated as the most recent observation and
+receives the highest probability.
+
+For an integer half-life \eqn{h < T}, the probability assigned to
+a scenario observed \eqn{h} periods earlier is half that of the
+most recent scenario:
+
+\deqn{
+  p_{T-h} = \frac{1}{2}p_T
+}
+
+The corresponding exponential decay rate \eqn{\lambda} is:
+
+\deqn{
+  \lambda = \frac{\log(2)}{h}
+}
+}
+
+\section{Interpreting the half-life}{
+
+
+The half-life determines how quickly the influence of past
+observations declines.
+
+For example, with monthly observations and \code{half_life = 12},
+the relative weights decline as follows:\tabular{lr}{
+   Scenario age \tab Relative weight \cr
+   Most recent observation \tab 100\% \cr
+   12 months \tab 50\% \cr
+   24 months \tab 25\% \cr
+   36 months \tab 12.5\% \cr
+   48 months \tab 6.25\% \cr
+   60 months \tab 3.125\% \cr
+}
+
+
+These weights are expressed relative to the most recent observation.
+The resulting scenario probabilities are normalized to sum to one.
+
+Shorter half-lives concentrate probability on recent observations
+and reduce the effective number of scenarios (ENS). Longer half-lives
+distribute probability more evenly across observations, approaching
+a uniform prior as the half-life increases.
+}
+
+\section{Temporal ordering}{
+
+
+The half-life is measured in observations rather than calendar time.
+The elapsed time between consecutive observations does not affect
+the decay rate, even when a temporal index is available.
+
+If the model contains a temporal scenario index, the index must be
+ordered from oldest to newest. Scenarios are never reordered
+automatically.
+}
+
 \examples{
-prior_exp_decay(half_life = 42)
+# A risk manager wants to assess how the choice of half-life
+# affects monthly volatility estimates for stocks and bonds.
+model <- ffp_model(market_scenarios)
 
-model <- ffp_model(c(-0.02, 0.01, 0.03))
-model <- ffp_prior(
-  model,
-  prior_exp_decay(half_life = 2)
-)
-model
+# Assign equal probability to all observations
+uniform <- model |>
+  ffp_prior(prior_uniform())
 
-model$prior
+# Assign greater probability to recent observations using
+# half-lives of five years and one year, respectively
+slow_decay <- model |>
+  ffp_prior(prior_exp_decay(half_life = 60))
+
+fast_decay <- model |>
+  ffp_prior(prior_exp_decay(half_life = 12))
+
+# Visualize how probability declines with the age of each observation
+ffp_plot_probabilities(fast_decay) +
+  theme_ffp()
+
+# Compare monthly volatility estimates under the three priors
+ffp_volatility(uniform, stocks, bonds)
+ffp_volatility(slow_decay, stocks, bonds)
+ffp_volatility(fast_decay, stocks, bonds)
+
+# How many scenarios effectively contribute to each distribution?
+ffp_ens(uniform)
+ffp_ens(slow_decay)
+ffp_ens(fast_decay)
+
+# What proportion of the total probability is assigned
+# to the most recent 12 months?
+sum(tail(uniform$prior, 12))
+sum(tail(slow_decay$prior, 12))
+sum(tail(fast_decay$prior, 12))
 }
 \seealso{
-\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_rolling_window]{prior_rolling_window()}}
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_uniform]{prior_uniform()}}, \code{\link[=prior_rolling_window]{prior_rolling_window()}},
+\code{\link[=half_life]{half_life()}}, \code{\link[=ffp_ens]{ffp_ens()}}
 }

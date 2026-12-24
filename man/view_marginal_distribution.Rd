@@ -7,156 +7,399 @@
 view_marginal_distribution(x, target, order = 2L)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-feature or expression. It may resolve to a vector or a rectangular
-panel with one row per scenario. External observations must follow
-the same order as the model scenarios.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric
+vector, matrix, data frame, or expression that evaluates to one of
+these objects. Each row represents a scenario and each column
+represents a feature. External observations must follow the same
+order as the model scenarios. All values must be finite.}
 
-\item{target}{A numeric sample representing the desired marginal
-distributions. Each observation is treated as equally likely.
-The sample may contain a different number of observations from \code{x}
-but must contain one variable per feature. When both inputs are
-named, their names and order must match.}
+\item{target}{A numeric vector, matrix, or data frame representing
+the desired marginal distributions. Each observation is treated
+as equally likely. The sample may contain a different number of
+observations from \code{x} but must contain one variable per feature.
+When both inputs have variable names, their names and order must
+match exactly. All values must be finite.}
 
 \item{order}{The highest order of the raw moments to match.
-Supported values are \code{2L}, \code{3L} and \code{4L}. Defaults to \code{2L}.}
+Supported values are \code{2L}, \code{3L}, and \code{4L}. Defaults to \code{2L}.
+All raw moments up to and including the specified order are
+matched simultaneously.}
 }
 \value{
 An object of class \code{ffp_view_marginal_distribution_spec} and
-\code{ffp_view_spec}.
+\code{ffp_view_spec} containing the marginal distribution view
+specification.
 }
 \description{
-Creates a view on one or more marginal distributions by matching
-the moments of a target sample.
+Specifies a view on one or more marginal distributions by matching
+the raw moments of a target sample.
+
+The target sample provides a convenient way to incorporate
+distributional information from historical observations, simulated
+scenarios, or external forecasting models.
 }
 \details{
-A marginal distribution view allows the user to specify a desired
-distribution through a sample of observations rather than individual
-moment targets.
+A marginal distribution view allows the user to specify desired
+distributional characteristics through a sample of observations
+without having to calculate and specify individual moment targets.
 
-The argument \code{order} determines which characteristics of the target
-distribution are incorporated into the posterior:
-\itemize{
-\item \code{order = 2L}: mean and variance.
-\item \code{order = 3L}: mean, variance, and skewness.
-\item \code{order = 4L}: mean, variance, skewness, and kurtosis.
-}
+Let \eqn{X_{t,j}} denote the realization of feature
+\eqn{j = 1, \ldots, K} in scenario \eqn{t = 1, \ldots, T}, and let
+\eqn{\widetilde{p}_t} denote the corresponding full-confidence
+posterior probability.
 
-For a scenario feature \eqn{X} and a target sample \eqn{Y},
-the corresponding moment constraints are:
+Let \eqn{Y_{n,j}} denote observation \eqn{n = 1, \ldots, N} of
+feature \eqn{j} in the target sample.
+
+For a specified order \eqn{R}, the marginal moment constraints
+are:
 
 \deqn{
-  \sum_{t=1}^{T} p_t X_t^r
+  \sum_{t = 1}^{T} \widetilde{p}_t X_{t,j}^{r}
   =
-  \frac{1}{N} \sum_{n=1}^{N} Y_n^r,
-  \quad r = 1, \ldots, R
+  \frac{1}{N} \sum_{n = 1}^{N} Y_{n,j}^{r}
 }
 
-where \eqn{p_t} is the posterior probability of scenario \eqn{t},
-\eqn{N} is the target sample size, and \eqn{R} is the specified order.
+for:
 
-When multiple features are supplied, their moments are matched
-individually. To incorporate information about cross-moments,
-use \code{\link[=view_joint_distribution]{view_joint_distribution()}}.
-
-Matching a finite number of moments does not uniquely determine a
-distribution. The posterior retains the original scenarios and adjusts
-their probabilities to reproduce the specified target moments.
-
-Higher-order moments may increase the numerical difficulty of the
-optimization problem. Solver settings can be customized through
-\code{\link[=entropy_solver_control]{entropy_solver_control()}}.
-
-For data frames and tibbles, a single \code{Date} or \code{POSIXt} column is
-treated as an observation index and excluded from the calculation.
-The indices of \code{x} and \code{target} need not match.
+\deqn{
+  j = 1, \ldots, K
+  \qquad
+  r = 1, \ldots, R
 }
+
+The original scenarios remain unchanged. Their probabilities are
+adjusted to reproduce the specified marginal moments of the target
+sample.
+
+The number of target observations \eqn{N} may differ from the
+number of model scenarios \eqn{T}. Individual target observations
+do not need to coincide with existing scenario realizations.
+}
+\section{Raw moments and distributional characteristics}{
+
+The \code{order} argument determines which characteristics of the
+target distributions are incorporated into the posterior.\tabular{lll}{
+   Order \tab Raw moments \tab Distributional characteristics \cr
+   \code{2L} \tab First through second \tab Mean and variance \cr
+   \code{3L} \tab First through third \tab Mean, variance, and skewness \cr
+   \code{4L} \tab First through fourth \tab Mean, variance, skewness, and kurtosis \cr
+}
+
+
+Raw moments are used because they produce linear constraints on
+the posterior probabilities.
+
+For example, the variance of a feature can be expressed in terms
+of its first two raw moments:
+
+\deqn{
+  \operatorname{Var}_{\widetilde{p}}(X)
+  =
+  \mathbb{E}_{\widetilde{p}}[X^2]
+  -
+  \left(\mathbb{E}_{\widetilde{p}}[X]\right)^2
+}
+
+Matching the first two raw moments therefore reproduces both the
+mean and the variance of the target distribution.
+
+Similarly, matching the first three or four raw moments reproduces
+skewness or both skewness and kurtosis, respectively, provided
+that the target variance is positive.
+
+The target moments are calculated using equal observation weights
+without sample-size corrections. \code{\link[=ffp_stats]{ffp_stats()}} reports kurtosis
+as excess kurtosis.
+}
+
+\section{Number of constraints}{
+
+For \eqn{K} features and a maximum moment order of \eqn{R},
+\code{view_marginal_distribution()} generates the following number of
+linear equality constraints:
+
+\deqn{
+  C = KR
+}
+
+The number of constraints grows linearly with the number of
+features and is independent of the number of observations in
+the target sample.
+
+For example, matching the first four marginal moments of 25
+features generates 100 equality constraints.
+}
+
+\section{Marginal distributions and dependence}{
+
+When multiple features are supplied, their marginal moments are
+matched individually using the same posterior probability vector.
+
+The association between observations across columns of \code{target}
+does not enter the moment constraints. Independently permuting
+the observations within each target column therefore leaves the
+constraints unchanged.
+
+This property allows marginal forecasts from separate models to
+be incorporated without requiring their observations to represent
+jointly simulated scenarios.
+
+Cross-moments, such as those involved in covariance, coskewness,
+and cokurtosis, are not explicitly constrained. The dependence
+structure among the original scenario variables may nevertheless
+change as a consequence of probability reweighting.
+
+Use \code{\link[=view_joint_distribution]{view_joint_distribution()}} to incorporate information about
+both marginal moments and cross-moments.
+}
+
+\section{Distributional interpretation}{
+
+Matching a finite number of moments does not generally determine
+a unique probability distribution.
+
+Two distributions may share the same mean, variance, skewness,
+and kurtosis while exhibiting different quantiles, tail
+probabilities, and other distributional characteristics.
+
+The entropy pooling problem determines the posterior probabilities
+that satisfy the specified constraints while minimizing relative
+entropy with respect to the prior distribution.
+}
+
+\section{Feasibility and numerical considerations}{
+
+Feasibility depends on the available scenarios, the support of the
+prior distribution, and the other views imposed on the model.
+
+A valid target sample may imply moments that cannot be reproduced
+by reweighting the available scenarios.
+
+Increasing \code{order} introduces additional constraints and may
+reduce the set of feasible probability distributions. A target
+sample that is feasible at a lower order may become infeasible
+at a higher order.
+
+Higher-order moments are particularly sensitive to extreme
+observations. Large differences in scale across features or
+moment orders may also affect numerical stability.
+
+Solver settings can be customized through
+\code{\link[=entropy_solver_control]{entropy_solver_control()}}. Increasing the number of iterations
+cannot resolve mathematically infeasible constraints.
+
+Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} with \code{level = "constraint"} to inspect
+the individual moment constraints.
+}
+
+\section{Temporal indices}{
+
+For data frames and tibbles, a single \code{Date} or \code{POSIXt} column
+is treated as an observation index and excluded from the moment
+calculations.
+
+The temporal indices of \code{x} and \code{target} need not match.
+}
+
 \examples{
-set.seed(123)
-
-# Simulate joint scenarios driven by a common financial stress factor
-n <- 1000L
-stress <- rnorm(n)
+# Example 1: Same mean and variance, different tail risk
+# -----------------------------------------------------------------
+# A trading desk is reviewing the daily profit and loss (P&L)
+# distribution of a trading strategy.
+#
+# An external risk model produces a new distribution with the
+# same mean, variance and skewness as the original distribution
+# but with a higher probability of extreme outcomes.
+#
+# P&L is expressed in millions of USD.
 
 scenarios <- data.frame(
-  equity = 0.008 - 0.018 * stress + 0.04 * rnorm(n) -
-    0.025 * pmax(stress - 1, 0)^2,
-  bonds = 0.003 + 0.005 * stress + 0.015 * rnorm(n),
-  credit_spread = 220 * exp(0.4 * stress)
+  pnl = rep(
+    c(-3, -2, 0, 2, 3),
+    times = c(1, 10, 3, 10, 1)
+  )
 )
+
+target <- data.frame(
+  pnl = rep(
+    c(-3, -2, 0, 2, 3),
+    times = c(5, 1, 13, 1, 5)
+  )
+)
+
+# Compare the original and target distributional characteristics.
+ffp_stats(scenarios)
+ffp_stats(target)
+
+# Both distributions have a mean of zero, a variance of 3.92,
+# and zero skewness. Their fourth moments differ substantially.
 
 model <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform())
 
-# Identify equity returns observed when credit spreads exceed 300 bps
-target <- scenarios[
-  scenarios$credit_spread > 300,
-  "equity",
-  drop = FALSE
-]
-
-# Match the mean and variance of equity returns during credit stress
-fit <- model |>
+# Match the first two raw moments.
+fit_2 <- model |>
   ffp_view(
     view_marginal_distribution(
-      x = equity,
+      x = pnl,
       target = target,
       order = 2L
     )
   ) |>
   ffp_fit()
 
-stats <- ffp_stats(fit)
-summary(stats, variable = "equity")
-
-# Higher-order moments may require additional solver iterations
-control <- entropy_solver_control(
-  max_iterations = 20000L,
-  refinement_iterations = 50L
-)
-
-# Additionally match the skewness of the target distribution
-fit <- model |>
+# Match the first four raw moments.
+fit_4 <- model |>
   ffp_view(
     view_marginal_distribution(
-      x = equity,
-      target = target,
-      order = 3L
-    )
-  ) |>
-  ffp_fit(control = control)
-
-stats <- ffp_stats(fit)
-summary(stats, variable = "equity")
-
-# Inspect the underlying moment constraints
-ffp_diagnostics(fit)
-
-# Incorporate information about kurtosis as well
-fit <- model |>
-  ffp_view(
-    view_marginal_distribution(
-      x = equity,
+      x = pnl,
       target = target,
       order = 4L
     )
   ) |>
-  ffp_fit(control = control)
+  ffp_fit()
 
-stats <- ffp_stats(fit)
-summary(stats, variable = "equity")
+# Compare the resulting distributional characteristics.
+ffp_stats(fit_2)
+ffp_stats(fit_4)
 
-# Inspect the underlying moment constraints
-ffp_diagnostics(fit)
+# Inspect the four underlying moment constraints.
+ffp_diagnostics(fit_4, level = "constraint")
 
-# Examine how the equity view affects other scenario variables
-summary(stats, variable = "bonds")
-summary(stats, variable = "credit_spread")
+# Evaluate the probability of losing at least USD 3 million.
+ffp_probability(
+  fit_2,
+  severe_loss = pnl <= -3
+)
+
+ffp_probability(
+  fit_4,
+  severe_loss = pnl <= -3
+)
+
+# Matching the first two moments leaves the prior probabilities
+# unchanged. The same would hold for the first three moments.
+#
+# Incorporating the fourth moment increases the probability of
+# a severe loss from 4\% to 20\%.
+#
+# The probability of a severe loss is now five times as high,
+# even though expected P&L, volatility, and skewness remain
+# unchanged.
+#
+# In this particular example, the five distinct P&L outcomes and
+# the four moment constraints, together with normalization,
+# uniquely determine the probability mass at each outcome.
+
+
+# Example 2: Electricity demand and renewable generation risk
+# -----------------------------------------------------------------
+# An electricity retailer is assessing its exposure to the
+# short-term electricity market.
+#
+# The commercial team provides a forecast distribution for
+# electricity demand. A separate meteorological model provides
+# a forecast distribution for wind generation.
+#
+# The two forecasts are produced independently, so observations
+# in corresponding rows do not represent joint scenarios.
+#
+# All energy quantities are expressed in MWh.
+
+scenarios <- expand.grid(
+  demand = c(100, 120, 140),
+  wind_generation = c(10, 30, 50)
+)
+
+target <- data.frame(
+  demand = c(100, 120, 140, 140),
+  wind_generation = c(10, 10, 30, 50)
+)
+
+# Incorporate the marginal forecasts from both models.
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
+  ffp_view(
+    view_marginal_distribution(
+      x = scenarios,
+      target = target,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+
+# Compare the target and fitted marginal moments.
+ffp_stats(target)
+ffp_stats(fit)
+
+# Two features and two moment orders generate four constraints.
+ffp_diagnostics(fit, level = "constraint")
+
+# Expected demand increases from 120 to 125 MWh.
+# Expected wind generation decreases from 30 to 25 MWh.
+
+# Evaluate the resulting net electricity demand.
+ffp_mean(
+  fit,
+  net_demand = demand - wind_generation
+)
+
+# The retailer has already contracted an additional 110 MWh
+# of electricity supply.
+
+contracted_energy <- 110
+
+# Evaluate the probability of an energy shortfall.
+ffp_probability(
+  fit,
+  energy_shortfall =
+    demand - wind_generation > contracted_energy
+)
+
+# Estimate the volume of additional electricity purchases.
+ffp_mean(
+  fit,
+  spot_purchase = pmax(
+    demand - wind_generation - contracted_energy,
+    0
+  )
+)
+
+# Assume a spot electricity price of USD 200 per MWh.
+spot_price <- 200
+
+# Evaluate the expected cost of additional electricity purchases.
+ffp_mean(
+  fit,
+  procurement_cost = spot_price * pmax(
+    demand - wind_generation - contracted_energy,
+    0
+  )
+)
+
+# Expected net demand increases from 90 to 100 MWh, remaining
+# below the contracted supply of 110 MWh.
+#
+# Nevertheless, the probability of an energy shortfall increases
+# from approximately 11.11\% to 25\%.
+#
+# Expected additional electricity purchases increase from
+# approximately 2.22 to 5 MWh, raising the expected procurement
+# cost from approximately USD 444.44 to USD 1,000.
+#
+# The retailer can use these results to reassess its contracted
+# supply and exposure to the short-term electricity market.
+#
+# All scenarios, forecasts, and operating assumptions are
+# hypothetical.
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+\emph{Risk}, 21(10), 97-102.
 }
 \seealso{
 \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}},
-\code{\link[=view_joint_distribution]{view_joint_distribution()}}, \code{\link[=view_copula]{view_copula()}}, \code{\link[=ffp_stats]{ffp_stats()}}
+\code{\link[=view_joint_distribution]{view_joint_distribution()}}, \code{\link[=view_copula]{view_copula()}},
+\code{\link[=ffp_stats]{ffp_stats()}}, and \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
 }

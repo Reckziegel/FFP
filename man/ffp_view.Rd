@@ -7,56 +7,94 @@
 ffp_view(model, ...)
 }
 \arguments{
-\item{model}{An \code{ffp_model} with prior probabilities already specified by
-\code{\link[=ffp_prior]{ffp_prior()}}.}
+\item{model}{An \link{ffp_model} with prior probabilities already specified
+by \code{\link[=ffp_prior]{ffp_prior()}}.}
 
-\item{...}{One or more \code{ffp_view_spec} objects created by functions such as
-\code{\link[=view_mean]{view_mean()}}, \code{\link[=view_probability]{view_probability()}}, \code{\link[=view_quantile]{view_quantile()}},
+\item{...}{One or more \code{ffp_view_spec} objects created by functions
+such as \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_probability]{view_probability()}}, \code{\link[=view_quantile]{view_quantile()}},
 \code{\link[=view_median]{view_median()}}, \code{\link[=view_rank]{view_rank()}}, \code{\link[=view_volatility]{view_volatility()}},
 \code{\link[=view_variance]{view_variance()}}, \code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_correlation]{view_correlation()}},
 \code{\link[=view_marginal_distribution]{view_marginal_distribution()}}, \code{\link[=view_joint_distribution]{view_joint_distribution()}} or
 \code{\link[=view_copula]{view_copula()}}.}
 }
 \value{
-The updated \code{ffp_model} containing the newly attached views.
+The updated \link{ffp_model} containing the newly attached views
+and any previously specified views.
 }
 \description{
-Binds one or more view specifications to an \code{ffp_model}.
+Adds one or more views to an \link{ffp_model}, expressing expectations
+about scenario variables, events or their dependence structure.
 }
 \details{
-View expressions are evaluated against the model scenario variables and the
-environment in which each view was created. Once a view is attached, the
-resolved feature values are stored in the model, so subsequent changes to
-objects in the calling environment do not alter the meaning of the model.
+Views can describe expected returns, event probabilities, volatility,
+correlations, quantiles, or more general distributional characteristics.
+They can also be expressed in terms of transformations of scenario
+variables, such as portfolio returns or derivative payoffs.
 
-A prior must be specified before views are attached.
+A prior must be specified with \code{\link[=ffp_prior]{ffp_prior()}} before views are added.
 
-Views are cumulative: adding a new view does not replace views already stored
-in the model.
+Adding views does not change the prior probabilities. The views are
+incorporated into a posterior distribution when \code{\link[=ffp_fit]{ffp_fit()}} solves
+the Entropy Pooling problem.
+
+Views are cumulative. Adding a new view preserves all views previously
+attached to the model.
 }
+\section{Evaluation of views}{
+
+
+View expressions are evaluated against the model scenario variables
+and the environment in which each view was created.
+
+External variables must be aligned with the model scenarios by
+position. No matching by names or dates is performed.
+
+Once a view is attached, the evaluated feature values are stored in
+the model. Subsequent changes to objects in the calling environment
+do not affect previously attached views.
+}
+
 \examples{
+# Consider eight hypothetical macroeconomic scenarios for the next year.
+# GDP growth and corporate bond returns are expressed in decimal units,
+# and credit spreads are expressed in basis points.
 scenarios <- data.frame(
-  equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-  inflation = c(0.02, 0.03, 0.035, 0.045, 0.05),
-  recession = c(TRUE, TRUE, FALSE, FALSE, FALSE)
+  gdp_growth = c(-0.04, -0.02, -0.01, 0.01, 0.02, 0.03, 0.04, 0.05),
+  credit_spread = c(600, 450, 320, 250, 200, 150, 120, 100),
+  corporate_bonds = c(-0.15, -0.08, -0.03, 0.01, 0.04, 0.06, 0.08, 0.10)
 )
 
 model <- ffp_model(scenarios) |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
-  ffp_view(
-    view_mean(x = equity, target = 0.01),
-    view_probability(x = inflation > 0.04, target = 0.25)
-  )
-model
+  ffp_prior(prior_uniform())
 
-# External features are matched by position
-signal <- c(-0.2, -0.1, 0, 0.2, 0.3)
-
+# A credit analyst assigns a 30\% probability to an economic contraction
+# and expects corporate bonds to return 2\% over the next year.
 model <- model |>
   ffp_view(
-    view_mean(x = signal, target = 0.05)
+    view_probability(gdp_growth < 0, target = 0.30),
+    view_mean(corporate_bonds, target = 0.02)
   )
 model
+
+# The risk department uses a proprietary credit risk model to estimate
+# loan portfolio losses under the same macroeconomic scenarios.
+# Losses are expressed in millions of US dollars.
+loan_losses <- c(12, 8, 5, 3, 2, 1.5, 1, 0.5)
+
+# The risk department assigns a 15\% probability to annual losses
+# exceeding USD 5 million.
+model <- model |>
+  ffp_view(
+    view_probability(loan_losses > 5, target = 0.15)
+  )
+
+# All three views are now attached to the model
+model
+
+# The probabilities remain unchanged until fitting
+model$prior
+}
+\seealso{
+\code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=ffp_fit]{ffp_fit()}},
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}
 }

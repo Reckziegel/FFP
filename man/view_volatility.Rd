@@ -7,105 +7,238 @@
 view_volatility(x, target)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-feature or expression. It may resolve to a vector or a rectangular
-panel with one row per scenario. External observations must follow
-the same order as the model scenarios.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric
+scenario variable or expression. It must resolve to a numeric vector
+or a rectangular panel of finite numeric values with one row per
+scenario. External observations must follow the same order as the
+model scenarios.}
 
-\item{target}{A finite, non-negative numeric vector containing one
-volatility target per feature in \code{x}. Targets are matched by position
-and are never recycled.}
+\item{target}{A finite, nonnegative numeric vector containing exactly
+one volatility target per feature in \code{x}. Targets are matched by
+position and are never recycled.}
 }
 \value{
-An object of class \code{ffp_view_volatility_spec} and \code{ffp_view_spec}.
+An object of class \code{ffp_view_volatility_spec} and
+\code{ffp_view_spec}.
 }
 \description{
-Creates a view on the volatility of one or more scenario features.
-Targets are expressed in standard deviation units.
+Creates a view specification on the volatility of one or more scenario
+variables using the prior mean as a reference.
 }
 \details{
-Following Meucci (2008), a volatility target \eqn{\sigma} for a
-scenario feature \eqn{X} is expressed as a constraint on its second
-raw moment:
+Volatility is measured as the probability-weighted standard deviation
+of the underlying variable.
+}
+\section{Mathematical definition}{
+
+
+Let \eqn{X_t} denote the realization of a variable in scenario
+\eqn{t}, \eqn{p_t} its prior probability, and
+\eqn{\widetilde{p}_t} its full-confidence posterior probability.
+
+Given \eqn{T} scenarios, the prior mean is:
 
 \deqn{
-  \sum_{t=1}^{T} p_t X_t^2 = \mu_q^2 + \sigma^2
+  \mu_{\mathrm{prior}} =
+  \sum_{t=1}^{T} p_t X_t
 }
 
-where \eqn{p_t} is the posterior probability of scenario \eqn{t} and
-\eqn{\mu_q} is the expected value of \eqn{X} under the prior distribution.
+Following Meucci (2008), a volatility target \eqn{s} is expressed
+as a constraint on the second raw moment:
 
-The prior mean serves as a reference when specifying the second moment.
-The posterior mean remains free to change unless explicitly constrained
-with \code{\link[=view_mean]{view_mean()}}.
+\deqn{
+  \sum_{t=1}^{T} \widetilde{p}_t X_t^2 =
+  \mu_{\mathrm{prior}}^2 + s^2
 }
+
+Using the prior mean as a reference preserves the linearity of the
+constraint in the posterior probabilities.
+
+When multiple variables are supplied, each variable generates a
+separate equality constraint using its own prior mean and volatility
+target.
+}
+
+\section{Realized posterior volatility}{
+
+
+The posterior mean remains free to change unless explicitly
+constrained with \code{\link[=view_mean]{view_mean()}}.
+
+Let \eqn{\mu_{\mathrm{full}}} denote the mean under the
+full-confidence posterior distribution:
+
+\deqn{
+  \mu_{\mathrm{full}} =
+  \sum_{t=1}^{T} \widetilde{p}_t X_t
+}
+
+The realized posterior volatility is:
+
+\deqn{
+  \sigma_{\mathrm{full}} =
+  \sqrt{
+    \sum_{t=1}^{T} \widetilde{p}_t X_t^2
+    - \mu_{\mathrm{full}}^2
+  }
+}
+
+When the second raw moment constraint is satisfied, substituting
+the targeted second moment gives:
+
+\deqn{
+  \sigma_{\mathrm{full}} =
+  \sqrt{
+    s^2 + \mu_{\mathrm{prior}}^2 - \mu_{\mathrm{full}}^2
+  }
+}
+
+Consequently, the realized posterior volatility may differ from
+the specified target whenever the squared mean changes after
+Entropy Pooling.
+
+To preserve the prior mean and obtain the specified posterior
+volatility, an additional \code{\link[=view_mean]{view_mean()}} constraint can be imposed
+using the prior mean as its target, provided that both constraints
+are jointly feasible.
+
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}} evaluates the second raw moment constraint.
+Use \code{\link[=ffp_volatility]{ffp_volatility()}} to inspect the realized posterior volatility
+and \code{\link[=ffp_mean]{ffp_mean()}} to examine changes in the mean.
+}
+
+\section{Units and frequency}{
+
+
+Volatility targets must be expressed in the same units and at the
+same frequency as the underlying scenario variables.
+
+No automatic annualization or frequency conversion is performed.
+When returns are expressed in decimal units, a volatility of 5\%
+is specified as \code{target = 0.05}.
+
+A volatility view with target \eqn{s} is equivalent to a variance
+view with target \eqn{s^2}.
+}
+
+\section{Derived exposures}{
+
+
+Volatility views can be applied to numerical transformations of
+scenario variables, including portfolio returns, return spreads,
+and other derived financial exposures.
+
+A view on the volatility of a derived exposure does not require
+separate volatility targets for its underlying variables. Conversely,
+imposing volatility targets on individual variables
+does not directly determine the volatility of their combinations,
+which also depends on the relationships between those variables.
+}
+
+\section{Target feasibility}{
+
+
+Volatility targets must be finite and nonnegative. The implied second
+raw moment must lie within the range of squared feature values
+associated with positive prior probabilities.
+
+When multiple constraints are imposed, their targets must also
+be jointly feasible.
+}
+
 \examples{
-scenarios <- expand.grid(
-  equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
-  bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
-)
+# Multi-asset portfolio stress testing
+# ----------------------------------------
 
-scenarios$spread <- scenarios$equity - scenarios$bonds
-scenarios
+# A portfolio manager holds a balanced portfolio invested
+# 60\% in stocks and 40\% in government bonds.
+#
+# Consider six hypothetical monthly return scenarios.
+scenarios <- data.frame(
+  stocks = c(-0.02, 0.02, -0.06, 0.06, -0.08, 0.08),
+  bonds = c(0.01, -0.01, 0.02, -0.02, -0.05, 0.05)
+)
 
 model <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform())
 
-# Target a volatility of 3\% on equity returns
-fit <- model |>
-  ffp_view(
-    view_volatility(equity, target = 0.03)
-  ) |>
-  ffp_fit()
-
-# Compare prior and posterior statistics
-stats <- ffp_stats(fit)
-summary(stats, variable = "equity")
-
-# Inspect the underlying constraint
-ffp_diagnostics(fit)
-
-# Combine views on expected returns and volatility
-fit <- model |>
-  ffp_view(
-    view_mean(equity, target = 0),
-    view_volatility(equity, target = 0.03)
-  ) |>
-  ffp_fit()
-
-stats <- ffp_stats(fit)
-summary(stats, variable = "equity")
-
-# Target a volatility of 4\% on the equity-bond return spread
-fit <- model |>
-  ffp_view(
-    view_volatility(equity - bonds, target = 0.04)
-  ) |>
-  ffp_fit()
-
-stats <- ffp_stats(fit)
-summary(stats, variable = "spread")
-
-# Specify individual volatility targets for multiple assets
+# The risk department expects monthly volatility to increase
+# to 6.5\% for stocks and 4\% for government bonds.
 fit <- model |>
   ffp_view(
     view_volatility(
-      x = cbind(equity, bonds),
-      target = c(0.035, 0.015)
+      x = cbind(stocks, bonds),
+      target = c(0.065, 0.04)
+    )
+  ) |>
+  ffp_fit()
+fit
+
+# How does the simultaneous increase in individual asset
+# volatilities affect the volatility of the balanced portfolio?
+ffp_volatility(
+  fit,
+  stocks,
+  bonds,
+  balanced = 0.60 * stocks + 0.40 * bonds
+)
+
+# Examine the implications for stock-bond correlation,
+# which was not explicitly constrained
+ffp_correlation(fit, stocks, bonds)
+
+# Inspect the two underlying second raw moment constraints
+ffp_diagnostics(fit, level = "constraint")
+
+# Tracking error and active management
+# ----------------------------------------
+
+# An active portfolio manager wants to assess the implications
+# of a reduction in monthly tracking error.
+#
+# Tracking error is the standard deviation of portfolio returns
+# in excess of benchmark returns.
+scenarios <- data.frame(
+  portfolio = c(-0.08, -0.04, -0.02, 0.02, 0.04, 0.08),
+  benchmark = c(-0.05, -0.03, -0.015, 0.015, 0.03, 0.05)
+)
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Specify a monthly tracking error target of 1\%
+fit <- model |>
+  ffp_view(
+    view_volatility(
+      portfolio - benchmark,
+      target = 0.01
     )
   ) |>
   ffp_fit()
 
-# Compare volatility across assets
-stats <- ffp_stats(fit)
-summary(stats, statistic = "sd")
+# Compare absolute and relative risk across distributions
+ffp_volatility(
+  fit,
+  portfolio,
+  benchmark,
+  tracking_error = portfolio - benchmark
+)
 
-ffp_diagnostics(fit)
+# What is the probability of underperforming the benchmark
+# by more than 2 percentage points in a month?
+ffp_probability(
+  fit,
+  material_underperformance = portfolio - benchmark < -0.02
+)
+
+# The view changes the probabilities assigned to the existing
+# return scenarios while leaving portfolio holdings unchanged.
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
 \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}},
-\code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_correlation]{view_correlation()}}
+\code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_correlation]{view_correlation()}}, \code{\link[=ffp_volatility]{ffp_volatility()}},
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}}
 }

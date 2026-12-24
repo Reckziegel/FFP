@@ -1,32 +1,30 @@
-# ffp_model ---------------------------------------------------------------
-
 #' Create an FFP model
 #'
 #' Defines the fixed scenario support over which a Fully Flexible
 #' Probabilities model is built.
 #'
 #' Each row represents one joint scenario and each column represents one
-#' variable. Entropy Pooling later changes the probabilities assigned to
-#' these scenarios; `ffp_model()` does not modify or generate scenario values.
+#' variable. Entropy Pooling changes the probabilities assigned to these
+#' scenarios without modifying or generating scenario values.
 #'
-#' At least two scenarios and one variable are required. Missing
-#' values are not removed or imputed automatically and numeric scenario values
-#' must be finite.
+#' At least two scenarios and one variable are required. Missing values
+#' are not allowed, and all numeric scenario values must be finite.
 #'
 #' `ffp_model()` does not assign prior probabilities automatically. A prior is
 #' specified explicitly in the next step of the workflow with [ffp_prior()].
 #'
 #' @section Scenario index:
 #'
-#' Scenario observations may optionally carry a temporal index.
+#' Scenarios may optionally carry an index that identifies each observation.
 #'
 #' For a data frame or tibble, a single `Date` or `POSIXt` column is treated as
 #' the scenario index and is excluded from the scenario variables. More than
 #' one temporal column is ambiguous and results in an error.
 #'
-#' For xts inputs, the existing time index is retained. Matrix row names are
-#' also retained as a temporal index when they can be interpreted
-#' unambiguously as dates.
+#' For xts inputs, the existing time index is retained. Matrix row names,
+#' when present, are stored as the scenario index. If all row names are
+#' valid dates in ISO format (`YYYY-MM-DD`), they are converted to `Date`
+#' objects. Otherwise, they are preserved as character values.
 #'
 #' The index is stored as model metadata. Scenario rows are never reordered
 #' automatically, so their original order continues to define the relationship
@@ -44,14 +42,20 @@
 #' @export
 #'
 #' @examples
+#' # Create a model from monthly financial market scenarios
+#' model <- ffp_model(market_scenarios)
+#' model
+#'
+#' # Create a model from hypothetical stress scenarios
+#' # Equity and bond returns are expressed in decimal units,
+#' # and credit spreads are expressed in basis points.
 #' scenarios <- data.frame(
-#'   date      = as.Date("2026-01-01") + 0:4,
-#'   equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-#'   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
+#'   equities = c(0.02, -0.10, -0.25, -0.40),
+#'   bonds = c(0.01, 0.03, 0.05, -0.08),
+#'   credit_spread = c(100, 200, 400, 800)
 #' )
 #'
-#' model <- ffp_model(scenarios)
-#' model
+#' ffp_model(scenarios)
 ffp_model <- function(x) {
   prepared <- prepare_scenarios(x)
 

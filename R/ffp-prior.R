@@ -13,23 +13,45 @@ new_prior_spec <- function(method, parameters = list(), class) {
 #' Creates a prior specification that assigns equal probability to every
 #' scenario in an FFP model.
 #'
-#' The probabilities are realized only when the specification is applied to
-#' an `ffp_model` with [ffp_prior()].
+#' Given \eqn{T} scenarios, the probability assigned to each scenario is:
+#'
+#' \deqn{
+#'   p_t = \frac{1}{T}
+#'   \qquad t = 1, \ldots, T
+#' }
+#'
+#' When applied to historical observations, a uniform prior corresponds
+#' to the empirical distribution, with each observation receiving the
+#' same weight regardless of its age or market conditions.
+#'
+#' A uniform prior maximizes the effective number of scenarios (ENS),
+#' which equals the total number of scenarios.
+#'
+#' The probabilities are realized only when the specification is applied
+#' to an [ffp_model] with [ffp_prior()].
 #'
 #' @return An object of class `ffp_prior_uniform` and `ffp_prior_spec`.
 #'
-#' @seealso [ffp_prior()]
+#' @seealso [ffp_prior()], [prior_custom()], [ffp_ens()]
 #'
 #' @export
 #'
 #' @examples
-#' prior_uniform()
+#' # Consider five equally likely asset returns
+#' returns <- c(-0.08, -0.03, 0.01, 0.04, 0.07)
 #'
-#' model <- ffp_model(c(-0.02, 0.01, 0.03))
-#' model
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(prior_uniform())
 #'
-#' model <- ffp_prior(model, prior_uniform())
-#' model
+#' # Each scenario receives a probability of 20%
+#' model$prior
+#'
+#' # Uniform probabilities reproduce the arithmetic mean
+#' mean(returns)
+#' ffp_mean(model)
+#'
+#' # The effective number of scenarios equals the sample size
+#' ffp_ens(model)
 prior_uniform <- function() {
   new_prior_spec(method = "uniform", parameters = list(), class = "ffp_prior_uniform")
 }
@@ -40,20 +62,83 @@ prior_uniform <- function() {
 #' Creates a prior specification from a user-supplied vector of
 #' probabilities.
 #'
-#' Probabilities are matched to scenarios strictly by position. Names attached
-#' to probabilities are ignored and removed with a warning.
+#' A custom prior allows scenario probabilities to be obtained from
+#' external models, expert assessments or other sources of information.
 #'
-#' @param probabilities A numeric vector of non-negative probabilities that
-#'   sums to one.
+#' Given \eqn{T} scenarios, the supplied probability vector
+#' \eqn{\mathbf{p} = (p_1, \ldots, p_T)} must satisfy:
+#'
+#' \deqn{
+#'   p_t \geq 0
+#'   \quad \text{for all } t
+#'   \qquad \text{and} \qquad
+#'   \sum_{t=1}^{T} p_t = 1
+#' }
+#'
+#' The supplied probabilities must be finite and sum to one within
+#' numerical tolerance. Small floating-point deviations from unity
+#' are corrected automatically.
+#'
+#' Zero probabilities are allowed. Scenarios assigned zero prior
+#' probability cannot receive positive posterior probability through
+#' Entropy Pooling.
+#'
+#' Probabilities are matched to scenarios strictly by position. Names
+#' attached to probabilities are ignored and removed with a warning.
+#'
+#' The number of probabilities must match the number of scenarios when
+#' the specification is applied with [ffp_prior()].
+#'
+#' @param probabilities A numeric vector of nonnegative probabilities
+#'   that sum to one.
 #'
 #' @return An object of class `ffp_prior_custom` and `ffp_prior_spec`.
 #'
-#' @seealso [ffp_prior()]
+#' @seealso [ffp_prior()], [prior_uniform()], [ffp_mean()],
+#'   [ffp_probability()]
 #'
 #' @export
 #'
 #' @examples
-#' prior_custom(c(0.2, 0.3, 0.5))
+#' # A Brazilian exporter expects to receive USD 10 million in three months.
+#' # The economic research department provides five exchange rate scenarios
+#' # expressed in Brazilian reais per US dollar.
+#' scenarios <- data.frame(
+#'   exchange_rate = c(4.60, 4.90, 5.20, 5.50, 5.90)
+#' )
+#'
+#' # Assign the probabilities provided by the research department
+#' probabilities <- c(0.10, 0.20, 0.40, 0.20, 0.10)
+#'
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_custom(probabilities))
+#'
+#' model$prior
+#'
+#' # The treasury department considers hedging 70% of the receivables
+#' # by selling US dollars forward at BRL 5.25 per US dollar.
+#' receivables <- 10
+#' forward_rate <- 5.25
+#' hedge_ratio <- 0.70
+#'
+#' # Compute cash inflows in millions of Brazilian reais
+#' # under each exchange rate scenario
+#' unhedged <- receivables * scenarios$exchange_rate
+#'
+#' hedged <- receivables * (
+#'   hedge_ratio * forward_rate +
+#'     (1 - hedge_ratio) * scenarios$exchange_rate
+#' )
+#'
+#' # Compare expected cash inflows with and without the hedge
+#' ffp_mean(model, unhedged, hedged)
+#'
+#' # What is the probability that cash inflows fall below BRL 50 million?
+#' ffp_probability(
+#'   model,
+#'   unhedged = unhedged < 50,
+#'   hedged = hedged < 50
+#' )
 prior_custom <- function(probabilities) {
   call <- rlang::caller_env()
   validate_probability_vector(probabilities = probabilities, arg = "probabilities", call = call)
@@ -76,35 +161,121 @@ prior_custom <- function(probabilities) {
 #' Exponential-decay prior
 #'
 #' Creates a prior specification that assigns progressively greater
-#' probability to later scenarios using exponential decay.
+#' probability to more recent scenarios using exponential decay.
 #'
-#' `half_life` is measured in observations and determines how quickly scenario
-#' weights decay over time. After `half_life` observations, the weight is reduced by half.
+#' Exponential decay is useful when recent observations are considered
+#' more representative of current market conditions than older observations.
 #'
-#' The last scenario is treated as the most recent observation. If the model
-#' contains a temporal scenario index, the index must therefore be ordered
-#' from oldest to newest. The scenario data are never reordered automatically.
+#' @section Mathematical definition:
+#'
+#' Let \eqn{T} denote the number of scenarios and \eqn{h} the half-life
+#' measured in observations. The probability assigned to scenario
+#' \eqn{t} is:
+#'
+#' \deqn{
+#'   p_t =
+#'   \frac{2^{-(T-t)/h}}
+#'   {\sum_{s=1}^{T} 2^{-(T-s)/h}}
+#' }
+#'
+#' The last scenario is treated as the most recent observation and
+#' receives the highest probability.
+#'
+#' For an integer half-life \eqn{h < T}, the probability assigned to
+#' a scenario observed \eqn{h} periods earlier is half that of the
+#' most recent scenario:
+#'
+#' \deqn{
+#'   p_{T-h} = \frac{1}{2}p_T
+#' }
+#'
+#' The corresponding exponential decay rate \eqn{\lambda} is:
+#'
+#' \deqn{
+#'   \lambda = \frac{\log(2)}{h}
+#' }
+#'
+#' @section Interpreting the half-life:
+#'
+#' The half-life determines how quickly the influence of past
+#' observations declines.
+#'
+#' For example, with monthly observations and `half_life = 12`,
+#' the relative weights decline as follows:
+#'
+#' | Scenario age | Relative weight |
+#' |:-------------|----------------:|
+#' | Most recent observation | 100% |
+#' | 12 months | 50% |
+#' | 24 months | 25% |
+#' | 36 months | 12.5% |
+#' | 48 months | 6.25% |
+#' | 60 months | 3.125% |
+#'
+#' These weights are expressed relative to the most recent observation.
+#' The resulting scenario probabilities are normalized to sum to one.
+#'
+#' Shorter half-lives concentrate probability on recent observations
+#' and reduce the effective number of scenarios (ENS). Longer half-lives
+#' distribute probability more evenly across observations, approaching
+#' a uniform prior as the half-life increases.
+#'
+#' @section Temporal ordering:
+#'
+#' The half-life is measured in observations rather than calendar time.
+#' The elapsed time between consecutive observations does not affect
+#' the decay rate, even when a temporal index is available.
+#'
+#' If the model contains a temporal scenario index, the index must be
+#' ordered from oldest to newest. Scenarios are never reordered
+#' automatically.
 #'
 #' @param half_life A positive finite number giving the half-life in
 #'   observations.
 #'
 #' @return An object of class `ffp_prior_exp_decay` and `ffp_prior_spec`.
 #'
-#' @seealso [ffp_prior()], [prior_rolling_window()]
+#' @seealso [ffp_prior()], [prior_uniform()], [prior_rolling_window()],
+#'   [half_life()], [ffp_ens()]
 #'
 #' @export
 #'
 #' @examples
-#' prior_exp_decay(half_life = 42)
+#' # A risk manager wants to assess how the choice of half-life
+#' # affects monthly volatility estimates for stocks and bonds.
+#' model <- ffp_model(market_scenarios)
 #'
-#' model <- ffp_model(c(-0.02, 0.01, 0.03))
-#' model <- ffp_prior(
-#'   model,
-#'   prior_exp_decay(half_life = 2)
-#' )
-#' model
+#' # Assign equal probability to all observations
+#' uniform <- model |>
+#'   ffp_prior(prior_uniform())
 #'
-#' model$prior
+#' # Assign greater probability to recent observations using
+#' # half-lives of five years and one year, respectively
+#' slow_decay <- model |>
+#'   ffp_prior(prior_exp_decay(half_life = 60))
+#'
+#' fast_decay <- model |>
+#'   ffp_prior(prior_exp_decay(half_life = 12))
+#'
+#' # Visualize how probability declines with the age of each observation
+#' ffp_plot_probabilities(fast_decay) +
+#'   theme_ffp()
+#'
+#' # Compare monthly volatility estimates under the three priors
+#' ffp_volatility(uniform, stocks, bonds)
+#' ffp_volatility(slow_decay, stocks, bonds)
+#' ffp_volatility(fast_decay, stocks, bonds)
+#'
+#' # How many scenarios effectively contribute to each distribution?
+#' ffp_ens(uniform)
+#' ffp_ens(slow_decay)
+#' ffp_ens(fast_decay)
+#'
+#' # What proportion of the total probability is assigned
+#' # to the most recent 12 months?
+#' sum(tail(uniform$prior, 12))
+#' sum(tail(slow_decay$prior, 12))
+#' sum(tail(fast_decay$prior, 12))
 prior_exp_decay <- function(half_life) {
   call <- rlang::caller_env()
   validate_half_life(half_life = half_life, call = call)
@@ -114,35 +285,119 @@ prior_exp_decay <- function(half_life) {
 
 #' Rolling-window prior
 #'
-#' Creates a prior specification that assigns equal probability to the most
-#' recent scenarios inside a rolling window and zero probability to all
-#' earlier scenarios.
+#' Creates a prior specification that assigns equal probability to the
+#' most recent scenarios within a rolling window and zero probability
+#' to all earlier scenarios.
 #'
-#' `window` is measured in observations. The last scenario is treated as the
-#' most recent observation. If the model contains a temporal scenario index,
-#' the index must therefore be ordered from oldest to newest. The scenario
-#' data are never reordered automatically.
+#' A rolling-window prior is useful when only recent observations are
+#' considered representative of current market conditions.
+#'
+#' @section Mathematical definition:
+#'
+#' Let \eqn{T} denote the number of available scenarios and \eqn{w} the
+#' window size, where \eqn{1 \leq w \leq T}. The probability assigned
+#' to scenario \eqn{t} is:
+#'
+#' \deqn{
+#'   p_t =
+#'   \begin{cases}
+#'     \frac{1}{w} & \text{if } T-w < t \leq T \\
+#'     0 & \text{otherwise}
+#'   \end{cases}
+#' }
+#'
+#' Since all scenarios within the window receive equal probability,
+#' the effective number of scenarios (ENS) equals the window size:
+#'
+#' \deqn{
+#'   \mathrm{ENS}(\mathbf{p}) = w
+#' }
+#'
+#' A window of one assigns all probability to the most recent scenario.
+#' A window equal to the number of available scenarios is equivalent to
+#' [prior_uniform()]. The window cannot exceed the number of scenarios
+#' in the model.
+#'
+#' @section Interpreting the window size:
+#'
+#' Shorter windows concentrate probability on more recent observations,
+#' while longer windows retain more historical information.
+#'
+#' Unlike [prior_exp_decay()], a rolling-window prior introduces a
+#' sharp cutoff. When a new observation enters a full window, the
+#' oldest observation loses its entire probability. Consequently,
+#' risk estimates may change abruptly when an extreme
+#' observation leaves the window.
+#'
+#' A single application produces a probability distribution for the
+#' most recent window. It does not generate a time series of rolling
+#' estimates.
+#'
+#' @section Temporal ordering:
+#'
+#' The window size is measured in observations rather than calendar time.
+#' The last scenario is treated as the most recent observation.
+#'
+#' If the model contains a temporal scenario index, the index must be
+#' ordered from oldest to newest. Scenarios are never reordered
+#' automatically.
 #'
 #' @param window A positive whole number giving the number of most recent
 #'   scenarios that receive positive probability.
 #'
 #' @return An object of class `ffp_prior_rolling_window` and `ffp_prior_spec`.
 #'
-#' @seealso [ffp_prior()], [prior_exp_decay()]
+#' @seealso [ffp_prior()], [prior_uniform()], [prior_exp_decay()],
+#'   [prior_crisp()], [ffp_ens()]
 #'
 #' @export
 #'
 #' @examples
-#' prior_rolling_window(window = 252)
-#'
-#' model <- ffp_model(c(-0.02, 0.01, 0.03, 0.02))
-#' model <- ffp_prior(
-#'   model,
-#'   prior_rolling_window(window = 3)
+#' # A treasury department uses the most recent 12 months of margin
+#' # calls on a derivatives portfolio to assess its liquidity needs.
+#' # Margin calls are expressed in millions of US dollars.
+#' scenarios <- data.frame(
+#'   date = seq.Date(
+#'     from = as.Date("2025-01-01"),
+#'     by = "month",
+#'     length.out = 13
+#'   ),
+#'   margin_calls = c(18, 3, 4, 2, 5, 3, 4, 2, 6, 3, 5, 4, 3)
 #' )
-#' model
 #'
-#' model$prior
+#' # In December 2025, the window still includes an exceptional
+#' # margin call of USD 18 million from January 2025.
+#' december <- ffp_model(scenarios[1:12, ]) |>
+#'   ffp_prior(prior_rolling_window(window = 12))
+#'
+#' # In January 2026, the exceptional margin call leaves the window
+#' # as a new observation becomes available.
+#' january <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_rolling_window(window = 12))
+#'
+#' # The treasury department maintains a liquidity reserve of
+#' # USD 10 million. What is the probability of exceeding this reserve?
+#' ffp_probability(december, margin_calls > 10)
+#' ffp_probability(january, margin_calls > 10)
+#'
+#' # Compare the 95th percentile of monthly margin calls
+#' ffp_quantile(december, margin_calls, level = 0.95)
+#' ffp_quantile(january, margin_calls, level = 0.95)
+#'
+#' # Both distributions have the same effective number of scenarios
+#' ffp_ens(december)
+#' ffp_ens(january)
+#'
+#' # Alternatively, exponential decay gradually reduces the influence
+#' # of older observations while retaining the historical stress event.
+#' decay <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_exp_decay(half_life = 12))
+#'
+#' ffp_probability(decay, margin_calls > 10)
+#'
+#' # A zero empirical probability under the rolling window reflects
+#' # the absence of such events within the selected observations.
+#' # It does not imply that future margin calls cannot exceed the reserve.
 prior_rolling_window <- function(window) {
   call <- rlang::caller_env()
   validate_window(window = window, call = call)
@@ -152,52 +407,151 @@ prior_rolling_window <- function(window) {
 
 #' Crisp-conditioning prior
 #'
-#' Creates a prior specification that assigns equal positive probability to
-#' scenarios satisfying one or more conditioning expressions and zero
-#' probability to all remaining scenarios.
+#' Creates a prior specification that assigns equal probability to all
+#' scenarios satisfying the specified conditions and zero probability
+#' to all remaining scenarios.
+#'
+#' Crisp conditioning is useful for examining the behavior of financial
+#' variables under particular economic or market conditions.
+#'
+#' @section Mathematical definition:
+#'
+#' Let \eqn{T} denote the number of scenarios, \eqn{X_t} the realization
+#' of the scenario variables, and \eqn{A} the conditioning event.
+#' The probability assigned to scenario \eqn{t} is:
+#'
+#' \deqn{
+#'   p_t =
+#'   \frac{\mathbf{1}_{\{X_t \in A\}}}
+#'   {\sum_{s=1}^{T} \mathbf{1}_{\{X_s \in A\}}}
+#' }
+#'
+#' When multiple conditions are supplied, the conditioning event
+#' corresponds to the intersection of the individual events:
+#'
+#' \deqn{
+#'   A = A_1 \cap A_2 \cap \cdots \cap A_K
+#' }
+#'
+#' Since all selected scenarios receive equal probability, the effective
+#' number of scenarios (ENS) equals the number of scenarios satisfying
+#' all conditions:
+#'
+#' \deqn{
+#'   \mathrm{ENS}(\mathbf{p}) =
+#'   \sum_{t=1}^{T} \mathbf{1}_{\{X_t \in A\}}
+#' }
+#'
+#' @section Evaluation of conditions:
 #'
 #' Conditioning expressions use data-masking semantics similar to
-#' `dplyr::filter()`. Scenario variables can be referenced directly by name,
-#' and multiple expressions supplied through `...` are combined with logical
-#' AND.
+#' [dplyr::filter()]. Scenario variables can be referenced directly
+#' by name, and multiple expressions supplied through `...` are
+#' combined with logical AND.
 #'
-#' Expressions are captured when `prior_crisp()` is called and evaluated only
-#' when the specification is applied to an `ffp_model` with [ffp_prior()].
-#' This allows expressions to use summaries such as `mean()`, `median()`, and
-#' `quantile()`, as well as values from the environment in which the prior was
-#' created.
+#' Expressions are captured when `prior_crisp()` is called and evaluated
+#' only when the specification is applied to an [ffp_model] with
+#' [ffp_prior()]. This allows expressions to use summaries such as
+#' `mean()`, `median()`, and `quantile()`, as well as values from the
+#' environment in which the prior was created.
 #'
-#' Each expression must evaluate to a logical vector of length one or to one
-#' logical value per scenario. Missing logical values are not allowed.
+#' Each expression must evaluate to a single logical value or one logical
+#' value per scenario. Missing logical values are not allowed.
 #'
-#' @param ... <[`data-masking`][rlang::args_data_masking]> One or more logical
-#'   conditioning expressions. Multiple expressions are combined with logical
-#'   AND.
+#' If all scenarios satisfy the conditions, the resulting distribution
+#' is equivalent to [prior_uniform()]. If no scenario satisfies all
+#' conditions, an error is raised.
+#'
+#' @section Interpreting conditional probabilities:
+#'
+#' Conditioning changes the probabilities assigned to the scenarios
+#' while preserving the original scenario data and their ordering.
+#'
+#' More restrictive conditions generally reduce the effective number
+#' of scenarios available to characterize the conditional distribution.
+#'
+#' Crisp conditioning assigns the entire probability mass to scenarios
+#' satisfying the specified conditions. To assign a particular probability
+#' to an event while allowing other scenarios to retain positive
+#' probability, see [view_probability()].
+#'
+#' @param ... <[`data-masking`][rlang::args_data_masking]> One or more
+#'   logical conditioning expressions. Multiple expressions are combined
+#'   with logical AND.
 #'
 #' @return An object of class `ffp_prior_crisp` and `ffp_prior_spec`.
 #'
-#' @seealso [ffp_prior()], [prior_kernel()]
+#' @seealso [ffp_prior()], [prior_uniform()], [prior_kernel()],
+#'   [view_probability()], [ffp_ens()]
 #'
 #' @export
 #'
 #' @examples
+#' # Do government bonds still provide protection against equity losses
+#' # during periods of stagflation?
+#' #
+#' # Consider eight hypothetical annual scenarios for inflation,
+#' # economic growth, stock returns, and government bond returns.
+#' # All variables are expressed in decimal units.
 #' scenarios <- data.frame(
-#'   inflation = c(0.01, 0.02, 0.03, 0.04),
-#'   growth = c(0.03, 0.01, -0.01, -0.02)
+#'   inflation = c(0.02, 0.01, 0.03, 0.02, 0.06, 0.07, 0.08, 0.05),
+#'   growth = c(0.03, -0.02, 0.04, -0.01, -0.03, 0.02, -0.04, -0.02),
+#'   stocks = c(0.12, -0.10, 0.15, -0.06, -0.18, 0.08, -0.25, -0.12),
+#'   bonds = c(0.04, 0.09, 0.02, 0.07, -0.08, -0.03, -0.12, -0.05)
 #' )
 #'
 #' model <- ffp_model(scenarios)
 #'
-#' model <- model |>
+#' # Assign equal probability to all economic scenarios
+#' unconditional <- model |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # Condition on periods of economic contraction
+#' contraction <- model |>
+#'   ffp_prior(prior_crisp(growth < 0))
+#'
+#' # Define stagflation as the simultaneous occurrence of
+#' # above-average inflation and negative economic growth
+#' stagflation <- model |>
 #'   ffp_prior(
 #'     prior_crisp(
-#'       inflation >= mean(inflation),
+#'       inflation > mean(inflation),
 #'       growth < 0
 #'     )
 #'   )
-#' model
 #'
-#' model$prior
+#' # Inspect the probabilities assigned to each scenario
+#' stagflation$prior
+#'
+#' # Compare expected stock and bond returns across economic regimes
+#' ffp_mean(unconditional, stocks, bonds)
+#' ffp_mean(contraction, stocks, bonds)
+#' ffp_mean(stagflation, stocks, bonds)
+#'
+#' # What is the probability that stocks and bonds lose value
+#' # simultaneously under each regime?
+#' ffp_probability(
+#'   unconditional,
+#'   joint_losses = stocks < 0 & bonds < 0
+#' )
+#'
+#' ffp_probability(
+#'   contraction,
+#'   joint_losses = stocks < 0 & bonds < 0
+#' )
+#'
+#' ffp_probability(
+#'   stagflation,
+#'   joint_losses = stocks < 0 & bonds < 0
+#' )
+#'
+#' # How many scenarios support each probability estimate?
+#' ffp_ens(unconditional)
+#' ffp_ens(contraction)
+#' ffp_ens(stagflation)
+#'
+#' # Stocks and bonds lose value simultaneously in all three
+#' # stagflation scenarios. This is a simulation.
 prior_crisp <- function(...) {
   call       <- rlang::caller_env()
   conditions <- rlang::enquos(..., .ignore_empty = "none")
@@ -208,93 +562,175 @@ prior_crisp <- function(...) {
 
 #' Gaussian kernel-conditioning prior
 #'
-#' Creates a smooth conditioning prior by assigning greater probability to
-#' scenarios whose conditioning variable is closer to a chosen target.
+#' Creates a smooth conditioning prior by assigning greater probability
+#' to scenarios whose conditioning variable is closer to a specified
+#' target.
 #'
-#' `prior_kernel()` currently uses a Gaussian kernel. For a conditioning
-#' variable `y`, target `target`, and bandwidth `bandwidth`, the unnormalized
-#' weight of scenario `t` is:
+#' Kernel conditioning is useful when the objective is to emphasize
+#' scenarios resembling a particular economic or market environment
+#' while retaining information from other observations.
+#'
+#' @section Mathematical definition:
+#'
+#' Let \eqn{X_t} denote the realization of the conditioning variable
+#' in scenario \eqn{t}, \eqn{x^*} the target, and \eqn{h > 0} the
+#' bandwidth.
+#'
+#' The Gaussian kernel assigns the following unnormalized weight to
+#' each scenario:
 #'
 #' \deqn{
 #'   w_t =
 #'   \exp\left[
 #'     -\frac{1}{2}
 #'     \left(
-#'       \frac{y_t - \mathrm{target}}{\mathrm{bandwidth}}
+#'       \frac{X_t - x^*}{h}
 #'     \right)^2
 #'   \right]
 #' }
 #'
-#' The weights are normalized so that the resulting probabilities sum to one.
+#' Given \eqn{T} scenarios, the corresponding probabilities are:
+#'
+#' \deqn{
+#'   p_t =
+#'   \frac{w_t}{\sum_{s=1}^{T} w_s}
+#' }
+#'
+#' Scenarios at equal distances from the target receive equal probability,
+#' regardless of whether they lie above or below the target.
 #'
 #' @section Understanding the target:
 #'
-#' `target` is the value of the conditioning variable around which probability
-#' should be concentrated. Scenarios whose value is closer to `target` receive
-#' greater probability than otherwise comparable scenarios farther away.
+#' `target` specifies the center of the Gaussian kernel. Scenarios closer
+#' to the target receive greater probability than scenarios farther away.
+#' The target does not need to coincide with an observed value.
 #'
-#' The target uses the same units as the conditioning variable. For example,
-#' if `inflation` is represented as a decimal rate, a target inflation rate of
-#' 3 percent is specified as `target = 0.03`.
+#' The target must be expressed in the same units as the conditioning
+#' variable. For example, if implied volatility is expressed in decimal
+#' units, a target of 25% is specified as `target = 0.25`.
 #'
-#' The target is the center of the Gaussian kernel. It is not a constraint
-#' requiring the weighted mean of the conditioning variable to equal the
-#' target exactly.
+#' The target does not require the probability-weighted mean of the
+#' conditioning variable to equal the specified value. To impose a
+#' constraint on the expected value of a variable, see [view_mean()].
 #'
 #' @section Understanding the bandwidth:
 #'
-#' `bandwidth` controls how broadly probability is distributed around the
-#' target. It is expressed in the same units as the conditioning variable and
-#' must be strictly positive.
+#' `bandwidth` controls how broadly probability is distributed around
+#' the target. It must be strictly positive and expressed in the same
+#' units as the conditioning variable.
 #'
-#' A smaller bandwidth concentrates probability more sharply around the
-#' target, approaching a crisp conditioning rule as the bandwidth becomes
-#' small. A larger bandwidth makes the probability weights flatter and
-#' progressively closer to an unconditional uniform distribution.
+#' A smaller bandwidth concentrates probability more sharply on scenarios
+#' closest to the target, even when no scenario matches it exactly.
+#' A larger bandwidth distributes probability more evenly across scenarios,
+#' approaching a uniform prior as the bandwidth increases.
 #'
-#' The bandwidth is a smoothing scale, not a probability and not a hard
-#' interval around the target. With a Gaussian kernel, a scenario exactly one
-#' bandwidth away from the target receives approximately 60.7 percent of the
-#' unnormalized weight of a scenario exactly at the target. At two bandwidths
-#' away, the relative weight is approximately 13.5 percent.
+#' The bandwidth determines the rate at which scenario weights decline
+#' with distance from the target. For a Gaussian kernel, the relative
+#' weights are:
+#'
+#' | Distance from target | Relative weight |
+#' |:---------------------|----------------:|
+#' | At the target | 100.00% |
+#' | 0.5 bandwidths | 88.25% |
+#' | 1 bandwidth | 60.65% |
+#' | 1.5 bandwidths | 32.47% |
+#' | 2 bandwidths | 13.53% |
+#' | 3 bandwidths | 1.11% |
+#'
+#' These weights are expressed relative to a scenario located exactly
+#' at the target. The bandwidth does not define a hard interval around
+#' the target.
+#'
+#' Smaller bandwidths generally reduce the effective number of scenarios
+#' (ENS), increasing the influence of observations close to the target.
 #'
 #' There is no automatic default because the bandwidth is part of the
-#' conditioning assumption. It should reflect how narrowly or broadly the
-#' user wants to emphasize scenarios around the target.
+#' conditioning assumption. Its choice should reflect how narrowly or
+#' broadly the user wants to emphasize scenarios around the target.
 #'
 #' @param variable <[`data-masking`][rlang::args_data_masking]> A numeric
-#'   scenario variable or expression that produces exactly one finite numeric
-#'   value per scenario.
-#' @param target A single finite numeric value giving the center of the
-#'   conditioning kernel. It must be expressed in the same units as `variable`.
-#' @param bandwidth A single positive finite numeric value controlling the
-#'   smoothness of the conditioning weights. It must be expressed in the same
-#'   units as `variable`.
+#'   scenario variable or expression that produces exactly one finite
+#'   numeric value per scenario.
+#' @param target A single finite numeric value specifying the center of
+#'   the Gaussian kernel. It must be expressed in the same units as
+#'   `variable`.
+#' @param bandwidth A single positive finite number controlling the
+#'   dispersion of the conditioning weights around the target. It must
+#'   be expressed in the same units as `variable`.
 #'
 #' @return An object of class `ffp_prior_kernel` and `ffp_prior_spec`.
+#'
+#' @seealso [ffp_prior()], [prior_uniform()], [prior_crisp()],
+#'   [view_mean()], [ffp_ens()]
 #'
 #' @references
 #' Meucci, A. (2010). Historical Scenarios with Fully Flexible Probabilities.
 #'
-#' @seealso [ffp_prior()], [prior_crisp()]
-#'
 #' @export
 #'
 #' @examples
+#' # A risk manager observes an annualized implied volatility of 25%
+#' # for one-month at-the-money options on an equity index.
+#' #
+#' # How likely is an index decline exceeding 5% over the next month
+#' # under similar market conditions?
+#' #
+#' # Each simulated scenario contains the implied volatility observed
+#' # at the beginning of a month and the subsequent monthly index return.
 #' scenarios <- data.frame(
-#'   inflation = c(0.015, 0.022, 0.029, 0.031, 0.038)
+#'   implied_volatility = c(
+#'     0.12, 0.15, 0.18, 0.20, 0.23, 0.27, 0.32, 0.40
+#'   ),
+#'   next_month_return = c(
+#'     0.02, -0.03, 0.04, -0.06, 0.03, -0.09, 0.07, -0.14
+#'   )
 #' )
 #'
-#' model <- ffp_model(scenarios) |>
+#' model <- ffp_model(scenarios)
+#'
+#' # Concentrate probability around an implied volatility of 25%
+#' # using a bandwidth of 2 percentage points
+#' narrow <- model |>
 #'   ffp_prior(
 #'     prior_kernel(
-#'       inflation,
-#'       target = 0.03,
-#'       bandwidth = 0.005
+#'       implied_volatility,
+#'       target = 0.25,
+#'       bandwidth = 0.02
 #'     )
 #'   )
 #'
-#' model$prior
+#' # Allow a broader range of market conditions by increasing
+#' # the bandwidth to 6 percentage points
+#' wide <- model |>
+#'   ffp_prior(
+#'     prior_kernel(
+#'       implied_volatility,
+#'       target = 0.25,
+#'       bandwidth = 0.06
+#'     )
+#'   )
+#'
+#' # Compare the probabilities assigned to each scenario
+#' data.frame(
+#'   implied_volatility = scenarios$implied_volatility,
+#'   narrow = narrow$prior,
+#'   wide = wide$prior
+#' )
+#'
+#' # Implied volatilities of 23% and 27% receive equal probability
+#' # because they are equally distant from the target.
+#'
+#' # Estimate the probability of a monthly loss exceeding 5%
+#' ffp_probability(narrow, large_loss = next_month_return < -0.05)
+#' ffp_probability(wide, large_loss = next_month_return < -0.05)
+#'
+#' # The weighted mean of implied volatility need not equal the target
+#' ffp_mean(narrow, implied_volatility)
+#' ffp_mean(wide, implied_volatility)
+#'
+#' # Assess how the bandwidth affects the effective number of scenarios
+#' ffp_ens(narrow)
+#' ffp_ens(wide)
 prior_kernel <- function(variable, target, bandwidth) {
   call     <- rlang::caller_env()
   variable <- rlang::enquo(variable)
@@ -316,53 +752,130 @@ prior_kernel <- function(variable, target, bandwidth) {
 #' Combines two or more prior specifications by multiplying their scenario
 #' probabilities and normalizing the result.
 #'
-#' If the component priors produce probability vectors
-#' \eqn{p^{(1)}, \ldots, p^{(K)}}, the product prior is:
+#' A product prior allows multiple criteria to influence the probability
+#' assigned to each scenario simultaneously.
+#'
+#' @section Mathematical definition:
+#'
+#' Let \eqn{\mathbf{p}^{(1)}, \ldots, \mathbf{p}^{(K)}} denote the
+#' probability vectors associated with \eqn{K} component priors over
+#' the same set of \eqn{T} scenarios.
+#'
+#' The probability assigned to scenario \eqn{t} is:
 #'
 #' \deqn{
 #'   p_t =
 #'   \frac{
 #'     \prod_{k=1}^{K} p_t^{(k)}
 #'   }{
-#'     \sum_s \prod_{k=1}^{K} p_s^{(k)}
-#'   }.
+#'     \sum_{s=1}^{T} \prod_{k=1}^{K} p_s^{(k)}
+#'   }
 #' }
 #'
-#' A product prior emphasizes scenarios that receive support from all
-#' components simultaneously. If any component assigns zero probability to a
-#' scenario, the product also assigns zero probability to that scenario.
+#' A uniform prior is neutral in a product because it multiplies all
+#' scenario probabilities by the same constant, which cancels during
+#' normalization.
 #'
-#' For example, combining exponential decay with crisp conditioning can be
-#' interpreted as emphasizing recent scenarios among those satisfying the
-#' conditioning rule.
+#' @section Scenario support:
 #'
-#' All component specifications are realized against the same `ffp_model`.
-#' The component priors must therefore all be compatible with the same
-#' scenario support.
+#' A scenario receives positive probability only if every component
+#' prior assigns positive probability to that scenario. The support
+#' of the product is therefore the intersection of the supports of
+#' the component distributions.
+#'
+#' At least one scenario must receive positive probability from every
+#' component prior. Otherwise, the product cannot be normalized and
+#' an error is raised when the specification is applied to the model.
+#'
+#' All component priors are evaluated against the same scenario data.
+#' The original scenario values and their ordering are preserved.
+#'
+#' @section Combining prior specifications:
+#'
+#' A product prior emphasizes scenarios that receive relatively high
+#' probability across multiple component distributions.
+#'
+#' The resulting probabilities depend on the interaction between the
+#' component distributions. Their combination may increase or decrease
+#' the concentration of probability across scenarios.
+#'
+#' To combine alternative probability distributions using explicit
+#' mixture weights, see [prior_mixture()].
 #'
 #' @param ... Two or more `ffp_prior_spec` objects.
 #'
 #' @return An object of class `ffp_prior_product` and `ffp_prior_spec`.
 #'
-#' @seealso [ffp_prior()], [prior_mixture()]
+#' @seealso [ffp_prior()], [prior_mixture()], [prior_uniform()]
 #'
 #' @export
 #'
 #' @examples
+#' # An industrial company purchases electricity at spot market prices.
+#' # Its risk management team wants to assess electricity costs during
+#' # unusually hot days while giving greater weight to recent observations.
+#' #
+#' # Consider eight hypothetical daily observations of temperature
+#' # in degrees Celsius and electricity prices in USD per MWh.
 #' scenarios <- data.frame(
-#'   inflation = c(0.01, 0.02, 0.03, 0.04)
+#'   date = as.Date("2026-07-01") + 0:7,
+#'   temperature = c(26, 34, 28, 30, 29, 35, 31, 37),
+#'   electricity_price = c(55, 90, 60, 75, 65, 110, 85, 160)
 #' )
 #'
-#' model <- ffp_model(scenarios) |>
+#' model <- ffp_model(scenarios)
+#'
+#' # Condition on days with temperatures exceeding 32 degrees Celsius
+#' hot_days <- model |>
+#'   ffp_prior(prior_crisp(temperature > 32))
+#'
+#' # Assign greater probability to recent observations
+#' recent <- model |>
+#'   ffp_prior(prior_exp_decay(half_life = 2))
+#'
+#' # Combine both criteria into a single prior distribution
+#' combined <- model |>
 #'   ffp_prior(
 #'     prior_product(
-#'       prior_exp_decay(half_life = 2),
-#'       prior_kernel(inflation, target = 0.03, bandwidth = 0.01)
+#'       prior_crisp(temperature > 32),
+#'       prior_exp_decay(half_life = 2)
 #'     )
 #'   )
-#' model
 #'
-#' model$prior
+#' # Compare the component probabilities with the resulting product
+#' data.frame(
+#'   temperature = scenarios$temperature,
+#'   electricity_price = scenarios$electricity_price,
+#'   hot_days = hot_days$prior,
+#'   recent = recent$prior,
+#'   combined = combined$prior
+#' )
+#'
+#' # Verify that the product equals the normalized multiplication
+#' # of the component probabilities
+#' weights <- hot_days$prior * recent$prior
+#'
+#' all.equal(
+#'   combined$prior,
+#'   weights / sum(weights)
+#' )
+#'
+#' # How does greater emphasis on recent observations affect
+#' # expected electricity prices during hot days?
+#' ffp_mean(hot_days, electricity_price)
+#' ffp_mean(combined, electricity_price)
+#'
+#' # The company has budgeted USD 120 per MWh for electricity.
+#' # What is the probability of exceeding this budget?
+#' ffp_probability(
+#'   hot_days,
+#'   above_budget = electricity_price > 120
+#' )
+#'
+#' ffp_probability(
+#'   combined,
+#'   above_budget = electricity_price > 120
+#' )
 prior_product <- function(...) {
   call   <- rlang::caller_env()
   priors <- unname(rlang::list2(...))
@@ -379,53 +892,157 @@ prior_product <- function(...) {
 
 #' Mixture of prior specifications
 #'
-#' Combines two or more prior specifications as a weighted mixture.
+#' Combines two or more prior specifications into a single probability
+#' distribution using a weighted mixture.
 #'
-#' If the component priors produce probability vectors
-#' \eqn{p^{(1)}, \ldots, p^{(K)}} and the mixture weights are
-#' \eqn{w_1, \ldots, w_K}, the resulting prior is:
+#' A mixture prior allows different assumptions about the relevance of
+#' historical observations, economic regimes, or market conditions to
+#' contribute to a single probability distribution.
+#'
+#' For example, an analyst may combine an unconditional historical
+#' distribution with a distribution emphasizing periods of market stress.
+#'
+#' @section Mathematical definition:
+#'
+#' Let \eqn{\mathbf{p}^{(1)}, \ldots, \mathbf{p}^{(K)}} denote the
+#' probability vectors associated with \eqn{K} component priors and
+#' \eqn{w_1, \ldots, w_K} their corresponding mixture weights.
+#'
+#' The probability assigned to scenario \eqn{t} is:
 #'
 #' \deqn{
 #'   p_t = \sum_{k=1}^{K} w_k p_t^{(k)}
 #' }
 #'
-#' The weights must be non-negative and sum to one. They are matched to the
-#' component priors by position.
+#' The mixture weights must satisfy:
 #'
-#' Unlike [prior_product()], a mixture does not require all components to
-#' support the same scenarios positively. A scenario receiving zero
-#' probability from one component can still receive positive probability in
-#' the mixture through another component.
+#' \deqn{
+#'   w_k \geq 0
+#'   \quad \text{for all } k
+#'   \qquad \text{and} \qquad
+#'   \sum_{k=1}^{K} w_k = 1
+#' }
+#'
+#' A scenario receives positive probability whenever at least one
+#' component with a positive mixture weight assigns positive probability
+#' to that scenario.
+#'
+#' Consequently, a mixture can combine prior distributions representing
+#' mutually exclusive economic regimes.
+#'
+#' @section Interpreting mixture weights:
+#'
+#' Mixture weights determine the contribution of each component
+#' distribution to the resulting prior. They do not necessarily
+#' correspond to the probabilities of particular events.
+#'
+#' For any event \eqn{A}, its probability under the mixture is:
+#'
+#' \deqn{
+#'   P_p(A) =
+#'   \sum_{k=1}^{K} w_k P_{p^{(k)}}(A)
+#' }
+#'
+#' For example, assigning a weight of 30% to a distribution conditioned
+#' on market stress can result in a probability of market stress greater
+#' than 30% if other components also assign positive probability to
+#' that event.
+#'
+#' To impose a specific probability on an event through Entropy Pooling,
+#' see [view_probability()].
+#'
+#' @section Specifying mixture weights:
 #'
 #' Mixture weights are required explicitly because they are part of the
-#' modelling assumption. No equal-weight default is imposed automatically.
+#' modeling assumption. No equal-weight default is imposed automatically.
+#'
+#' Weights are matched to component priors strictly by position. Names
+#' attached to weights are ignored and removed with a warning.
+#'
+#' All component priors must be valid for the scenario data, including
+#' components assigned zero weight.
 #'
 #' @param ... Two or more `ffp_prior_spec` objects.
-#' @param weights A numeric vector of non-negative mixture weights, with one
-#'   value per component prior, summing to one. Weights are matched to
-#'   component priors by position.
+#' @param weights A numeric vector of finite, nonnegative mixture weights
+#'   that sum to one, with one weight per component prior.
 #'
 #' @return An object of class `ffp_prior_mixture` and `ffp_prior_spec`.
 #'
-#' @seealso [ffp_prior()], [prior_product()]
+#' @seealso [ffp_prior()], [prior_product()], [view_probability()],
+#'   [ffp_opinion_pooling()]
 #'
 #' @export
 #'
 #' @examples
+#' # A bank treasury department wants to assess the interest rate risk
+#' # of a fixed-rate bond portfolio under normal and stressed conditions.
+#' #
+#' # Consider eight hypothetical parallel shifts in the yield curve,
+#' # expressed in basis points.
 #' scenarios <- data.frame(
-#'   inflation = c(0.01, 0.02, 0.03, 0.04)
+#'   yield_change = c(-100, -50, -25, 0, 25, 50, 125, 200)
 #' )
 #'
-#' model <- ffp_model(scenarios) |>
+#' model <- ffp_model(scenarios)
+#'
+#' # Assign equal probability to all scenarios
+#' unconditional <- model |>
+#'   ffp_prior(prior_uniform())
+#'
+#' # Define a stress regime as an increase in yields exceeding
+#' # 100 basis points
+#' stress <- model |>
+#'   ffp_prior(prior_crisp(yield_change > 100))
+#'
+#' # Assign 70% weight to the unconditional distribution and
+#' # 30% weight to the stress distribution
+#' mixture <- model |>
 #'   ffp_prior(
 #'     prior_mixture(
-#'       prior_exp_decay(half_life = 2),
-#'       prior_kernel(inflation, target = 0.03, bandwidth = 0.01),
-#'       weights = c(0.7, 0.3)
+#'       prior_uniform(),
+#'       prior_crisp(yield_change > 100),
+#'       weights = c(0.70, 0.30)
 #'     )
 #'   )
-#' model
-#' model$prior
+#'
+#' # Compare scenario probabilities across the three distributions
+#' data.frame(
+#'   yield_change = scenarios$yield_change,
+#'   unconditional = unconditional$prior,
+#'   stress = stress$prior,
+#'   mixture = mixture$prior
+#' )
+#'
+#' # What is the probability of a rate increase exceeding 100 basis points?
+#' ffp_probability(
+#'   mixture,
+#'   rate_shock = yield_change > 100
+#' )
+#'
+#' # The probability of a rate shock is 47.5%, since the unconditional
+#' # distribution already assigns a 25% probability to this event.
+#'
+#' # The bond portfolio has a DV01 of USD 50,000. The treasury department
+#' # considers entering a pay-fixed, receive-floating interest rate swap
+#' # that offsets USD 35,000 of the portfolio's DV01.
+#' bond_dv01 <- 50000
+#' swap_dv01 <- 35000
+#'
+#' # Approximate portfolio profit and loss using first-order interest
+#' # rate sensitivities, ignoring convexity, carry, and transaction costs.
+#' unhedged <- -bond_dv01 * scenarios$yield_change
+#' hedged <- -(bond_dv01 - swap_dv01) * scenarios$yield_change
+#'
+#' # Compare expected portfolio profit and loss before and after hedging
+#' ffp_mean(mixture, unhedged, hedged)
+#'
+#' # How does the hedge affect the probability of a portfolio loss
+#' # exceeding USD 5 million?
+#' ffp_probability(
+#'   mixture,
+#'   unhedged = unhedged < -5e6,
+#'   hedged = hedged < -5e6
+#' )
 prior_mixture <- function(..., weights) {
   call   <- rlang::caller_env()
   priors <- unname(rlang::list2(...))
@@ -456,37 +1073,41 @@ prior_mixture <- function(..., weights) {
 }
 
 
-# Apply prior -------------------------------------------------------------
-
 #' Set the prior distribution of an FFP model
 #'
 #' Applies a prior specification to the scenario support of an [ffp_model].
 #'
-#' Prior constructors such as [prior_uniform()], [prior_exp_decay()] and
-#' [prior_kernel()] describe how probabilities should be assigned but do not
-#' necessarily contain the final probability vector themselves. `ffp_prior()`
-#' realizes that specification against the current model, validates the
-#' resulting probabilities, and stores both the specification and the realized
-#' prior.
+#' The prior distribution determines how much probability each scenario
+#' receives before any views are incorporated. It represents the baseline
+#' distribution against which the impact of subsequent views is assessed.
+#'
+#' Different prior specifications can emphasize recent observations,
+#' particular market conditions or externally supplied scenario
+#' probabilities.
 #'
 #' The realized probabilities are available in `model$prior`, while the
 #' specification that generated them is retained in `model$prior_spec`.
 #'
 #' Applying `ffp_prior()` again replaces the existing prior rather than
 #' combining it with the previous one. To combine several prior assumptions,
-#' use [prior_product()] or [prior_mixture()] explicitly.
+#' use [prior_product()] or [prior_mixture()] explicitly. Replacing the prior
+#' preserves the scenario values and any previously attached views. This allows
+#' the same set of views to be evaluated under different prior distributions.
 #'
 #' @section Prior specifications:
 #'
 #' Different prior specifications use the scenario support in different ways.
-#' A uniform or custom prior depends only on the number and order of scenarios,
-#' whereas conditioning priors such as [prior_crisp()] and [prior_kernel()]
-#' evaluate scenario variables when the specification is applied.
+#' A uniform prior assigns equal probability to all scenarios, while a custom
+#' prior assigns externally supplied probabilities according to scenario
+#' order.
+#'
+#' Conditioning priors such as [prior_crisp()] and [prior_kernel()] evaluate
+#' scenario variables when the specification is applied.
 #'
 #' Time-dependent priors such as [prior_exp_decay()] and
 #' [prior_rolling_window()] interpret later scenario rows as more recent
-#' observations. When a temporal scenario index is available, its ordering is
-#' validated; scenarios are never reordered automatically.
+#' observations. When a temporal scenario index is available, its ordering
+#' is validated. Scenarios are never reordered automatically.
 #'
 #' Raw probability vectors are not accepted directly by `ffp_prior()`. Use
 #' [prior_custom()] when the desired prior probabilities are already known.
@@ -503,34 +1124,52 @@ prior_mixture <- function(..., weights) {
 #' @seealso [ffp_model()], [ffp_view()], [ffp_fit()],
 #'   [prior_uniform()], [prior_custom()], [prior_exp_decay()],
 #'   [prior_rolling_window()], [prior_crisp()], [prior_kernel()],
-#'   [prior_product()], [prior_mixture()]
+#'   [prior_product()], [prior_mixture()].
 #'
 #' @export
 #'
 #' @examples
+#' # Assign equal probability to all monthly market scenarios
+#' model <- ffp_model(market_scenarios) |>
+#'   ffp_prior(prior_uniform())
+#' model
+#'
+#' # Inspect the realized probabilities and their specification
+#' head(model$prior)
+#' model$prior_spec
+#'
+#' # What are the expected monthly stock and bond returns?
+#' ffp_mean(model, stocks, bonds)
+#'
+#' # How do these expectations change during periods of credit distress?
+#' # Assign equal probability to months in which credit spreads exceed
+#' # 300 basis points and zero probability to all other months.
+#' distress <- model |>
+#'   ffp_prior(prior_crisp(credit_spread > 300))
+#' distress
+#'
+#' # Compare expected returns under the two prior distributions
+#' ffp_mean(model, stocks, bonds)
+#' ffp_mean(distress, stocks, bonds)
+#'
+#' # Alternatively, an investment committee may assign probabilities
+#' # directly to a set of forward-looking macroeconomic scenarios.
+#' # Stock and bond returns represent hypothetical one-year returns.
 #' scenarios <- data.frame(
-#'   equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-#'   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
+#'   regime = c("Soft landing", "Recession", "Stagflation", "Strong growth"),
+#'   stocks = c(0.12, -0.20, -0.15, 0.22),
+#'   bonds = c(0.05, 0.10, -0.08, -0.03)
 #' )
 #'
-#' model <- ffp_model(scenarios) |>
-#'   ffp_prior(
-#'     prior_uniform()
-#'   )
+#' # The committee considers a soft landing the most likely outcome
+#' probabilities <- c(0.45, 0.25, 0.15, 0.15)
 #'
-#' model$prior
-#' model$prior_spec
+#' outlook <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_custom(probabilities))
+#' outlook
 #'
-#' # Known probabilities are supplied through prior_custom()
-#' model <- ffp_model(scenarios) |>
-#'   ffp_prior(
-#'     prior_custom(
-#'       c(0.10, 0.15, 0.20, 0.25, 0.30)
-#'     )
-#'   )
-#' model
-#' model$prior
-#' model$prior_spec
+#' # Compute expected annual returns under the committee's outlook
+#' ffp_mean(outlook, stocks, bonds)
 ffp_prior <- function(model, prior) {
   call <- rlang::caller_env()
   validate_ffp_model(model, call = call)

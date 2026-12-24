@@ -7,59 +7,192 @@
 view_mean(x, target)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-feature or expression. It may resolve to a vector or a rectangular panel
-with one row per scenario.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric
+scenario variable or expression. It must resolve to a numeric vector
+or a rectangular panel of finite numeric values with one row per
+scenario.}
 
-\item{target}{A finite numeric vector containing exactly one posterior mean
-target per feature in \code{x}.}
+\item{target}{A finite numeric vector containing exactly one posterior
+mean target per feature in \code{x}.}
 }
 \value{
 An object of class \code{ffp_view_mean_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates a view specification on posterior means.
+Creates a view specification that constrains the expected value of
+one or more variables under the full-confidence posterior distribution.
 }
 \details{
-\code{x} can be a scenario variable, an expression evaluated from the scenario
-data, an external vector or panel. External features are matched to model
-scenarios strictly by position. The package does not reorder, join, recycle,
-or otherwise align observations automatically.
-
-If \code{x} resolves to multiple features, \code{target} must contain exactly one value
-per feature. Targets are matched to features by position and are never
-recycled automatically.
+Mean views can be applied directly to scenario variables or to
+numerical transformations of those variables.
 }
+\section{Mathematical definition}{
+
+
+Let \eqn{X_t} denote the realization of a variable in scenario
+\eqn{t}, \eqn{\widetilde{p}_t} the corresponding full-confidence
+posterior probability, and \eqn{m} the target mean.
+
+Given \eqn{T} scenarios, the mean view imposes the following
+equality constraint:
+
+\deqn{
+  \sum_{t=1}^{T} \widetilde{p}_t X_t = m
+}
+
+When multiple variables are supplied, each variable generates a
+separate equality constraint:
+
+\deqn{
+  \sum_{t=1}^{T} \widetilde{p}_t X_{t,k} = m_k
+  \qquad k = 1, \ldots, K
+}
+
+Here, \eqn{K} denotes the number of variables and \eqn{m_k} the
+target mean of variable \eqn{k}.
+}
+
+\section{Nonlinear transformations}{
+
+
+The variable of interest may be a nonlinear transformation of the
+scenario data. For a numerical function \eqn{g} of the scenario
+variables \eqn{\mathbf{X}_t}, the corresponding constraint is:
+
+\deqn{
+  \sum_{t=1}^{T}
+  \widetilde{p}_t g(\mathbf{X}_t) = m
+}
+
+Since the transformed values are fixed across scenarios, the
+constraint remains linear in the posterior probabilities, even
+when the transformation itself is nonlinear.
+}
+
+\section{Target feasibility}{
+
+
+The target mean must lie within the range of feature values
+associated with positive prior probabilities.
+
+Let \eqn{\mathcal{S} = \{t : p_t > 0\}} denote the support of the
+prior distribution. A necessary condition for feasibility is:
+
+\deqn{
+  \min_{t \in \mathcal{S}} X_t
+  \leq m \leq
+  \max_{t \in \mathcal{S}} X_t
+}
+
+When multiple constraints are imposed, their targets must also
+be jointly feasible. Individual feasibility does not guarantee
+that all constraints can be satisfied simultaneously.
+}
+
+\section{Evaluation of features}{
+
+
+\code{x} can be a scenario variable, an expression evaluated from the
+scenario data, an external vector, or a rectangular panel.
+
+External features are matched to model scenarios strictly by position.
+The package does not reorder, join, recycle, or otherwise align
+observations automatically.
+
+If \code{x} resolves to multiple features, \code{target} must contain exactly
+one value per feature. Targets are matched to features by position
+and are never recycled automatically.
+
+Targets must be expressed in the same units and at the same frequency
+as their corresponding features.
+}
+
 \examples{
+# Expected return differential
+# ----------------------------------------
+
+# A portfolio manager expects stocks to outperform government bonds
+# by 30 basis points per month.
+model <- ffp_model(market_scenarios) |>
+  ffp_prior(prior_uniform())
+
+fit <- model |>
+  ffp_view(
+    view_mean(stocks - bonds, target = 0.003)
+  ) |>
+  ffp_fit()
+
+# Examine how the view affects individual expected returns and
+# the expected return differential
+ffp_mean(
+  fit,
+  stocks,
+  bonds,
+  excess_return = stocks - bonds
+)
+
+# Insurance and reinsurance risk
+# ----------------------------------------
+
+# An insurance company evaluates its exposure to annual aggregate
+# losses arising from extreme weather events.
+# Losses are expressed in millions of US dollars.
 scenarios <- data.frame(
-  equity = c(-0.04, -0.01, 0.02, 0.05),
-  rates = c(0.01, 0.015, 0.02, 0.025)
+  gross_loss = c(0, 1, 2, 3, 5, 8, 13, 20)
 )
 
-# A view on a scenario variable
-view_mean(
-  x = equity,
-  target = 0.01
+# Under an aggregate excess-of-loss reinsurance contract,
+# the insurer retains the first USD 5 million of annual losses.
+# The reinsurer covers all losses above this threshold.
+retention <- 5
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Estimate expected gross, retained, and ceded losses
+ffp_mean(
+  model,
+  gross_loss,
+  retained_loss = pmin(gross_loss, retention),
+  ceded_loss = pmax(gross_loss - retention, 0)
 )
 
-# A view on a transformation
-view_mean(
-  x = equity - rates,
-  target = 0
+# The actuarial department expects gross losses to remain at
+# USD 6.5 million but revises expected ceded losses upward
+# to USD 4 million.
+fit <- model |>
+  ffp_view(
+    view_mean(
+      x = cbind(
+        gross_loss = gross_loss,
+        ceded_loss = pmax(gross_loss - retention, 0)
+      ),
+      target = c(6.5, 4)
+    )
+  ) |>
+  ffp_fit()
+fit
+
+# How does the revised assessment affect the allocation of
+# expected losses between the insurer and the reinsurer?
+ffp_mean(
+  fit,
+  gross_loss,
+  retained_loss = pmin(gross_loss, retention),
+  ceded_loss = pmax(gross_loss - retention, 0)
 )
 
-# Multiple features require one target per feature
-ret <- diff(log(EuStockMarkets))
-
-view_mean(
-  x = ret,
-  target = rep(0.02, NCOL(ret))
+# Examine the implications for the probability of annual losses
+# exceeding USD 15 million
+ffp_probability(
+  fit,
+  catastrophic_loss = gross_loss > 15
 )
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_probability]{view_probability()}}, \code{\link[=view_quantile]{view_quantile()}},
-\code{\link[=view_volatility]{view_volatility()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_mean]{ffp_mean()}}, \code{\link[=view_probability]{view_probability()}},
+\code{\link[=view_median]{view_median()}}, \code{\link[=view_variance]{view_variance()}}
 }

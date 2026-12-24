@@ -7,74 +7,269 @@
 view_probability(x, target, given = NULL)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A logical scenario
-feature or expression defining one or more events. It may resolve to a
-logical vector or a rectangular logical panel with one row per scenario.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A logical
+scenario variable or expression defining one or more events.
+It must resolve to a logical vector or a rectangular logical
+panel with one row per scenario and no missing values.}
 
-\item{target}{A numeric vector in \verb{[0, 1]} containing exactly one posterior
-probability target per event in \code{x}.}
+\item{target}{A numeric vector of probabilities in \verb{[0, 1]}
+containing exactly one posterior probability target per event
+in \code{x}.}
 
-\item{given}{<\code{\link[rlang:args_data_masking]{data-masking}}> An optional logical
-scenario feature or expression defining exactly one conditioning event. If
-\code{NULL}, the probability view is unconditional.}
+\item{given}{<\code{\link[rlang:args_data_masking]{data-masking}}> An optional
+logical scenario variable or expression defining exactly one
+conditioning event with one nonmissing value per scenario.
+If \code{NULL}, the probability view is unconditional.}
 }
 \value{
-An object of class \code{ffp_view_probability_spec} and \code{ffp_view_spec}.
+An object of class \code{ffp_view_probability_spec} and
+\code{ffp_view_spec}.
 }
 \description{
-Creates a view specification on posterior event probabilities.
+Creates a view specification that constrains the probability of one
+or more events under the full-confidence posterior distribution.
 }
 \details{
-\code{x} must resolve to one or more logical features, with each feature defining
-one event by scenario. Logical expressions can therefore describe
-marginal, joint, union, interval, and other events directly using ordinary R
-operators such as \code{&}, \code{|}, \code{!}, and \code{\%in\%}.
-
-When \code{given} is supplied, the view represents a conditional probability.
-\code{given} must resolve to a logical vector with one value per scenario
-in \code{x}. The same conditioning criterion applies to all events defined by
-\code{x} and must have positive probability under the model prior when the view
-is attached with \code{\link[=ffp_view]{ffp_view()}}.
-
-External event features are matched to model scenarios strictly by position.
-The package does not reorder, join, recycle, or otherwise align observations
-automatically.
+Events can be defined using logical expressions involving scenario
+variables, transformations, or external indicators. Both unconditional
+and conditional probabilities are supported.
 }
+\section{Unconditional probability}{
+
+
+Let \eqn{A} denote an event, \eqn{\alpha \in [0, 1]} its target
+probability and \eqn{\widetilde{p}_t} the full-confidence posterior
+probability of scenario \eqn{t}.
+
+An unconditional probability view specifies:
+
+\deqn{
+  P_{\widetilde{p}}(A) = \alpha
+}
+
+Since the probability of an event is the expected value of its
+indicator function, the corresponding equality constraint is:
+
+\deqn{
+  \sum_{t=1}^{T}
+  \widetilde{p}_t \mathbf{1}_{\{X_t \in A\}}
+  = \alpha
+}
+
+Here, \eqn{T} denotes the number of scenarios and \eqn{X_t} the
+realization of the scenario variables in scenario \eqn{t}.
+}
+
+\section{Conditional probability}{
+
+
+When \code{given} is supplied, the view specifies the probability of
+event \eqn{A} conditional on another event \eqn{B}:
+
+\deqn{
+  P_{\widetilde{p}}(A \mid B) = \alpha
+}
+
+Provided that \eqn{P_{\widetilde{p}}(B) > 0}, the conditional
+probability can be expressed as:
+
+\deqn{
+  \frac{P_{\widetilde{p}}(A \cap B)}
+  {P_{\widetilde{p}}(B)}
+  = \alpha
+}
+
+Rearranging the expression yields:
+
+\deqn{
+  P_{\widetilde{p}}(A \cap B)
+  - \alpha P_{\widetilde{p}}(B) = 0
+}
+
+The corresponding equality constraint is therefore linear in
+the posterior probabilities:
+
+\deqn{
+  \sum_{t=1}^{T}
+  \widetilde{p}_t
+  \left[
+    \mathbf{1}_{\{X_t \in A \cap B\}}
+    - \alpha \mathbf{1}_{\{X_t \in B\}}
+  \right]
+  = 0
+}
+
+A conditional probability view does not fix the probability of the
+conditioning event itself. To constrain both probabilities, specify
+a separate unconditional view on the conditioning event.
+}
+
+\section{Defining events}{
+
+
+Events are defined using ordinary R logical expressions. Logical
+operators can be combined to describe intersections, unions,
+complements and intervals.
+
+The following specifications illustrate the distinction between
+marginal, joint, and conditional probabilities for two logical
+scenario variables, \code{A} and \code{B}:\tabular{ll}{
+   Specification \tab Probability constraint \cr
+   \code{view_probability(A, 0.20)} \tab \eqn{P(A) = 0.20} \cr
+   \code{view_probability(A & B, 0.20)} \tab \eqn{P(A \cap B) = 0.20} \cr
+   \code{view_probability(A, 0.20, given = B)} \tab \eqn{P(A \mid B) = 0.20} \cr
+}
+
+
+Other logical expressions include \code{A | B} for a union, \code{!A} for a
+complement, \code{x >= a & x <= b} for a closed interval, and
+\code{x \%in\% values} for membership in a set.
+}
+
+\section{Multiple events}{
+
+
+Each logical feature in \code{x} defines a separate event and generates
+one equality constraint. When multiple events are supplied, \code{target}
+must contain exactly one probability per event.
+
+Targets are matched to events by position and are never recycled
+automatically.
+
+When \code{given} is supplied, it must define exactly one conditioning
+event. The same conditioning event applies to every event in \code{x}.
+
+Events may overlap, but their probability targets must be jointly
+consistent. For example, if event \eqn{A} is a subset of event
+\eqn{B}, its probability cannot exceed that of \eqn{B}.
+
+External event features are matched to model scenarios strictly
+by position. The package does not reorder, join, recycle, or otherwise
+align observations automatically.
+}
+
+\section{Target feasibility}{
+
+
+Probability targets must lie between zero and one, inclusive.
+Their feasibility depends on the scenarios receiving positive
+probability under the prior.
+
+For a conditional probability view, the conditioning event must
+have positive prior probability:
+
+\deqn{
+  P_p(B) > 0
+}
+
+A target strictly between zero and one requires positive prior
+probability for both the occurrence and the nonoccurrence of
+\eqn{A} within the conditioning event:
+
+\deqn{
+  P_p(A \cap B) > 0
+  \qquad \text{and} \qquad
+  P_p(A^c \cap B) > 0
+}
+
+A target of zero requires positive prior probability for
+\eqn{A^c \cap B}, whereas a target of one requires positive
+prior probability for \eqn{A \cap B}.
+
+These requirements do not guarantee joint feasibility when
+additional views are imposed. The conditioning event must also
+retain positive posterior probability for the conditional
+probability to be defined.
+}
+
 \examples{
+# Liquidity risk in an open-end investment fund
+# ----------------------------------------
+
+# A credit fund manager wants to assess the likelihood of substantial
+# investor redemptions during periods of credit market stress.
+#
+# Consider ten hypothetical monthly scenarios. Credit spreads are
+# expressed in basis points and redemptions as a proportion of
+# the fund's net asset value at the beginning of the month.
 scenarios <- data.frame(
-  equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-  inflation = c(0.02, 0.03, 0.035, 0.045, 0.05),
-  recession = c(TRUE, TRUE, TRUE, FALSE, FALSE)
+  credit_spread = c(
+    120, 150, 180, 210, 250,
+    280, 320, 380, 450, 600
+  ),
+  redemptions = c(
+    0.01, 0.02, 0.03, 0.02, 0.06,
+    0.04, 0.03, 0.06, 0.09, 0.18
+  )
 )
 
-# Marginal event probability
-view_probability(
-  x = inflation > 0.04,
-  target = 0.25
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# The risk committee defines market stress as a credit spread
+# exceeding 300 basis points and assigns a 30\% probability
+# to this event.
+#
+# Conditional on market stress, the committee assigns:
+# - An 80\% probability to redemptions exceeding 5\% of net asset value
+# - A 40\% probability to redemptions exceeding 10\% of net asset value
+fit <- model |>
+  ffp_view(
+    view_probability(
+      credit_spread > 300,
+      target = 0.30
+    ),
+    view_probability(
+      x = cbind(
+        large_redemptions = redemptions > 0.05,
+        severe_redemptions = redemptions > 0.10
+      ),
+      target = c(0.80, 0.40),
+      given = credit_spread > 300
+    )
+  ) |>
+  ffp_fit()
+fit
+
+# Inspect the three mathematical constraints
+ffp_diagnostics(fit, level = "constraint")
+
+# Compare marginal and joint event probabilities
+probabilities <- ffp_probability(
+  fit,
+  stress = credit_spread > 300,
+  large_and_stress = redemptions > 0.05 & credit_spread > 300,
+  severe_and_stress = redemptions > 0.10 & credit_spread > 300
 )
 
-# Conditional probability
-view_probability(
-  x = equity < 0,
-  target = 0.70,
-  given = recession
+probabilities
+
+# Recover the conditional probabilities by dividing each joint
+# probability by the probability of market stress
+p <- probabilities$full_confidence
+
+p[2] / p[1]
+p[3] / p[1]
+
+# The fund maintains a liquidity reserve equal to 10\% of its
+# net asset value. What is the probability that monthly
+# redemptions exceed this reserve?
+ffp_probability(
+  fit,
+  liquidity_shortfall = redemptions > 0.10
 )
 
-# One conditioning event can apply to several explicitly targeted events
-event_panel <- cbind(
-  loss = scenarios$equity < 0,
-  severe_loss = scenarios$equity < -0.05
-)
-
-view_probability(
-  x = event_panel,
-  target = c(0.70, 0.20),
-  given = scenarios$recession
+# Estimate the expected additional liquidity requirement as a
+# proportion of the fund's initial net asset value
+ffp_mean(
+  fit,
+  additional_liquidity = pmax(redemptions - 0.10, 0)
 )
 }
 \references{
 Meucci, A. (2012). Stress-Testing with Fully Flexible Causal Inputs.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_quantile]{view_quantile()}}, \code{\link[=view_volatility]{view_volatility()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_probability]{ffp_probability()}}, \code{\link[=view_mean]{view_mean()}},
+\code{\link[=view_quantile]{view_quantile()}}, \code{\link[=prior_crisp]{prior_crisp()}}
 }

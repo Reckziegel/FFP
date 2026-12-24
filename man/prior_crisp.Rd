@@ -7,52 +7,157 @@
 prior_crisp(...)
 }
 \arguments{
-\item{...}{<\code{\link[rlang:args_data_masking]{data-masking}}> One or more logical
-conditioning expressions. Multiple expressions are combined with logical
-AND.}
+\item{...}{<\code{\link[rlang:args_data_masking]{data-masking}}> One or more
+logical conditioning expressions. Multiple expressions are combined
+with logical AND.}
 }
 \value{
 An object of class \code{ffp_prior_crisp} and \code{ffp_prior_spec}.
 }
 \description{
-Creates a prior specification that assigns equal positive probability to
-scenarios satisfying one or more conditioning expressions and zero
-probability to all remaining scenarios.
+Creates a prior specification that assigns equal probability to all
+scenarios satisfying the specified conditions and zero probability
+to all remaining scenarios.
 }
 \details{
-Conditioning expressions use data-masking semantics similar to
-\code{dplyr::filter()}. Scenario variables can be referenced directly by name,
-and multiple expressions supplied through \code{...} are combined with logical
-AND.
-
-Expressions are captured when \code{prior_crisp()} is called and evaluated only
-when the specification is applied to an \code{ffp_model} with \code{\link[=ffp_prior]{ffp_prior()}}.
-This allows expressions to use summaries such as \code{mean()}, \code{median()}, and
-\code{quantile()}, as well as values from the environment in which the prior was
-created.
-
-Each expression must evaluate to a logical vector of length one or to one
-logical value per scenario. Missing logical values are not allowed.
+Crisp conditioning is useful for examining the behavior of financial
+variables under particular economic or market conditions.
 }
+\section{Mathematical definition}{
+
+
+Let \eqn{T} denote the number of scenarios, \eqn{X_t} the realization
+of the scenario variables, and \eqn{A} the conditioning event.
+The probability assigned to scenario \eqn{t} is:
+
+\deqn{
+  p_t =
+  \frac{\mathbf{1}_{\{X_t \in A\}}}
+  {\sum_{s=1}^{T} \mathbf{1}_{\{X_s \in A\}}}
+}
+
+When multiple conditions are supplied, the conditioning event
+corresponds to the intersection of the individual events:
+
+\deqn{
+  A = A_1 \cap A_2 \cap \cdots \cap A_K
+}
+
+Since all selected scenarios receive equal probability, the effective
+number of scenarios (ENS) equals the number of scenarios satisfying
+all conditions:
+
+\deqn{
+  \mathrm{ENS}(\mathbf{p}) =
+  \sum_{t=1}^{T} \mathbf{1}_{\{X_t \in A\}}
+}
+}
+
+\section{Evaluation of conditions}{
+
+
+Conditioning expressions use data-masking semantics similar to
+\code{\link[dplyr:filter]{dplyr::filter()}}. Scenario variables can be referenced directly
+by name, and multiple expressions supplied through \code{...} are
+combined with logical AND.
+
+Expressions are captured when \code{prior_crisp()} is called and evaluated
+only when the specification is applied to an \link{ffp_model} with
+\code{\link[=ffp_prior]{ffp_prior()}}. This allows expressions to use summaries such as
+\code{mean()}, \code{median()}, and \code{quantile()}, as well as values from the
+environment in which the prior was created.
+
+Each expression must evaluate to a single logical value or one logical
+value per scenario. Missing logical values are not allowed.
+
+If all scenarios satisfy the conditions, the resulting distribution
+is equivalent to \code{\link[=prior_uniform]{prior_uniform()}}. If no scenario satisfies all
+conditions, an error is raised.
+}
+
+\section{Interpreting conditional probabilities}{
+
+
+Conditioning changes the probabilities assigned to the scenarios
+while preserving the original scenario data and their ordering.
+
+More restrictive conditions generally reduce the effective number
+of scenarios available to characterize the conditional distribution.
+
+Crisp conditioning assigns the entire probability mass to scenarios
+satisfying the specified conditions. To assign a particular probability
+to an event while allowing other scenarios to retain positive
+probability, see \code{\link[=view_probability]{view_probability()}}.
+}
+
 \examples{
+# Do government bonds still provide protection against equity losses
+# during periods of stagflation?
+#
+# Consider eight hypothetical annual scenarios for inflation,
+# economic growth, stock returns, and government bond returns.
+# All variables are expressed in decimal units.
 scenarios <- data.frame(
-  inflation = c(0.01, 0.02, 0.03, 0.04),
-  growth = c(0.03, 0.01, -0.01, -0.02)
+  inflation = c(0.02, 0.01, 0.03, 0.02, 0.06, 0.07, 0.08, 0.05),
+  growth = c(0.03, -0.02, 0.04, -0.01, -0.03, 0.02, -0.04, -0.02),
+  stocks = c(0.12, -0.10, 0.15, -0.06, -0.18, 0.08, -0.25, -0.12),
+  bonds = c(0.04, 0.09, 0.02, 0.07, -0.08, -0.03, -0.12, -0.05)
 )
 
 model <- ffp_model(scenarios)
 
-model <- model |>
+# Assign equal probability to all economic scenarios
+unconditional <- model |>
+  ffp_prior(prior_uniform())
+
+# Condition on periods of economic contraction
+contraction <- model |>
+  ffp_prior(prior_crisp(growth < 0))
+
+# Define stagflation as the simultaneous occurrence of
+# above-average inflation and negative economic growth
+stagflation <- model |>
   ffp_prior(
     prior_crisp(
-      inflation >= mean(inflation),
+      inflation > mean(inflation),
       growth < 0
     )
   )
-model
 
-model$prior
+# Inspect the probabilities assigned to each scenario
+stagflation$prior
+
+# Compare expected stock and bond returns across economic regimes
+ffp_mean(unconditional, stocks, bonds)
+ffp_mean(contraction, stocks, bonds)
+ffp_mean(stagflation, stocks, bonds)
+
+# What is the probability that stocks and bonds lose value
+# simultaneously under each regime?
+ffp_probability(
+  unconditional,
+  joint_losses = stocks < 0 & bonds < 0
+)
+
+ffp_probability(
+  contraction,
+  joint_losses = stocks < 0 & bonds < 0
+)
+
+ffp_probability(
+  stagflation,
+  joint_losses = stocks < 0 & bonds < 0
+)
+
+# How many scenarios support each probability estimate?
+ffp_ens(unconditional)
+ffp_ens(contraction)
+ffp_ens(stagflation)
+
+# Stocks and bonds lose value simultaneously in all three
+# stagflation scenarios. This is a simulation.
 }
 \seealso{
-\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_kernel]{prior_kernel()}}
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_uniform]{prior_uniform()}}, \code{\link[=prior_kernel]{prior_kernel()}},
+\code{\link[=view_probability]{view_probability()}}, \code{\link[=ffp_ens]{ffp_ens()}}
 }

@@ -22,65 +22,89 @@ in \code{prior} and the corresponding prior specification in \code{prior_spec}.
 Applies a prior specification to the scenario support of an \link{ffp_model}.
 }
 \details{
-Prior constructors such as \code{\link[=prior_uniform]{prior_uniform()}}, \code{\link[=prior_exp_decay]{prior_exp_decay()}} and
-\code{\link[=prior_kernel]{prior_kernel()}} describe how probabilities should be assigned but do not
-necessarily contain the final probability vector themselves. \code{ffp_prior()}
-realizes that specification against the current model, validates the
-resulting probabilities, and stores both the specification and the realized
-prior.
+The prior distribution determines how much probability each scenario
+receives before any views are incorporated. It represents the baseline
+distribution against which the impact of subsequent views is assessed.
+
+Different prior specifications can emphasize recent observations,
+particular market conditions or externally supplied scenario
+probabilities.
 
 The realized probabilities are available in \code{model$prior}, while the
 specification that generated them is retained in \code{model$prior_spec}.
 
 Applying \code{ffp_prior()} again replaces the existing prior rather than
 combining it with the previous one. To combine several prior assumptions,
-use \code{\link[=prior_product]{prior_product()}} or \code{\link[=prior_mixture]{prior_mixture()}} explicitly.
+use \code{\link[=prior_product]{prior_product()}} or \code{\link[=prior_mixture]{prior_mixture()}} explicitly. Replacing the prior
+preserves the scenario values and any previously attached views. This allows
+the same set of views to be evaluated under different prior distributions.
 }
 \section{Prior specifications}{
 
 
 Different prior specifications use the scenario support in different ways.
-A uniform or custom prior depends only on the number and order of scenarios,
-whereas conditioning priors such as \code{\link[=prior_crisp]{prior_crisp()}} and \code{\link[=prior_kernel]{prior_kernel()}}
-evaluate scenario variables when the specification is applied.
+A uniform prior assigns equal probability to all scenarios, while a custom
+prior assigns externally supplied probabilities according to scenario
+order.
+
+Conditioning priors such as \code{\link[=prior_crisp]{prior_crisp()}} and \code{\link[=prior_kernel]{prior_kernel()}} evaluate
+scenario variables when the specification is applied.
 
 Time-dependent priors such as \code{\link[=prior_exp_decay]{prior_exp_decay()}} and
 \code{\link[=prior_rolling_window]{prior_rolling_window()}} interpret later scenario rows as more recent
-observations. When a temporal scenario index is available, its ordering is
-validated; scenarios are never reordered automatically.
+observations. When a temporal scenario index is available, its ordering
+is validated. Scenarios are never reordered automatically.
 
 Raw probability vectors are not accepted directly by \code{ffp_prior()}. Use
 \code{\link[=prior_custom]{prior_custom()}} when the desired prior probabilities are already known.
 }
 
 \examples{
+# Assign equal probability to all monthly market scenarios
+model <- ffp_model(market_scenarios) |>
+  ffp_prior(prior_uniform())
+model
+
+# Inspect the realized probabilities and their specification
+head(model$prior)
+model$prior_spec
+
+# What are the expected monthly stock and bond returns?
+ffp_mean(model, stocks, bonds)
+
+# How do these expectations change during periods of credit distress?
+# Assign equal probability to months in which credit spreads exceed
+# 300 basis points and zero probability to all other months.
+distress <- model |>
+  ffp_prior(prior_crisp(credit_spread > 300))
+distress
+
+# Compare expected returns under the two prior distributions
+ffp_mean(model, stocks, bonds)
+ffp_mean(distress, stocks, bonds)
+
+# Alternatively, an investment committee may assign probabilities
+# directly to a set of forward-looking macroeconomic scenarios.
+# Stock and bond returns represent hypothetical one-year returns.
 scenarios <- data.frame(
-  equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-  inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
+  regime = c("Soft landing", "Recession", "Stagflation", "Strong growth"),
+  stocks = c(0.12, -0.20, -0.15, 0.22),
+  bonds = c(0.05, 0.10, -0.08, -0.03)
 )
 
-model <- ffp_model(scenarios) |>
-  ffp_prior(
-    prior_uniform()
-  )
+# The committee considers a soft landing the most likely outcome
+probabilities <- c(0.45, 0.25, 0.15, 0.15)
 
-model$prior
-model$prior_spec
+outlook <- ffp_model(scenarios) |>
+  ffp_prior(prior_custom(probabilities))
+outlook
 
-# Known probabilities are supplied through prior_custom()
-model <- ffp_model(scenarios) |>
-  ffp_prior(
-    prior_custom(
-      c(0.10, 0.15, 0.20, 0.25, 0.30)
-    )
-  )
-model
-model$prior
-model$prior_spec
+# Compute expected annual returns under the committee's outlook
+ffp_mean(outlook, stocks, bonds)
 }
 \seealso{
 \code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=ffp_fit]{ffp_fit()}},
 \code{\link[=prior_uniform]{prior_uniform()}}, \code{\link[=prior_custom]{prior_custom()}}, \code{\link[=prior_exp_decay]{prior_exp_decay()}},
 \code{\link[=prior_rolling_window]{prior_rolling_window()}}, \code{\link[=prior_crisp]{prior_crisp()}}, \code{\link[=prior_kernel]{prior_kernel()}},
-\code{\link[=prior_product]{prior_product()}}, \code{\link[=prior_mixture]{prior_mixture()}}
+\code{\link[=prior_product]{prior_product()}}, \code{\link[=prior_mixture]{prior_mixture()}}.
 }

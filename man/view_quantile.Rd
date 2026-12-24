@@ -2,136 +2,296 @@
 % Please edit documentation in R/ffp-view.R
 \name{view_quantile}
 \alias{view_quantile}
-\title{Quantile view}
+\title{Median view}
 \usage{
 view_quantile(x, target, level)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-feature or expression. It may resolve to a vector or a rectangular panel
-with one row per scenario.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric
+vector, matrix, data frame, or expression that evaluates to one of
+these objects. Each row represents a scenario and each column
+represents a feature. All values must be finite.}
 
-\item{target}{A finite numeric vector containing exactly one quantile target
-per feature in \code{x}.}
-
-\item{level}{A numeric quantile level strictly between 0 and 1. Supply
-either one common level for all targets or exactly one level per target.}
+\item{target}{A finite numeric vector specifying the target median
+for each feature. Its length must match the number of features in
+\code{x}. Targets are matched to features by position and are never
+recycled automatically.}
 }
 \value{
-An object of class \code{ffp_view_quantile_spec} and \code{ffp_view_spec}.
+An object of class \code{ffp_view_median_spec} and \code{ffp_view_spec}
+containing the median view specification.
 }
 \description{
-Creates a view specification on posterior quantiles.
+Specifies a view on one or more medians of a probability
+distribution.
+
+A median view restricts the probability mass on either side of a
+specified target, allowing for probability mass at the target itself.
 }
 \details{
-\code{x} identifies the scenario feature, \code{target} gives the desired quantile
-threshold, and \code{level} specifies which posterior quantile is being viewed.
-}
-\section{Discrete quantile definition}{
+Let \eqn{X_t} denote the realization of a feature in scenario
+\eqn{t = 1, \ldots, T}, and let \eqn{\widetilde{p}_t} denote the
+corresponding full-confidence posterior probability.
 
-
-FFP represents a distribution through fixed scenarios and their
-probabilities. Quantile views therefore use the quantile definition for a
-discrete distribution directly; they do not interpolate between scenario
-values and do not use any of the interpolation types from
-\code{\link[stats:quantile]{stats::quantile()}}.
-
-For a posterior probability vector \eqn{\tilde p}, quantile level \eqn{u},
-and target \eqn{q}, the view means that \eqn{q} belongs to the set of
-posterior \eqn{u}-quantiles. Equivalently,
+A value \eqn{m} is an admissible median if:
 
 \deqn{
-  P_{\tilde p}(X < q) \le u
-  \quad\text{and}\quad
-  P_{\tilde p}(X > q) \le 1-u.
+  \mathbb{P}_{\widetilde{p}}(X < m) \leq 0.5
 }
 
-In terms of the posterior cumulative distribution function \eqn{F_{\tilde p}},
-this can also be written as
+and:
 
 \deqn{
-  F_{\tilde p}(q^-) \le u \le F_{\tilde p}(q).
+  \mathbb{P}_{\widetilde{p}}(X > m) \leq 0.5
 }
 
-This definition handles probability mass exactly at \code{target} naturally. In
-particular, the posterior does not need to place a scenario exactly at an
-interpolated sample quantile.
+Equivalently, in terms of the cumulative distribution function:
+
+\deqn{
+  F_{\widetilde{p}}(m^-) \leq 0.5
+  \leq F_{\widetilde{p}}(m)
 }
 
-\section{Multiple features and levels}{
+where \eqn{F_{\widetilde{p}}(m^-)} denotes the probability of
+observing a value strictly below \eqn{m}, and
+\eqn{F_{\widetilde{p}}(m)} denotes the probability of observing
+a value less than or equal to \eqn{m}.
 
+A median view is mathematically equivalent to a quantile view
+specified with \code{level = 0.50}.
+}
+\section{Constraint formulation}{
 
-If \code{x} resolves to \code{K} features, \code{target} must contain exactly \code{K} values.
-Targets are matched to features by position and are never recycled.
+Each median view is translated into two linear inequality
+constraints on the posterior probabilities:
 
-\code{level} may contain either one value, meaning that all features use the same
-quantile level, or exactly one value per target. A common scalar level is a
-property of the statistic being requested; it does not create additional
-target views implicitly.
+\deqn{
+  \sum_{t = 1}^{T}
+  \widetilde{p}_t \mathbf{1}_{\{X_t < m\}}
+  \leq 0.5
+}
 
-Each quantile target creates two mathematical inequality constraints: one
-below \code{target} and one above it. A single vectorized call is still stored as
-one semantic view.
+\deqn{
+  \sum_{t = 1}^{T}
+  \widetilde{p}_t \mathbf{1}_{\{X_t > m\}}
+  \leq 0.5
+}
+
+where \eqn{\mathbf{1}_{\{\cdot\}}} denotes the indicator function.
+
+Scenarios for which \eqn{X_t = m} contribute to neither inequality.
+Their probability mass allows both inequalities to hold without
+necessarily being binding.
+
+When no probability mass is assigned to the target, exactly half
+of the probability mass must lie on either side of the median.
+
+For \eqn{K} features, \code{view_median()} generates \eqn{2K} linear
+inequality constraints.
+}
+
+\section{Median views and mean views}{
+
+The median and the mean describe different aspects of the location
+of a probability distribution.
+
+A mean view with an equality constraint specifies the expected
+value of a feature:
+
+\deqn{
+  \sum_{t = 1}^{T} \widetilde{p}_t X_t = \mu
+}
+
+Each realization contributes to this constraint according to its
+magnitude and probability.
+
+A median view depends on the position of each realization relative
+to the target. Changing the magnitude of a realization while
+keeping it on the same side of the target leaves the corresponding
+median constraints unchanged.
+
+This distinction is particularly relevant for asymmetric
+distributions, where the mean and the median may differ
+substantially.
+
+A view on the median does not uniquely determine the expected
+value of a feature.
+}
+
+\section{Median views and median estimates}{
+
+In a discrete distribution, multiple values may satisfy the
+definition of a median. The target does not need to coincide with
+an observed realization.
+
+The median estimator used by \code{\link[=ffp_median]{ffp_median()}} selects the lower
+endpoint of the set of admissible medians through the generalized
+inverse of the cumulative distribution function:
+
+\deqn{
+  Q_{\widetilde{p}}(0.5) =
+  \inf \left\{
+    x : F_{\widetilde{p}}(x) \geq 0.5
+  \right\}
+}
+
+Consequently, the estimated median may differ from the specified
+target even when both inequality constraints are satisfied.
+No interpolation between scenario values is performed.
+
+Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} with \code{level = "constraint"} to verify
+whether the underlying inequalities are satisfied.
+}
+
+\section{Feasibility}{
+
+Feasibility depends on the available scenarios, the support of the
+prior distribution, and the other views imposed on the model.
+
+A median target outside the range of realizations with positive
+prior probability is infeasible.
+
+When multiple features are supplied, the median constraints are
+imposed simultaneously on the same posterior probability vector.
+Individually feasible median views may therefore be jointly
+infeasible.
 }
 
 \examples{
+# Example 1: Probability mass at the median
+# -----------------------------------------------------------------
+# Consider eight equally likely macroeconomic scenarios for the
+# next monetary policy meeting.
+#
+# An economist believes that the median change in the policy
+# rate will be zero basis points.
+
 scenarios <- data.frame(
-  equity = c(-0.12, -0.08, -0.03, 0.01, 0.04, 0.07),
-  inflation = c(0.015, 0.020, 0.025, 0.035, 0.045, 0.060)
+  rate_change = c(-50, -25, 0, 0, 0, 0, 25, 50)
 )
 
-# The posterior 5\% quantile should be -8\%.
-view_quantile(
-  x = equity,
-  target = -0.08,
-  level = 0.05
-)
-
-# The posterior 95\% quantile of inflation should be 6\%.
-view_quantile(
-  x = inflation,
-  target = 0.06,
-  level = 0.95
-)
-
-# The same quantile level can be applied to a panel. The targets remain
-# explicit: one target is required for every feature.
-ret <- diff(log(EuStockMarkets))
-
-view_quantile(
-  x = ret,
-  target = c(-0.08, -0.07, -0.09, -0.06),
-  level = 0.05
-)
-
-# Different features may use different quantile levels.
-view_quantile(
-  x = ret,
-  target = c(-0.08, -0.05, -0.10, 0.07),
-  level = c(0.05, 0.10, 0.01, 0.95)
-)
-
-# Views can act on arbitrary numeric transformations.
-view_quantile(
-  x = abs(equity),
-  target = 0.08,
-  level = 0.90
-)
-
-# Bind the specification to a model. The expression is evaluated only at
-# this stage and the realized feature values are stored in the model.
-model <- ffp_model(scenarios) |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
   ffp_view(
-    view_quantile(x = equity, target = -0.08, level = 0.05)
-  )
+    view_median(
+      rate_change,
+      target = 0
+    )
+  ) |>
+  ffp_fit()
+
+# Evaluate the probabilities of the three policy outcomes.
+ffp_probability(
+  fit,
+  rate_cut = rate_change < 0,
+  unchanged = rate_change == 0,
+  rate_hike = rate_change > 0
+)
+
+# Estimate the median change in the policy rate.
+ffp_median(fit, rate_change)
+
+# Inspect the two underlying inequality constraints.
+ffp_diagnostics(fit, level = "constraint")
+
+# The prior assigns a 25\% probability to a rate cut, a 50\%
+# probability to an unchanged policy rate, and a 25\% probability
+# to a rate hike.
+#
+# Both inequality constraints are satisfied without being binding.
+# The prior probabilities therefore remain unchanged.
+#
+# A median of zero does not require a 50\% probability of a rate
+# cut and a 50\% probability of a rate hike.
+
+
+# Example 2: Distressed debt and recovery rates
+# -----------------------------------------------------------------
+# A distressed debt fund is considering the purchase of bonds
+# issued by a company undergoing financial restructuring.
+#
+# The bonds currently trade at 45 cents per dollar of face value.
+#
+# After reviewing the company's assets, capital structure, and
+# legal proceedings, the investment team estimates a median
+# recovery of 60 cents per dollar of face value.
+#
+# Does the expected recovery justify the purchase price?
+
+scenarios <- data.frame(
+  recovery = c(0, 5, 10, 20, 30, 60, 65, 70)
+)
+
+purchase_price <- 45
+
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
+  ffp_view(
+    view_median(
+      recovery,
+      target = 60
+    )
+  ) |>
+  ffp_fit()
+
+# Examine the probability mass around the recovery target.
+ffp_probability(
+  fit,
+  below_target = recovery < 60,
+  at_target = recovery == 60,
+  above_target = recovery > 60
+)
+
+# Under the full-confidence posterior distribution, 50\% of the
+# probability mass lies below the target, approximately 16.67\%
+# lies at the target, and approximately 33.33\% lies above it.
+
+# Compare expected recoveries.
+ffp_mean(fit, recovery)
+
+# Evaluate the probability of a capital loss.
+ffp_probability(
+  fit,
+  capital_loss = recovery < purchase_price
+)
+
+# Calculate the investment return if the target recovery occurs.
+60 / purchase_price - 1
+
+# Compare expected investment returns across distributions.
+ffp_mean(
+  fit,
+  investment_return = recovery / purchase_price - 1
+)
+
+# Expected recovery increases from 32.5 to 39 cents per dollar
+# of face value.
+#
+# The probability of a capital loss declines from 62.5\% to 50\%.
+#
+# A recovery of 60 cents would generate a return of 33.33\%.
+# However, the expected investment return remains negative,
+# increasing from approximately -27.78\% to -13.33\%.
+#
+# The severity of the downside scenarios keeps the expected
+# recovery below the purchase price despite the favorable
+# median recovery view.
+
+# Verify that the median constraints are satisfied.
+ffp_diagnostics(fit, level = "constraint")
+
+# Every value between 30 and 60 cents is an admissible median
+# under the theoretical full-confidence posterior distribution.
+#
+# This example assumes a single recovery payment and ignores
+# the time value of money, legal expenses, and transaction costs.
+# All scenarios and investment assumptions are hypothetical.
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+\emph{Risk}, 21(10), 97-102.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_probability]{view_probability()}},
-\code{\link[=view_volatility]{view_volatility()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_quantile]{view_quantile()}}, \code{\link[=view_mean]{view_mean()}},
+\code{\link[=ffp_median]{ffp_median()}}, \code{\link[=ffp_probability]{ffp_probability()}}, and \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
 }

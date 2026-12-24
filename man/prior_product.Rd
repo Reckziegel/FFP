@@ -17,46 +17,129 @@ Combines two or more prior specifications by multiplying their scenario
 probabilities and normalizing the result.
 }
 \details{
-If the component priors produce probability vectors
-\eqn{p^{(1)}, \ldots, p^{(K)}}, the product prior is:
+A product prior allows multiple criteria to influence the probability
+assigned to each scenario simultaneously.
+}
+\section{Mathematical definition}{
+
+
+Let \eqn{\mathbf{p}^{(1)}, \ldots, \mathbf{p}^{(K)}} denote the
+probability vectors associated with \eqn{K} component priors over
+the same set of \eqn{T} scenarios.
+
+The probability assigned to scenario \eqn{t} is:
 
 \deqn{
   p_t =
   \frac{
     \prod_{k=1}^{K} p_t^{(k)}
   }{
-    \sum_s \prod_{k=1}^{K} p_s^{(k)}
-  }.
+    \sum_{s=1}^{T} \prod_{k=1}^{K} p_s^{(k)}
+  }
 }
 
-A product prior emphasizes scenarios that receive support from all
-components simultaneously. If any component assigns zero probability to a
-scenario, the product also assigns zero probability to that scenario.
-
-For example, combining exponential decay with crisp conditioning can be
-interpreted as emphasizing recent scenarios among those satisfying the
-conditioning rule.
-
-All component specifications are realized against the same \code{ffp_model}.
-The component priors must therefore all be compatible with the same
-scenario support.
+A uniform prior is neutral in a product because it multiplies all
+scenario probabilities by the same constant, which cancels during
+normalization.
 }
+
+\section{Scenario support}{
+
+
+A scenario receives positive probability only if every component
+prior assigns positive probability to that scenario. The support
+of the product is therefore the intersection of the supports of
+the component distributions.
+
+At least one scenario must receive positive probability from every
+component prior. Otherwise, the product cannot be normalized and
+an error is raised when the specification is applied to the model.
+
+All component priors are evaluated against the same scenario data.
+The original scenario values and their ordering are preserved.
+}
+
+\section{Combining prior specifications}{
+
+
+A product prior emphasizes scenarios that receive relatively high
+probability across multiple component distributions.
+
+The resulting probabilities depend on the interaction between the
+component distributions. Their combination may increase or decrease
+the concentration of probability across scenarios.
+
+To combine alternative probability distributions using explicit
+mixture weights, see \code{\link[=prior_mixture]{prior_mixture()}}.
+}
+
 \examples{
+# An industrial company purchases electricity at spot market prices.
+# Its risk management team wants to assess electricity costs during
+# unusually hot days while giving greater weight to recent observations.
+#
+# Consider eight hypothetical daily observations of temperature
+# in degrees Celsius and electricity prices in USD per MWh.
 scenarios <- data.frame(
-  inflation = c(0.01, 0.02, 0.03, 0.04)
+  date = as.Date("2026-07-01") + 0:7,
+  temperature = c(26, 34, 28, 30, 29, 35, 31, 37),
+  electricity_price = c(55, 90, 60, 75, 65, 110, 85, 160)
 )
 
-model <- ffp_model(scenarios) |>
+model <- ffp_model(scenarios)
+
+# Condition on days with temperatures exceeding 32 degrees Celsius
+hot_days <- model |>
+  ffp_prior(prior_crisp(temperature > 32))
+
+# Assign greater probability to recent observations
+recent <- model |>
+  ffp_prior(prior_exp_decay(half_life = 2))
+
+# Combine both criteria into a single prior distribution
+combined <- model |>
   ffp_prior(
     prior_product(
-      prior_exp_decay(half_life = 2),
-      prior_kernel(inflation, target = 0.03, bandwidth = 0.01)
+      prior_crisp(temperature > 32),
+      prior_exp_decay(half_life = 2)
     )
   )
-model
 
-model$prior
+# Compare the component probabilities with the resulting product
+data.frame(
+  temperature = scenarios$temperature,
+  electricity_price = scenarios$electricity_price,
+  hot_days = hot_days$prior,
+  recent = recent$prior,
+  combined = combined$prior
+)
+
+# Verify that the product equals the normalized multiplication
+# of the component probabilities
+weights <- hot_days$prior * recent$prior
+
+all.equal(
+  combined$prior,
+  weights / sum(weights)
+)
+
+# How does greater emphasis on recent observations affect
+# expected electricity prices during hot days?
+ffp_mean(hot_days, electricity_price)
+ffp_mean(combined, electricity_price)
+
+# The company has budgeted USD 120 per MWh for electricity.
+# What is the probability of exceeding this budget?
+ffp_probability(
+  hot_days,
+  above_budget = electricity_price > 120
+)
+
+ffp_probability(
+  combined,
+  above_budget = electricity_price > 120
+)
 }
 \seealso{
-\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_mixture]{prior_mixture()}}
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_mixture]{prior_mixture()}}, \code{\link[=prior_uniform]{prior_uniform()}}
 }

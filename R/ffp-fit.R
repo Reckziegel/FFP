@@ -192,173 +192,184 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 
 #' Fit a Fully Flexible Probabilities model
 #'
-#' `ffp_fit()` computes posterior scenario probabilities that incorporate the
-#' prior distribution and all views attached to an [ffp_model] using
+#' Computes posterior scenario probabilities that incorporate the prior
+#' distribution and all views attached to an [ffp_model] using
 #' full-confidence Entropy Pooling.
 #'
-#' @param model An [ffp_model] object containing scenario data, a prior
-#'   probability distribution and (optionally) one or more views.
+#' Fully Flexible Probabilities represent a distribution through a fixed
+#' set of joint scenarios and a probability associated with each scenario.
+#' `ffp_fit()` keeps the scenarios unchanged and adjusts their probabilities
+#' to incorporate the specified views. Among all probability distributions satisfying the specified views,
+#' Entropy Pooling selects the one with the smallest relative entropy
+#' with respect to the prior.
+#'
+#' This preserves as much of the information contained in the prior as
+#' possible while incorporating the additional information supplied by
+#' the views.
+#'
+#' @section Entropy Pooling:
+#'
+#' Let \eqn{T} denote the number of scenarios, \eqn{\mathbf{p}} the prior
+#' probability vector, and \eqn{\widetilde{\mathbf{p}}} the full-confidence
+#' posterior probability vector.
+#'
+#' The Entropy Pooling problem minimizes the relative entropy of the
+#' posterior distribution with respect to the prior:
+#'
+#' \deqn{
+#'   \min_{\widetilde{\mathbf{p}}}
+#'   \sum_{t=1}^{T}
+#'   \widetilde{p}_t
+#'   \log\left(\frac{\widetilde{p}_t}{p_t}\right)
+#' }
+#'
+#' The optimization is subject to the equality and inequality constraints
+#' implied by the views, together with the probability normalization and
+#' nonnegativity conditions:
+#'
+#' \deqn{
+#'   \sum_{t=1}^{T}\widetilde{p}_t = 1
+#'   \qquad \text{and} \qquad
+#'   \widetilde{p}_t \geq 0
+#'   \quad \text{for all } t
+#' }
+#'
+#' Scenarios with zero prior probability must also have zero posterior
+#' probability for the relative entropy to remain finite:
+#'
+#' \deqn{
+#'   p_t = 0 \implies \widetilde{p}_t = 0
+#' }
+#'
+#' Terms with zero posterior probability contribute zero to the relative
+#' entropy. Consequently, scenarios excluded by a prior such as [prior_crisp()] or
+#' [prior_rolling_window()] cannot receive positive posterior probability
+#' through Entropy Pooling.
+#'
+#' `ffp_fit()` automatically translates the specified views into
+#' mathematical constraints, solves the optimization problem, and
+#' validates the resulting posterior probabilities.
+#'
+#' If the prior already satisfies all constraints within the specified
+#' numerical tolerance, it is returned unchanged as the posterior.
+#' The same applies when no views have been specified.
+#'
+#' @section Full confidence and opinion pooling:
+#'
+#' `ffp_fit()` incorporates all views with full confidence.
+#' To express partial confidence in the collection of views, apply
+#' [ffp_opinion_pooling()] to the fitted model.
+#'
+#' @section Numerical controls:
+#'
+#' Numerical tolerances and iteration limits can be customized with
+#' [entropy_solver_control()]. Numerical tolerances govern convergence and the verification of
+#' mathematical constraints. They do not represent confidence levels
+#' or modify the specified view targets.
+#'
+#' @section Inspecting the fitted model:
+#'
+#' Use [ffp_diagnostics()] to assess how closely the posterior
+#' probabilities satisfy the mathematical constraints implied by
+#' the views.
+#'
+#' For some views, the realized posterior statistic may differ from
+#' the specified target even when all mathematical constraints are
+#' satisfied. See the corresponding view constructor for details.
+#'
+#' Use [ffp_stats()], [ffp_risk()], [ffp_moments()], or individual
+#' statistical utilities such as [ffp_mean()] and [ffp_probability()]
+#' to examine the resulting distribution.
+#'
+#' The probabilities stored in `fit$posterior` correspond to the
+#' `full_confidence` distribution reported by the statistical utilities.
+#' The `posterior` column is reserved for the confidence-weighted
+#' distribution obtained from [ffp_opinion_pooling()].
+#'
+#' @param model An [ffp_model] containing scenario data, a prior
+#'   probability distribution, and optionally one or more views.
 #' @param control Numerical solver controls created by
-#'   [entropy_solver_control()]. Defaults to the package's standard solver
+#'   [entropy_solver_control()]. Defaults to the standard solver
 #'   configuration.
 #'
 #' @return An object of class `ffp_fit` containing:
 #'
-#' - `posterior`: the fitted full-confidence posterior scenario probabilities;
-#' - `prior`: the prior scenario probabilities;
-#' - `constraints`: the mathematical constraints compiled from the views;
-#' - `solver`: numerical solver results, diagnostics, and the numerical
-#'   controls used for fitting;
-#' - `model`: the fitted [ffp_model], including scenarios, prior
-#'   specification, views, and scenario metadata;
-#' - `n_scenarios`: the number of joint scenarios;
-#' - `n_views`: the number of views included in the model.
+#'   - `posterior`: Full-confidence posterior scenario probabilities.
+#'   - `prior`: Prior scenario probabilities.
+#'   - `constraints`: Mathematical constraints compiled from the views.
+#'   - `solver`: Numerical solver results, diagnostics, and controls
+#'     used for fitting.
+#'   - `model`: The fitted [ffp_model], including scenarios, prior
+#'     specification, views, and scenario metadata.
+#'   - `n_scenarios`: Number of joint scenarios.
+#'   - `n_views`: Number of views included in the model.
 #'
-#' @export
-#'
-#' @details
-#' Fully Flexible Probabilities represent a distribution through a fixed set
-#' of joint scenarios and a probability associated with each scenario.
-#'
-#' `ffp_fit()` keeps the scenarios unchanged and modifies their probabilities
-#' to incorporate the user's views.
-#'
-#' For prior probabilities \eqn{q_t} and posterior probabilities \eqn{p_t},
-#' the full-confidence Entropy Pooling problem minimizes the relative entropy:
-#'
-#' \deqn{
-#' \sum_t p_t \log\left(\frac{p_t}{q_t}\right)
-#' }
-#'
-#' subject to the equality and inequality constraints implied by the views,
-#' together with the probability normalization condition:
-#'
-#' \deqn{
-#' \sum_t p_t = 1
-#' }
-#'
-#' The resulting posterior is therefore the distribution satisfying the views
-#' while introducing the minimum relative-entropy distortion from the prior.
-#'
-#' The normal workflow does not require the user to compile views or construct
-#' the Entropy Pooling problem explicitly. `ffp_fit()` performs internally:
-#'
-#' 1. compilation of all bound views;
-#' 2. construction of the Entropy Pooling problem;
-#' 3. numerical solution of the full-confidence problem;
-#' 4. validation of the posterior probabilities.
-#'
-#' If the prior already satisfies all views, the prior itself is the
-#' minimum-distortion solution and is returned exactly as the posterior.
-#'
-#' If the model contains no views, the posterior is also identical to the
-#' prior.
-#'
-#' @section Full confidence and opinion pooling:
-#'
-#' The current implementation solves the **full-confidence** Entropy Pooling
-#' problem. Every attached view is therefore imposed as a mathematical
-#' constraint on the posterior distribution.
-#'
-#' Partial-confidence opinion pooling is conceptually distinct from numerical
-#' solver tolerances and is not performed by `ffp_fit()` at this stage.
-#'
-#' When the analyst wants to assign less than full confidence to the collection
-#' of views, the full-confidence solution should first be obtained with
-#' `ffp_fit()` and then combined with the prior using
-#' [ffp_opinion_pooling()].
-#'
-#' Partial confidence is an economic modelling choice and is distinct from
-#' numerical solver tolerances. Changing numerical tolerances does not relax
-#' the views or change the confidence assigned to them.
-#'
-#' @section Numerical controls:
-#'
-#' The default solver settings are appropriate for typical applications.
-#' Advanced users can customize numerical tolerances and iteration limits with
-#' [entropy_solver_control()].
-#'
-#' Solver tolerances govern numerical convergence and posterior verification;
-#' they do not alter view targets or otherwise relax the specified views.
-#'
-#' @section Inspecting the fitted model:
-#'
-#' [ffp_diagnostics()] can be used after fitting to inspect how each semantic
-#' view was translated into mathematical constraints and how closely those
-#' constraints are satisfied by the fitted posterior.
-#'
-#' Functions such as [ffp_stats()], [ffp_risk()], and [ffp_moments()] provide
-#' complementary economic summaries of the probability-weighted distribution.
-#'
-#' @seealso
-#' [ffp_model()], [ffp_prior()], [ffp_view()],
-#' [entropy_solver_control()], [ffp_diagnostics()],
-#' [ffp_opinion_pooling()]
+#' @seealso [ffp_model()], [ffp_prior()], [ffp_view()],
+#'   [ffp_opinion_pooling()], [ffp_diagnostics()], [ffp_probabilities()],
+#'   [entropy_solver_control()], [relative_entropy()]
 #'
 #' @references
 #' Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 #'
+#' @export
+#'
 #' @examples
-#' # A simple set of joint scenarios
+#' # Without views, the posterior distribution equals the prior
+#' model <- ffp_model(market_scenarios) |>
+#'   ffp_prior(prior_uniform())
+#'
+#' fit <- ffp_fit(model)
+#'
+#' identical(fit$prior, fit$posterior)
+#'
+#' # Consider eight hypothetical macroeconomic scenarios for the next year.
+#' # GDP growth and corporate bond returns are expressed in decimal units,
+#' # and credit spreads are expressed in basis points.
 #' scenarios <- data.frame(
-#'   equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-#'   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
+#'   gdp_growth = c(-0.04, -0.02, -0.01, 0.01, 0.02, 0.03, 0.04, 0.05),
+#'   credit_spread = c(600, 450, 320, 250, 200, 150, 120, 100),
+#'   corporate_bonds = c(-0.15, -0.08, -0.03, 0.01, 0.04, 0.06, 0.08, 0.10)
 #' )
 #'
-#' # Without views, the posterior equals the prior
+#' # Estimated loan portfolio losses under the same macroeconomic
+#' # scenarios, expressed in millions of US dollars
+#' loan_losses <- c(12, 8, 5, 3, 2, 1.5, 1, 0.5)
+#'
+#' # A credit analyst assigns a 30% probability to an economic contraction
+#' # and expects corporate bonds to return 2% over the next year.
+#' # The risk department assigns a 15% probability to annual loan losses
+#' # exceeding USD 5 million.
 #' model <- ffp_model(scenarios) |>
-#'   ffp_prior(
-#'     prior_uniform()
-#'   )
-#'
-#' fit <- ffp_fit(model)
-#' fit
-#'
-#' fit$posterior
-#'
-#' # Add a view on the posterior expected equity return
-#' model <- ffp_model(scenarios) |>
-#'   ffp_prior(
-#'     prior_uniform()
-#'   ) |>
+#'   ffp_prior(prior_uniform()) |>
 #'   ffp_view(
-#'     view_mean(equity, target = 0.02)
+#'     view_probability(gdp_growth < 0, target = 0.30),
+#'     view_mean(corporate_bonds, target = 0.02),
+#'     view_probability(loan_losses > 5, target = 0.15)
 #'   )
 #'
+#' # Incorporate all three views jointly
 #' fit <- ffp_fit(model)
 #' fit
 #'
-#' sum(fit$posterior * scenarios$equity)
+#' # Inspect how closely the mathematical constraints are satisfied
+#' ffp_diagnostics(fit)
 #'
-#' # Several views can be processed jointly
-#' scenarios <- data.frame(
-#'   equity    = c(-0.08, -0.03, 0.01, 0.04, 0.06),
-#'   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05),
-#'   recession = c(TRUE, TRUE, FALSE, FALSE, FALSE)
+#' # Verify the event probabilities and expected corporate bond return
+#' ffp_probability(
+#'   fit,
+#'   contraction = gdp_growth < 0,
+#'   large_losses = loan_losses > 5
 #' )
 #'
-#' model <- ffp_model(scenarios) |>
-#'   ffp_prior(
-#'     prior_uniform()
-#'   ) |>
-#'   ffp_view(
-#'     view_mean(equity, target = 0.02),
-#'     view_probability(recession, target = 0.30)
-#'   )
+#' ffp_mean(fit, corporate_bonds)
 #'
-#' fit <- ffp_fit(model)
-#' fit
-#'
-#' sum(fit$posterior * scenarios$equity)
-#' sum(fit$posterior[scenarios$recession])
-#'
-#' # Advanced users can customize numerical controls
-#' control <- entropy_solver_control(
-#'   constraint_tolerance = 1e-9
+#' # How do these views affect expected loan losses and credit spreads?
+#' # Neither expectation was explicitly constrained.
+#' ffp_mean(
+#'   fit,
+#'   expected_loss = loan_losses,
+#'   credit_spread
 #' )
-#'
-#' fit <- ffp_fit(model, control = control)
-#' fit
 ffp_fit <- function(model, control = entropy_solver_control()) {
   call <- rlang::caller_env()
 

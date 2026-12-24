@@ -14,28 +14,118 @@ scenarios that receive positive probability.}
 An object of class \code{ffp_prior_rolling_window} and \code{ffp_prior_spec}.
 }
 \description{
-Creates a prior specification that assigns equal probability to the most
-recent scenarios inside a rolling window and zero probability to all
-earlier scenarios.
+Creates a prior specification that assigns equal probability to the
+most recent scenarios within a rolling window and zero probability
+to all earlier scenarios.
 }
 \details{
-\code{window} is measured in observations. The last scenario is treated as the
-most recent observation. If the model contains a temporal scenario index,
-the index must therefore be ordered from oldest to newest. The scenario
-data are never reordered automatically.
+A rolling-window prior is useful when only recent observations are
+considered representative of current market conditions.
 }
+\section{Mathematical definition}{
+
+
+Let \eqn{T} denote the number of available scenarios and \eqn{w} the
+window size, where \eqn{1 \leq w \leq T}. The probability assigned
+to scenario \eqn{t} is:
+
+\deqn{
+  p_t =
+  \begin{cases}
+    \frac{1}{w} & \text{if } T-w < t \leq T \\
+    0 & \text{otherwise}
+  \end{cases}
+}
+
+Since all scenarios within the window receive equal probability,
+the effective number of scenarios (ENS) equals the window size:
+
+\deqn{
+  \mathrm{ENS}(\mathbf{p}) = w
+}
+
+A window of one assigns all probability to the most recent scenario.
+A window equal to the number of available scenarios is equivalent to
+\code{\link[=prior_uniform]{prior_uniform()}}. The window cannot exceed the number of scenarios
+in the model.
+}
+
+\section{Interpreting the window size}{
+
+
+Shorter windows concentrate probability on more recent observations,
+while longer windows retain more historical information.
+
+Unlike \code{\link[=prior_exp_decay]{prior_exp_decay()}}, a rolling-window prior introduces a
+sharp cutoff. When a new observation enters a full window, the
+oldest observation loses its entire probability. Consequently,
+risk estimates may change abruptly when an extreme
+observation leaves the window.
+
+A single application produces a probability distribution for the
+most recent window. It does not generate a time series of rolling
+estimates.
+}
+
+\section{Temporal ordering}{
+
+
+The window size is measured in observations rather than calendar time.
+The last scenario is treated as the most recent observation.
+
+If the model contains a temporal scenario index, the index must be
+ordered from oldest to newest. Scenarios are never reordered
+automatically.
+}
+
 \examples{
-prior_rolling_window(window = 252)
-
-model <- ffp_model(c(-0.02, 0.01, 0.03, 0.02))
-model <- ffp_prior(
-  model,
-  prior_rolling_window(window = 3)
+# A treasury department uses the most recent 12 months of margin
+# calls on a derivatives portfolio to assess its liquidity needs.
+# Margin calls are expressed in millions of US dollars.
+scenarios <- data.frame(
+  date = seq.Date(
+    from = as.Date("2025-01-01"),
+    by = "month",
+    length.out = 13
+  ),
+  margin_calls = c(18, 3, 4, 2, 5, 3, 4, 2, 6, 3, 5, 4, 3)
 )
-model
 
-model$prior
+# In December 2025, the window still includes an exceptional
+# margin call of USD 18 million from January 2025.
+december <- ffp_model(scenarios[1:12, ]) |>
+  ffp_prior(prior_rolling_window(window = 12))
+
+# In January 2026, the exceptional margin call leaves the window
+# as a new observation becomes available.
+january <- ffp_model(scenarios) |>
+  ffp_prior(prior_rolling_window(window = 12))
+
+# The treasury department maintains a liquidity reserve of
+# USD 10 million. What is the probability of exceeding this reserve?
+ffp_probability(december, margin_calls > 10)
+ffp_probability(january, margin_calls > 10)
+
+# Compare the 95th percentile of monthly margin calls
+ffp_quantile(december, margin_calls, level = 0.95)
+ffp_quantile(january, margin_calls, level = 0.95)
+
+# Both distributions have the same effective number of scenarios
+ffp_ens(december)
+ffp_ens(january)
+
+# Alternatively, exponential decay gradually reduces the influence
+# of older observations while retaining the historical stress event.
+decay <- ffp_model(scenarios) |>
+  ffp_prior(prior_exp_decay(half_life = 12))
+
+ffp_probability(decay, margin_calls > 10)
+
+# A zero empirical probability under the rolling window reflects
+# the absence of such events within the selected observations.
+# It does not imply that future margin calls cannot exceed the reserve.
 }
 \seealso{
-\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_exp_decay]{prior_exp_decay()}}
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_uniform]{prior_uniform()}}, \code{\link[=prior_exp_decay]{prior_exp_decay()}},
+\code{\link[=prior_crisp]{prior_crisp()}}, \code{\link[=ffp_ens]{ffp_ens()}}
 }

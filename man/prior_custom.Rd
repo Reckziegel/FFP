@@ -7,8 +7,8 @@
 prior_custom(probabilities)
 }
 \arguments{
-\item{probabilities}{A numeric vector of non-negative probabilities that
-sums to one.}
+\item{probabilities}{A numeric vector of nonnegative probabilities
+that sum to one.}
 }
 \value{
 An object of class \code{ffp_prior_custom} and \code{ffp_prior_spec}.
@@ -18,12 +18,75 @@ Creates a prior specification from a user-supplied vector of
 probabilities.
 }
 \details{
-Probabilities are matched to scenarios strictly by position. Names attached
-to probabilities are ignored and removed with a warning.
+A custom prior allows scenario probabilities to be obtained from
+external models, expert assessments or other sources of information.
+
+Given \eqn{T} scenarios, the supplied probability vector
+\eqn{\mathbf{p} = (p_1, \ldots, p_T)} must satisfy:
+
+\deqn{
+  p_t \geq 0
+  \quad \text{for all } t
+  \qquad \text{and} \qquad
+  \sum_{t=1}^{T} p_t = 1
+}
+
+The supplied probabilities must be finite and sum to one within
+numerical tolerance. Small floating-point deviations from unity
+are corrected automatically.
+
+Zero probabilities are allowed. Scenarios assigned zero prior
+probability cannot receive positive posterior probability through
+Entropy Pooling.
+
+Probabilities are matched to scenarios strictly by position. Names
+attached to probabilities are ignored and removed with a warning.
+
+The number of probabilities must match the number of scenarios when
+the specification is applied with \code{\link[=ffp_prior]{ffp_prior()}}.
 }
 \examples{
-prior_custom(c(0.2, 0.3, 0.5))
+# A Brazilian exporter expects to receive USD 10 million in three months.
+# The economic research department provides five exchange rate scenarios
+# expressed in Brazilian reais per US dollar.
+scenarios <- data.frame(
+  exchange_rate = c(4.60, 4.90, 5.20, 5.50, 5.90)
+)
+
+# Assign the probabilities provided by the research department
+probabilities <- c(0.10, 0.20, 0.40, 0.20, 0.10)
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_custom(probabilities))
+
+model$prior
+
+# The treasury department considers hedging 70\% of the receivables
+# by selling US dollars forward at BRL 5.25 per US dollar.
+receivables <- 10
+forward_rate <- 5.25
+hedge_ratio <- 0.70
+
+# Compute cash inflows in millions of Brazilian reais
+# under each exchange rate scenario
+unhedged <- receivables * scenarios$exchange_rate
+
+hedged <- receivables * (
+  hedge_ratio * forward_rate +
+    (1 - hedge_ratio) * scenarios$exchange_rate
+)
+
+# Compare expected cash inflows with and without the hedge
+ffp_mean(model, unhedged, hedged)
+
+# What is the probability that cash inflows fall below BRL 50 million?
+ffp_probability(
+  model,
+  unhedged = unhedged < 50,
+  hedged = hedged < 50
+)
 }
 \seealso{
-\code{\link[=ffp_prior]{ffp_prior()}}
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_uniform]{prior_uniform()}}, \code{\link[=ffp_mean]{ffp_mean()}},
+\code{\link[=ffp_probability]{ffp_probability()}}
 }

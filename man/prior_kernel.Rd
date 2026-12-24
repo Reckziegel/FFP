@@ -8,98 +8,182 @@ prior_kernel(variable, target, bandwidth)
 }
 \arguments{
 \item{variable}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric
-scenario variable or expression that produces exactly one finite numeric
-value per scenario.}
+scenario variable or expression that produces exactly one finite
+numeric value per scenario.}
 
-\item{target}{A single finite numeric value giving the center of the
-conditioning kernel. It must be expressed in the same units as \code{variable}.}
+\item{target}{A single finite numeric value specifying the center of
+the Gaussian kernel. It must be expressed in the same units as
+\code{variable}.}
 
-\item{bandwidth}{A single positive finite numeric value controlling the
-smoothness of the conditioning weights. It must be expressed in the same
-units as \code{variable}.}
+\item{bandwidth}{A single positive finite number controlling the
+dispersion of the conditioning weights around the target. It must
+be expressed in the same units as \code{variable}.}
 }
 \value{
 An object of class \code{ffp_prior_kernel} and \code{ffp_prior_spec}.
 }
 \description{
-Creates a smooth conditioning prior by assigning greater probability to
-scenarios whose conditioning variable is closer to a chosen target.
+Creates a smooth conditioning prior by assigning greater probability
+to scenarios whose conditioning variable is closer to a specified
+target.
 }
 \details{
-\code{prior_kernel()} currently uses a Gaussian kernel. For a conditioning
-variable \code{y}, target \code{target}, and bandwidth \code{bandwidth}, the unnormalized
-weight of scenario \code{t} is:
+Kernel conditioning is useful when the objective is to emphasize
+scenarios resembling a particular economic or market environment
+while retaining information from other observations.
+}
+\section{Mathematical definition}{
+
+
+Let \eqn{X_t} denote the realization of the conditioning variable
+in scenario \eqn{t}, \eqn{x^*} the target, and \eqn{h > 0} the
+bandwidth.
+
+The Gaussian kernel assigns the following unnormalized weight to
+each scenario:
 
 \deqn{
   w_t =
   \exp\left[
     -\frac{1}{2}
     \left(
-      \frac{y_t - \mathrm{target}}{\mathrm{bandwidth}}
+      \frac{X_t - x^*}{h}
     \right)^2
   \right]
 }
 
-The weights are normalized so that the resulting probabilities sum to one.
+Given \eqn{T} scenarios, the corresponding probabilities are:
+
+\deqn{
+  p_t =
+  \frac{w_t}{\sum_{s=1}^{T} w_s}
 }
+
+Scenarios at equal distances from the target receive equal probability,
+regardless of whether they lie above or below the target.
+}
+
 \section{Understanding the target}{
 
 
-\code{target} is the value of the conditioning variable around which probability
-should be concentrated. Scenarios whose value is closer to \code{target} receive
-greater probability than otherwise comparable scenarios farther away.
+\code{target} specifies the center of the Gaussian kernel. Scenarios closer
+to the target receive greater probability than scenarios farther away.
+The target does not need to coincide with an observed value.
 
-The target uses the same units as the conditioning variable. For example,
-if \code{inflation} is represented as a decimal rate, a target inflation rate of
-3 percent is specified as \code{target = 0.03}.
+The target must be expressed in the same units as the conditioning
+variable. For example, if implied volatility is expressed in decimal
+units, a target of 25\% is specified as \code{target = 0.25}.
 
-The target is the center of the Gaussian kernel. It is not a constraint
-requiring the weighted mean of the conditioning variable to equal the
-target exactly.
+The target does not require the probability-weighted mean of the
+conditioning variable to equal the specified value. To impose a
+constraint on the expected value of a variable, see \code{\link[=view_mean]{view_mean()}}.
 }
 
 \section{Understanding the bandwidth}{
 
 
-\code{bandwidth} controls how broadly probability is distributed around the
-target. It is expressed in the same units as the conditioning variable and
-must be strictly positive.
+\code{bandwidth} controls how broadly probability is distributed around
+the target. It must be strictly positive and expressed in the same
+units as the conditioning variable.
 
-A smaller bandwidth concentrates probability more sharply around the
-target, approaching a crisp conditioning rule as the bandwidth becomes
-small. A larger bandwidth makes the probability weights flatter and
-progressively closer to an unconditional uniform distribution.
+A smaller bandwidth concentrates probability more sharply on scenarios
+closest to the target, even when no scenario matches it exactly.
+A larger bandwidth distributes probability more evenly across scenarios,
+approaching a uniform prior as the bandwidth increases.
 
-The bandwidth is a smoothing scale, not a probability and not a hard
-interval around the target. With a Gaussian kernel, a scenario exactly one
-bandwidth away from the target receives approximately 60.7 percent of the
-unnormalized weight of a scenario exactly at the target. At two bandwidths
-away, the relative weight is approximately 13.5 percent.
+The bandwidth determines the rate at which scenario weights decline
+with distance from the target. For a Gaussian kernel, the relative
+weights are:\tabular{lr}{
+   Distance from target \tab Relative weight \cr
+   At the target \tab 100.00\% \cr
+   0.5 bandwidths \tab 88.25\% \cr
+   1 bandwidth \tab 60.65\% \cr
+   1.5 bandwidths \tab 32.47\% \cr
+   2 bandwidths \tab 13.53\% \cr
+   3 bandwidths \tab 1.11\% \cr
+}
+
+
+These weights are expressed relative to a scenario located exactly
+at the target. The bandwidth does not define a hard interval around
+the target.
+
+Smaller bandwidths generally reduce the effective number of scenarios
+(ENS), increasing the influence of observations close to the target.
 
 There is no automatic default because the bandwidth is part of the
-conditioning assumption. It should reflect how narrowly or broadly the
-user wants to emphasize scenarios around the target.
+conditioning assumption. Its choice should reflect how narrowly or
+broadly the user wants to emphasize scenarios around the target.
 }
 
 \examples{
+# A risk manager observes an annualized implied volatility of 25\%
+# for one-month at-the-money options on an equity index.
+#
+# How likely is an index decline exceeding 5\% over the next month
+# under similar market conditions?
+#
+# Each simulated scenario contains the implied volatility observed
+# at the beginning of a month and the subsequent monthly index return.
 scenarios <- data.frame(
-  inflation = c(0.015, 0.022, 0.029, 0.031, 0.038)
+  implied_volatility = c(
+    0.12, 0.15, 0.18, 0.20, 0.23, 0.27, 0.32, 0.40
+  ),
+  next_month_return = c(
+    0.02, -0.03, 0.04, -0.06, 0.03, -0.09, 0.07, -0.14
+  )
 )
 
-model <- ffp_model(scenarios) |>
+model <- ffp_model(scenarios)
+
+# Concentrate probability around an implied volatility of 25\%
+# using a bandwidth of 2 percentage points
+narrow <- model |>
   ffp_prior(
     prior_kernel(
-      inflation,
-      target = 0.03,
-      bandwidth = 0.005
+      implied_volatility,
+      target = 0.25,
+      bandwidth = 0.02
     )
   )
 
-model$prior
+# Allow a broader range of market conditions by increasing
+# the bandwidth to 6 percentage points
+wide <- model |>
+  ffp_prior(
+    prior_kernel(
+      implied_volatility,
+      target = 0.25,
+      bandwidth = 0.06
+    )
+  )
+
+# Compare the probabilities assigned to each scenario
+data.frame(
+  implied_volatility = scenarios$implied_volatility,
+  narrow = narrow$prior,
+  wide = wide$prior
+)
+
+# Implied volatilities of 23\% and 27\% receive equal probability
+# because they are equally distant from the target.
+
+# Estimate the probability of a monthly loss exceeding 5\%
+ffp_probability(narrow, large_loss = next_month_return < -0.05)
+ffp_probability(wide, large_loss = next_month_return < -0.05)
+
+# The weighted mean of implied volatility need not equal the target
+ffp_mean(narrow, implied_volatility)
+ffp_mean(wide, implied_volatility)
+
+# Assess how the bandwidth affects the effective number of scenarios
+ffp_ens(narrow)
+ffp_ens(wide)
 }
 \references{
 Meucci, A. (2010). Historical Scenarios with Fully Flexible Probabilities.
 }
 \seealso{
-\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_crisp]{prior_crisp()}}
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_uniform]{prior_uniform()}}, \code{\link[=prior_crisp]{prior_crisp()}},
+\code{\link[=view_mean]{view_mean()}}, \code{\link[=ffp_ens]{ffp_ens()}}
 }

@@ -14,18 +14,40 @@ Creates a prior specification that assigns equal probability to every
 scenario in an FFP model.
 }
 \details{
-The probabilities are realized only when the specification is applied to
-an \code{ffp_model} with \code{\link[=ffp_prior]{ffp_prior()}}.
+Given \eqn{T} scenarios, the probability assigned to each scenario is:
+
+\deqn{
+  p_t = \frac{1}{T}
+  \qquad t = 1, \ldots, T
+}
+
+When applied to historical observations, a uniform prior corresponds
+to the empirical distribution, with each observation receiving the
+same weight regardless of its age or market conditions.
+
+A uniform prior maximizes the effective number of scenarios (ENS),
+which equals the total number of scenarios.
+
+The probabilities are realized only when the specification is applied
+to an \link{ffp_model} with \code{\link[=ffp_prior]{ffp_prior()}}.
 }
 \examples{
-prior_uniform()
+# Consider five equally likely asset returns
+returns <- c(-0.08, -0.03, 0.01, 0.04, 0.07)
 
-model <- ffp_model(c(-0.02, 0.01, 0.03))
-model
+model <- ffp_model(returns) |>
+  ffp_prior(prior_uniform())
 
-model <- ffp_prior(model, prior_uniform())
-model
+# Each scenario receives a probability of 20\%
+model$prior
+
+# Uniform probabilities reproduce the arithmetic mean
+mean(returns)
+ffp_mean(model)
+
+# The effective number of scenarios equals the sample size
+ffp_ens(model)
 }
 \seealso{
-\code{\link[=ffp_prior]{ffp_prior()}}
+\code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_custom]{prior_custom()}}, \code{\link[=ffp_ens]{ffp_ens()}}
 }

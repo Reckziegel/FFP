@@ -7,47 +7,186 @@
 view_covariance(x, target)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-panel or expression resolving to at least two features, with one row
-per scenario. External observations must follow the same order as
-the model scenarios.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric
+scenario panel or expression resolving to at least two features,
+with one row per scenario. External observations must follow
+the same order as the model scenarios.}
 
 \item{target}{A finite, symmetric, positive semidefinite covariance
 matrix with one row and column per feature in \code{x}. Features are
 matched by position. When both inputs are named, their names and
-order must match.}
+order must match. No automatic reordering is performed.}
 }
 \value{
-An object of class \code{ffp_view_covariance_spec} and \code{ffp_view_spec}.
+An object of class \code{ffp_view_covariance_spec} and
+\code{ffp_view_spec}.
 }
 \description{
-Creates a view on the covariance matrix of two or more scenario features.
-The diagonal entries specify individual variances, while the off-diagonal
-entries specify pairwise covariances.
+Creates a view specification on the covariance matrix of two or more
+scenario variables using the prior means as references.
 }
 \details{
-Following Meucci (2008), a target covariance matrix \eqn{\Sigma}
-is expressed as a set of constraints on the second raw moments of
-the scenario features:
+The diagonal entries of the target matrix specify individual variances,
+while the off-diagonal entries specify pairwise covariances.
+}
+\section{Mathematical definition}{
+
+
+Let \eqn{\mathbf{X}_t} denote the vector of realizations of \eqn{K}
+variables in scenario \eqn{t}, \eqn{p_t} its prior probability, and
+\eqn{\widetilde{p}_t} its full-confidence posterior probability.
+
+Given \eqn{T} scenarios, the vector of prior means is:
 
 \deqn{
-  \sum_{t=1}^{T} p_t X_{t,i} X_{t,j}
+  \boldsymbol{\mu}_{\mathrm{prior}} =
+  \sum_{t=1}^{T} p_t \mathbf{X}_t
+}
+
+Following Meucci (2008), a target covariance matrix
+\eqn{\boldsymbol{\Sigma}^*} is expressed as a set of constraints
+on the second raw moments:
+
+\deqn{
+  \sum_{t=1}^{T}
+  \widetilde{p}_t \mathbf{X}_t \mathbf{X}_t^\top
   =
-  \mu_{q,i} \mu_{q,j} + \Sigma_{i,j}
+  \boldsymbol{\Sigma}^*
+  + \boldsymbol{\mu}_{\mathrm{prior}}
+  \boldsymbol{\mu}_{\mathrm{prior}}^\top
 }
 
-where \eqn{p_t} is the posterior probability of scenario \eqn{t} and
-\eqn{\mu_{q,i}} is the expected value of feature \eqn{i} under the
-prior distribution.
+For each pair of variables \eqn{i} and \eqn{j}, the corresponding
+equality constraint is:
 
-The prior means serve as references when specifying the second moments.
-The posterior means remain free to change unless explicitly constrained
-with \code{\link[=view_mean]{view_mean()}}.
-
-Since the covariance matrix is symmetric, a view on \eqn{K} features
-generates \eqn{K(K+1)/2} distinct constraints.
+\deqn{
+  \sum_{t=1}^{T}
+  \widetilde{p}_t X_{t,i} X_{t,j}
+  =
+  \Sigma_{ij}^*
+  + \mu_{\mathrm{prior},i} \mu_{\mathrm{prior},j}
 }
+
+Using the prior means as references preserves the linearity of the
+constraints in the posterior probabilities.
+}
+
+\section{Realized posterior covariance matrix}{
+
+
+The posterior means remain free to change unless explicitly
+constrained with \code{\link[=view_mean]{view_mean()}}.
+
+Let \eqn{\boldsymbol{\mu}_{\mathrm{full}}} denote the vector of
+means under the full-confidence posterior distribution:
+
+\deqn{
+  \boldsymbol{\mu}_{\mathrm{full}} =
+  \sum_{t=1}^{T} \widetilde{p}_t \mathbf{X}_t
+}
+
+The realized posterior covariance matrix is:
+
+\deqn{
+  \boldsymbol{\Sigma}_{\mathrm{full}} =
+  \sum_{t=1}^{T}
+  \widetilde{p}_t \mathbf{X}_t \mathbf{X}_t^\top
+  - \boldsymbol{\mu}_{\mathrm{full}}
+  \boldsymbol{\mu}_{\mathrm{full}}^\top
+}
+
+When the second raw moment constraints are satisfied, substituting
+the targeted second moments gives:
+
+\deqn{
+  \begin{aligned}
+  \boldsymbol{\Sigma}_{\mathrm{full}}
+  =
+  \boldsymbol{\Sigma}^*
+  + \boldsymbol{\mu}_{\mathrm{prior}}
+  \boldsymbol{\mu}_{\mathrm{prior}}^\top - \boldsymbol{\mu}_{\mathrm{full}}
+  \boldsymbol{\mu}_{\mathrm{full}}^\top
+  \end{aligned}
+}
+
+Consequently, the realized posterior covariance matrix may differ
+from the specified target when the outer product of the mean vector
+changes after Entropy Pooling.
+
+To preserve the prior means and obtain the specified posterior
+covariance matrix, additional \code{\link[=view_mean]{view_mean()}} constraints can be
+imposed using the prior means as targets, provided that all
+constraints are jointly feasible.
+
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}} evaluates the constraints on the second raw
+moments. Use \code{\link[=ffp_moments]{ffp_moments()}} to inspect the realized covariance
+matrix or \code{\link[=ffp_covariance]{ffp_covariance()}} to examine individual covariances.
+}
+
+\section{Number of constraints}{
+
+
+Since a covariance matrix is symmetric, a single covariance view
+involving \eqn{K} variables generates \eqn{K} constraints on
+individual second moments and \eqn{K(K-1)/2} constraints on
+cross moments.
+
+The total number of distinct equality constraints is:
+
+\deqn{
+  K + \frac{K(K-1)}{2} = \frac{K(K+1)}{2}
+}\tabular{rrrr}{
+   Variables \tab Variances \tab Covariances \tab Total constraints \cr
+   2 \tab 2 \tab 1 \tab 3 \cr
+   3 \tab 3 \tab 3 \tab 6 \cr
+   5 \tab 5 \tab 10 \tab 15 \cr
+   10 \tab 10 \tab 45 \tab 55 \cr
+   20 \tab 20 \tab 190 \tab 210 \cr
+   50 \tab 50 \tab 1,225 \tab 1,275 \cr
+   100 \tab 100 \tab 4,950 \tab 5,050 \cr
+}
+
+
+The number of constraints grows quadratically with the number of
+variables. Large covariance views may therefore substantially increase
+the computational cost of fitting the model.
+
+The constraints need not be linearly independent. Their dependence
+structure also depends on the available scenario data.
+}
+
+\section{Target covariance matrix}{
+
+
+The target must be a finite, symmetric, positive semidefinite
+covariance matrix with one row and column per feature.
+
+Singular covariance matrices are permitted. However, a mathematically
+valid covariance matrix may still be incompatible with the available
+scenarios or other imposed constraints.
+
+Diagonal entries are expressed in squared units of the corresponding
+variables. Off-diagonal entries are expressed in the product of the
+units of the two variables involved.
+
+The target covariance matrix must correspond to the original frequency
+of the scenario data. No automatic annualization or frequency
+conversion is performed.
+
+A covariance view requires the complete target matrix, including
+individual variances. To specify a correlation structure using
+prior means and standard deviations as references, see
+\code{\link[=view_correlation]{view_correlation()}}.
+}
+
 \examples{
+# Portfolio risk under a stressed covariance matrix
+# ------------------------------------------------
+
+# A portfolio manager holds a balanced portfolio invested
+# 60\% in equities and 40\% in government bonds.
+#
+# Consider a symmetric distribution of hypothetical monthly returns.
 scenarios <- expand.grid(
   equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
   bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
@@ -60,74 +199,110 @@ model <- ffp_model(scenarios) |>
 prior <- ffp_moments(scenarios)
 prior$sigma
 
-# Specify target volatilities and correlations
-volatility <- c(0.04, 0.02)
+# The risk department considers a stress scenario in which monthly
+# volatility increases to 5\% for equities and 2.5\% for bonds,
+# while their correlation rises to 0.80.
+volatility <- c(0.05, 0.025)
 
 correlation <- matrix(
   c(
-    1.00, 0.50,
-    0.50, 1.00
+    1.00, 0.80,
+    0.80, 1.00
   ),
   nrow = 2,
   byrow = TRUE
 )
 
 # Construct the target covariance matrix
-target_cov <- diag(volatility) \%*\% correlation \%*\% diag(volatility)
+target_cov <- diag(volatility) \%*\%
+  correlation \%*\%
+  diag(volatility)
 
+target_cov
+
+# Incorporate the stressed covariance matrix
 fit <- model |>
   ffp_view(
-    view_covariance(x = scenarios, target = target_cov)
+    view_covariance(
+      x = scenarios,
+      target = target_cov
+    )
   ) |>
   ffp_fit()
 
-# Inspect the posterior covariance matrix
-posterior <- ffp_moments(fit)
-posterior$sigma
+# Inspect the three underlying equality constraints
+ffp_diagnostics(fit, level = "constraint")
 
-# Recover the implied volatilities and correlations
-sqrt(diag(posterior$sigma))
-stats::cov2cor(posterior$sigma)
-
-# Inspect the underlying constraints
-ffp_diagnostics(fit)
-
-# Apply linear shrinkage to the posterior covariance matrix
-sigma <- posterior$sigma
-lambda <- 0.50
-
-# Construct a scaled identity matrix using the average variance
-average_variance <- mean(diag(sigma))
-structured_cov <- average_variance * diag(ncol(sigma))
-
-# Shrink individual variances towards their average and
-# pairwise covariances towards zero
-target_cov <- (1 - lambda) * sigma + lambda * structured_cov
-
-fit <- model |>
-  ffp_view(
-    view_covariance(x = scenarios, target = target_cov)
-  ) |>
-  ffp_fit()
-
-# Compare the original, target and posterior covariance matrices
+# Compare the target and realized covariance matrices
 posterior <- ffp_moments(fit)
 
-sigma
 target_cov
 posterior$sigma
 
-# Inspect the implied volatilities and correlations after shrinkage
-sqrt(diag(posterior$sigma))
-stats::cov2cor(posterior$sigma)
+# Examine the implications for covariance and correlation
+ffp_covariance(fit, equity, bonds)
+ffp_correlation(fit, equity, bonds)
 
-# Inspect the underlying constraints
-ffp_diagnostics(fit)
+# How does the deterioration in diversification affect
+# the volatility of the balanced portfolio?
+ffp_volatility(
+  fit,
+  equity,
+  bonds,
+  balanced = 0.60 * equity + 0.40 * bonds
+)
+
+
+# Linear covariance shrinkage
+# ----------------------------------------
+
+# Suppose the portfolio manager wants to assess the sensitivity
+# of portfolio risk to a more regularized covariance estimate.
+#
+# Apply linear shrinkage to the stressed covariance matrix using
+# a scaled identity matrix as the structured target.
+sigma <- posterior$sigma
+lambda <- 0.20
+
+# Construct the structured target using the average variance
+average_variance <- mean(diag(sigma))
+structured_cov <- average_variance * diag(ncol(sigma))
+
+# Shrink individual variances toward their average and
+# pairwise covariances toward zero
+shrunk_cov <- (1 - lambda) * sigma + lambda * structured_cov
+
+# Apply the new covariance target to the original model
+shrunk_fit <- model |>
+  ffp_view(
+    view_covariance(
+      x = scenarios,
+      target = shrunk_cov
+    )
+  ) |>
+  ffp_fit()
+
+# Compare the stressed, shrunk, and realized covariance matrices
+sigma
+shrunk_cov
+ffp_moments(shrunk_fit)$sigma
+
+# Examine the implied correlation after shrinkage
+ffp_correlation(shrunk_fit, equity, bonds)
+
+# Assess the impact of covariance shrinkage on portfolio volatility
+ffp_volatility(
+  shrunk_fit,
+  equity,
+  bonds,
+  balanced = 0.60 * equity + 0.40 * bonds
+)
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
 \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}},
-\code{\link[=view_volatility]{view_volatility()}}, \code{\link[=view_correlation]{view_correlation()}}, \code{\link[=ffp_moments]{ffp_moments()}}
+\code{\link[=view_volatility]{view_volatility()}}, \code{\link[=view_correlation]{view_correlation()}}, \code{\link[=ffp_covariance]{ffp_covariance()}},
+\code{\link[=ffp_moments]{ffp_moments()}}, \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}
 }

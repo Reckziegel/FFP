@@ -7,48 +7,220 @@
 view_correlation(x, target)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-panel or expression resolving to at least two features, with one row
-per scenario. Each feature must have positive standard deviation
-under the prior distribution. External observations must follow
-the same order as the model scenarios.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric
+scenario panel or expression resolving to at least two features,
+with one row per scenario. Each feature must have a positive
+standard deviation under the prior distribution. External
+observations must follow the same order as the model scenarios.}
 
 \item{target}{A finite, symmetric, positive semidefinite correlation
 matrix with unit diagonal and entries between -1 and 1. Features
 are matched by position. When both inputs are named, their names
-and order must match.}
+and order must match. No automatic reordering is performed.}
 }
 \value{
-An object of class \code{ffp_view_correlation_spec} and \code{ffp_view_spec}.
+An object of class \code{ffp_view_correlation_spec} and
+\code{ffp_view_spec}.
 }
 \description{
-Creates a view on the correlation matrix of two or more scenario
-features using their prior means and standard deviations as references.
+Creates a view specification on the correlation matrix of two or more
+scenario variables using their prior means and standard deviations
+as references.
 }
 \details{
-Following Meucci (2008), a target correlation matrix \eqn{C}
-is expressed as a set of constraints on the second raw moments of
-the scenario features:
+Correlation views allow expectations about the dependence structure
+of a set of variables to be incorporated without specifying new
+individual volatility targets.
+}
+\section{Mathematical definition}{
+
+
+Let \eqn{\mathbf{X}_t} denote the vector of realizations of \eqn{K}
+variables in scenario \eqn{t}, \eqn{p_t} its prior probability, and
+\eqn{\widetilde{p}_t} its full-confidence posterior probability.
+
+Given \eqn{T} scenarios, the vector of prior means is:
 
 \deqn{
-  \sum_{t=1}^{T} p_t X_{t,i} X_{t,j}
+  \boldsymbol{\mu}_{\mathrm{prior}} =
+  \sum_{t=1}^{T} p_t \mathbf{X}_t
+}
+
+Let \eqn{\mathbf{D}_{\mathrm{prior}}} denote the diagonal matrix
+containing the prior standard deviations:
+
+\deqn{
+  \mathbf{D}_{\mathrm{prior}} =
+  \operatorname{diag}\left(
+    \sigma_{\mathrm{prior},1},
+    \ldots,
+    \sigma_{\mathrm{prior},K}
+  \right)
+}
+
+For a target correlation matrix \eqn{\mathbf{R}^*}, the corresponding
+reference covariance matrix is:
+
+\deqn{
+  \boldsymbol{\Sigma}^* =
+  \mathbf{D}_{\mathrm{prior}}
+  \mathbf{R}^*
+  \mathbf{D}_{\mathrm{prior}}
+}
+
+Following Meucci (2008), the correlation view is expressed as a set
+of constraints on the second raw moments:
+
+\deqn{
+  \sum_{t=1}^{T}
+  \widetilde{p}_t \mathbf{X}_t \mathbf{X}_t^\top
   =
-  \mu_{q,i} \mu_{q,j} +
-  \sigma_{q,i} \sigma_{q,j} C_{i,j}
+  \boldsymbol{\Sigma}^*
+  + \boldsymbol{\mu}_{\mathrm{prior}}
+  \boldsymbol{\mu}_{\mathrm{prior}}^\top
 }
 
-where \eqn{p_t} is the posterior probability of scenario \eqn{t},
-and \eqn{\mu_{q,i}} and \eqn{\sigma_{q,i}} are the expected value
-and standard deviation of feature \eqn{i} under the prior distribution.
+For each pair of variables \eqn{i} and \eqn{j}, the corresponding
+equality constraint is:
 
-The unit diagonal of the correlation matrix preserves the individual
-second raw moments. The posterior means remain free to change unless
-explicitly constrained with \code{\link[=view_mean]{view_mean()}}.
-
-Since the correlation matrix is symmetric, a view on \eqn{K} features
-generates \eqn{K(K+1)/2} distinct constraints.
+\deqn{
+  \begin{aligned}
+  \sum_{t=1}^{T}
+  \widetilde{p}_t X_{t,i} X_{t,j}
+  =
+  \mu_{\mathrm{prior},i}
+  \mu_{\mathrm{prior},j}
+  +
+  R_{ij}^*
+  \sigma_{\mathrm{prior},i}
+  \sigma_{\mathrm{prior},j}
+  \end{aligned}
 }
+
+Using the prior means and standard deviations as references preserves
+the linearity of the constraints in the posterior probabilities.
+}
+
+\section{Individual second moments}{
+
+
+Since the diagonal entries of a correlation matrix equal one,
+the individual second raw moments are preserved:
+
+\deqn{
+  \sum_{t=1}^{T}
+  \widetilde{p}_t X_{t,i}^2
+  =
+  \mu_{\mathrm{prior},i}^2
+  + \sigma_{\mathrm{prior},i}^2
+}
+
+The posterior means remain free to change unless explicitly
+constrained with \code{\link[=view_mean]{view_mean()}}.
+
+Consequently, preserving the individual second raw moments does
+not necessarily preserve the individual variances:
+
+\deqn{
+  \sigma_{\mathrm{full},i}^2 =
+  \sigma_{\mathrm{prior},i}^2
+  + \mu_{\mathrm{prior},i}^2
+  - \mu_{\mathrm{full},i}^2
+}
+}
+
+\section{Realized posterior correlation}{
+
+
+The realized correlation between variables \eqn{i} and \eqn{j}
+under the full-confidence posterior distribution is:
+
+\deqn{
+  \rho_{\mathrm{full},ij} =
+  \frac{
+    \mathbb{E}_{\mathrm{full}}[X_i X_j]
+    - \mu_{\mathrm{full},i}\mu_{\mathrm{full},j}
+  }{
+    \sigma_{\mathrm{full},i}\sigma_{\mathrm{full},j}
+  }
+}
+
+Both posterior standard deviations must be positive for the
+correlation to be defined.
+
+Changes in the means and standard deviations may cause the realized
+posterior correlation to differ from the specified target even when
+all mathematical constraints are satisfied.
+
+To obtain the specified correlation matrix, additional \code{\link[=view_mean]{view_mean()}}
+constraints can be imposed to preserve the prior means, provided
+that all constraints are jointly feasible.
+
+Preserving the prior means also preserves the individual variances
+through the diagonal constraints. Other marginal characteristics,
+including skewness, kurtosis, and quantiles, may still change.
+
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}} evaluates the constraints on the second raw
+moments. Use \code{\link[=ffp_correlation]{ffp_correlation()}} to inspect realized correlations
+and \code{\link[=ffp_moments]{ffp_moments()}} to examine the resulting covariance matrix.
+}
+
+\section{Number of constraints}{
+
+
+A single correlation view involving \eqn{K} variables generates
+\eqn{K} constraints on individual second moments and
+\eqn{K(K-1)/2} constraints on cross moments.
+
+The total number of distinct equality constraints is:
+
+\deqn{
+  K + \frac{K(K-1)}{2} = \frac{K(K+1)}{2}
+}\tabular{rrrr}{
+   Variables \tab Individual second moments \tab Cross moments \tab Total constraints \cr
+   2 \tab 2 \tab 1 \tab 3 \cr
+   3 \tab 3 \tab 3 \tab 6 \cr
+   5 \tab 5 \tab 10 \tab 15 \cr
+   10 \tab 10 \tab 45 \tab 55 \cr
+   20 \tab 20 \tab 190 \tab 210 \cr
+   50 \tab 50 \tab 1,225 \tab 1,275 \cr
+   100 \tab 100 \tab 4,950 \tab 5,050 \cr
+}
+
+
+The number of constraints grows quadratically with the number of
+variables. Large correlation views may therefore substantially
+increase the computational cost of fitting the model.
+
+The constraints need not be linearly independent. Their dependence
+structure also depends on the available scenario data.
+}
+
+\section{Target correlation matrix}{
+
+
+The target must be a finite, symmetric, positive semidefinite
+correlation matrix with unit diagonal and entries between -1 and 1.
+
+Each variable must have a strictly positive standard deviation
+under the prior distribution.
+
+Singular correlation matrices and perfect correlations are permitted.
+However, a mathematically valid correlation matrix may still be
+incompatible with the available scenarios or other imposed constraints.
+
+Correlations are dimensionless. To specify both individual variances
+and pairwise covariances directly, see \code{\link[=view_covariance]{view_covariance()}}.
+}
+
 \examples{
+# Diversification and correlation stress testing
+# -----------------------------------------------
+
+# A portfolio manager wants to assess the impact of a breakdown
+# in diversification between equities and government bonds.
+#
+# Consider a symmetric distribution of hypothetical monthly returns.
 scenarios <- expand.grid(
   equity = c(-0.06, -0.04, -0.02, 0.02, 0.04, 0.06),
   bonds = c(-0.03, -0.02, -0.01, 0.01, 0.02, 0.03)
@@ -57,41 +229,105 @@ scenarios <- expand.grid(
 model <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform())
 
-# Inspect the prior correlation matrix
-prior <- ffp_moments(scenarios)
-stats::cov2cor(prior$sigma)
+# Equities have twice the volatility of government bonds.
+# Allocate one-third of the portfolio to equities and two-thirds
+# to bonds to equalize their individual weighted volatilities.
+ffp_volatility(
+  model,
+  equity,
+  bonds,
+  portfolio = (1 / 3) * equity + (2 / 3) * bonds
+)
 
-# Express a negative correlation between equity and bond returns
-target_cor <- matrix(
+# Consider a favorable diversification regime in which government
+# bonds tend to appreciate during equity market declines.
+diversified_cor <- matrix(
   c(
-     1.00, -0.50,
-    -0.50,  1.00
+     1.00, -0.80,
+    -0.80,  1.00
   ),
   nrow = 2,
   byrow = TRUE
 )
 
-fit <- model |>
+diversified_fit <- model |>
   ffp_view(
-    view_correlation(x = scenarios, target = target_cor)
+    view_correlation(
+      x = scenarios,
+      target = diversified_cor
+    )
   ) |>
   ffp_fit()
 
-# Inspect the posterior correlation matrix
-posterior <- ffp_moments(fit)
-stats::cov2cor(posterior$sigma)
-
-# Compare prior and posterior volatilities
-stats <- ffp_stats(fit)
-summary(stats, statistic = "sd")
-
-# Inspect the underlying constraints
-ffp_diagnostics(fit)
-
-# Stress test a 60/40 portfolio under increasing correlations
-weights <- c(0.60, 0.40)
-
+# Consider a stress scenario in which both asset classes
+# become highly positively correlated.
 stress_cor <- matrix(
+  c(
+    1.00, 0.90,
+    0.90, 1.00
+  ),
+  nrow = 2,
+  byrow = TRUE
+)
+
+stress_fit <- model |>
+  ffp_view(
+    view_correlation(
+      x = scenarios,
+      target = stress_cor
+    )
+  ) |>
+  ffp_fit()
+
+# Inspect the realized correlations under both regimes
+ffp_correlation(diversified_fit, equity, bonds)
+ffp_correlation(stress_fit, equity, bonds)
+
+# How sensitive is portfolio volatility to the correlation assumption?
+ffp_volatility(
+  diversified_fit,
+  equity,
+  bonds,
+  portfolio = (1 / 3) * equity + (2 / 3) * bonds
+)
+
+ffp_volatility(
+  stress_fit,
+  equity,
+  bonds,
+  portfolio = (1 / 3) * equity + (2 / 3) * bonds
+)
+
+# Portfolio volatility more than triples as diversification
+# deteriorates, even though individual asset volatilities
+# remain unchanged in this example.
+
+
+# Counterparty credit risk and wrong-way risk
+# --------------------------------------------
+
+# A bank wants to assess the risk that its exposure to a derivatives
+# counterparty increases as the counterparty's creditworthiness
+# deteriorates.
+#
+# Consider hypothetical scenarios for counterparty exposure,
+# measured in millions of US dollars, and credit spreads,
+# measured in percentage points.
+scenarios <- expand.grid(
+  exposure = c(0, 1, 2),
+  credit_spread = c(1, 2, 3)
+)
+scenarios
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Exposure and credit spreads are independent under the prior
+ffp_correlation(model, exposure, credit_spread)
+
+# The risk department considers a positive correlation of 0.80
+# between counterparty exposure and credit spreads.
+target_cor <- matrix(
   c(
     1.00, 0.80,
     0.80, 1.00
@@ -100,32 +336,63 @@ stress_cor <- matrix(
   byrow = TRUE
 )
 
-stress_fit <- model |>
+# Allow the posterior means to change
+fit <- model |>
   ffp_view(
-    view_correlation(x = scenarios, target = stress_cor)
+    view_correlation(
+      x = scenarios,
+      target = target_cor
+    )
   ) |>
   ffp_fit()
 
-stress <- ffp_moments(stress_fit)
+# Verify that the second raw moment constraints are satisfied
+ffp_diagnostics(fit, level = "constraint")
 
-# Inspect the stressed correlation matrix
-stats::cov2cor(stress$sigma)
+# Inspect changes in the means, standard deviations, and correlation
+ffp_mean(fit, exposure, credit_spread)
+ffp_volatility(fit, exposure, credit_spread)
+ffp_correlation(fit, exposure, credit_spread)
 
-# Compute portfolio volatility under each distribution
-portfolio_volatility <- function(sigma, weights) {
-  sqrt(drop(t(weights) \%*\% sigma \%*\% weights))
-}
+# The realized correlation differs from the target because
+# the posterior means and standard deviations have changed.
 
-c(
-  negative = portfolio_volatility(posterior$sigma, weights),
-  prior = portfolio_volatility(prior$sigma, weights),
-  stress = portfolio_volatility(stress$sigma, weights)
+# Alternatively, preserve the prior means while imposing the
+# same correlation target
+prior_means <- ffp_mean(
+  model,
+  exposure,
+  credit_spread
+)$prior
+
+fixed_mean_fit <- model |>
+  ffp_view(
+    view_mean(
+      x = scenarios,
+      target = prior_means
+    ),
+    view_correlation(
+      x = scenarios,
+      target = target_cor
+    )
+  ) |>
+  ffp_fit()
+
+# The realized correlation now matches the specified target
+ffp_correlation(fixed_mean_fit, exposure, credit_spread)
+
+# How does stronger dependence affect the probability of
+# simultaneously observing high exposure and elevated credit spreads?
+ffp_probability(
+  fixed_mean_fit,
+  joint_stress = exposure > 1.5 & credit_spread > 2.5
 )
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_volatility]{view_volatility()}},
-\code{\link[=view_covariance]{view_covariance()}}, \code{\link[=ffp_moments]{ffp_moments()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_covariance]{view_covariance()}},
+\code{\link[=view_copula]{view_copula()}}, \code{\link[=ffp_correlation]{ffp_correlation()}}, \code{\link[=ffp_moments]{ffp_moments()}},
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}}
 }

@@ -7,182 +7,502 @@
 view_joint_distribution(x, target, order = 2L)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-panel or expression resolving to at least two features, with one row
-per scenario. External observations must follow the same order as
-the model scenarios.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric
+matrix, data frame, or expression that evaluates to a rectangular
+panel containing at least two features. Each row represents a
+scenario and each column represents a feature. External observations
+must follow the same order as the model scenarios. All values must
+be finite.}
 
-\item{target}{A numeric sample representing the desired joint
-distribution. Each row represents an equally likely joint observation.
-The sample may contain a different number of observations from \code{x}
-but must contain one variable per feature. When both inputs are
-named, their names and order must match.}
+\item{target}{A numeric matrix or data frame representing the desired
+joint distribution. Each row represents an equally likely joint
+observation. The sample may contain a different number of
+observations from \code{x} but must contain one variable per feature.
+When both inputs have variable names, their names and order must
+match exactly. All values must be finite.}
 
 \item{order}{The highest total degree of the raw moments and
 cross-moments to match. Supported values are \code{2L}, \code{3L}, and \code{4L}.
-Defaults to \code{2L}.}
+Defaults to \code{2L}. All moments up to and including the specified
+order are matched simultaneously.}
 }
 \value{
 An object of class \code{ffp_view_joint_distribution_spec} and
-\code{ffp_view_spec}.
+\code{ffp_view_spec} containing the joint distribution view
+specification.
 }
 \description{
-Creates a view on the joint distribution of two or more scenario
-features by matching the moments and cross-moments of a target sample.
+Specifies a view on the joint distribution of two or more features
+by matching the raw moments and cross-moments of a target sample.
+
+Joint distribution views incorporate information about both the
+marginal distributions of individual features and their dependence
+structure.
 }
 \details{
-A joint distribution view incorporates information about both the
-individual distributions of the scenario features and their dependence
-structure.
+A joint distribution view allows the user to specify desired
+distributional characteristics through a sample of joint observations
+without having to calculate and specify individual moment and
+cross-moment targets.
 
-For two features \eqn{X} and \eqn{Y}, the argument \code{order} determines
-which moments are matched:
-\itemize{
-\item \code{order = 2L}: means, variances, and covariance.
-\item \code{order = 3L}: additionally matches third-order moments,
-including skewness and co-skewness.
-\item \code{order = 4L}: additionally matches fourth-order moments,
-including kurtosis and co-kurtosis.
-}
+Let \eqn{X_{t,j}} denote the realization of feature
+\eqn{j = 1, \ldots, K} in scenario \eqn{t = 1, \ldots, T}, and let
+\eqn{\widetilde{p}_t} denote the corresponding full-confidence
+posterior probability.
 
-For a target sample containing joint observations of \eqn{U} and
-\eqn{V}, the corresponding moment constraints are
+Let \eqn{Y_{n,j}} denote observation \eqn{n = 1, \ldots, N} of
+feature \eqn{j} in the target sample.
+
+For a specified order \eqn{R}, the joint moment constraints are:
 
 \deqn{
-  \sum_{t=1}^{T} p_t X_t^i Y_t^j
+  \sum_{t = 1}^{T}
+  \widetilde{p}_t
+  \prod_{j = 1}^{K} X_{t,j}^{r_j}
   =
-  \frac{1}{N} \sum_{n=1}^{N} U_n^i V_n^j
+  \frac{1}{N}
+  \sum_{n = 1}^{N}
+  \prod_{j = 1}^{K} Y_{n,j}^{r_j}
 }
 
-for all non-negative integers \eqn{i} and \eqn{j} satisfying
-\eqn{1 \leq i + j \leq R}, where \eqn{R} is the specified order,
-\eqn{p_t} is the posterior probability of scenario \eqn{t}, and
-\eqn{N} is the target sample size.
-
-For example, setting \code{order = 2L} matches the expectations of:
+for all combinations of non-negative integer exponents
+\eqn{r_1, \ldots, r_K} satisfying:
 
 \deqn{
-  X, \quad Y, \quad X^2, \quad XY, \quad Y^2
+  1 \leq \sum_{j = 1}^{K} r_j \leq R
 }
 
-The cross-product \eqn{XY} captures information about the dependence
-between the two features. To match their moments individually,
-use \code{\link[=view_marginal_distribution]{view_marginal_distribution()}}.
+The original scenarios remain unchanged. Their probabilities are
+adjusted to reproduce the specified moments and cross-moments of
+the target sample.
 
-Matching a finite number of moments does not uniquely determine a
-distribution. The posterior retains the original scenarios and adjusts
-their probabilities to reproduce the specified target moments.
-
-For data frames and tibbles, a single \code{Date} or \code{POSIXt} column is
-treated as an observation index and excluded from the calculation.
-The indices of \code{x} and \code{target} need not match.
+The number of target observations \eqn{N} may differ from the
+number of model scenarios \eqn{T}. Individual target observations
+do not need to coincide with existing scenario realizations.
 }
-\section{Computational considerations}{
+\section{Understanding joint moments}{
 
-
-The number of constraints increases with both the number of features
-and the specified moment order.
-
-For \eqn{K} features and a maximum order \eqn{R},
-\code{\link[=view_marginal_distribution]{view_marginal_distribution()}} generates \eqn{KR} constraints,
-while \code{view_joint_distribution()} generates \eqn{\binom{K + R}{R} - 1}.
-
-The following table illustrates how the number of constraints grows
-across different specifications:\tabular{rrrr}{
-   Order \tab Marginal (2 features) \tab Joint (2 features) \tab Joint (5 features) \cr
-   2 \tab 4 \tab 5 \tab 20 \cr
-   3 \tab 6 \tab 9 \tab 55 \cr
-   4 \tab 8 \tab 14 \tab 125 \cr
+Consider two features \eqn{X} and \eqn{Y}. The following table
+illustrates the terms introduced at each degree and the cumulative
+number of moment constraints.\tabular{clr}{
+   Degree \tab Additional terms \tab Cumulative constraints \cr
+   1 \tab \eqn{X,\ Y} \tab 2 \cr
+   2 \tab \eqn{X^2,\ XY,\ Y^2} \tab 5 \cr
+   3 \tab \eqn{X^3,\ X^2Y,\ XY^2,\ Y^3} \tab 9 \cr
+   4 \tab \eqn{X^4,\ X^3Y,\ X^2Y^2,\ XY^3,\ Y^4} \tab 14 \cr
 }
 
 
-Higher-order moments may increase the numerical difficulty of the
-optimization problem. Solver settings can be customized through
-\code{\link[=entropy_solver_control]{entropy_solver_control()}}.
+Each term represents an expectation that is matched to its
+counterpart in the target sample.
+
+The \code{order} argument is cumulative. For example, \code{order = 3L}
+incorporates all first-, second-, and third-degree terms.
+\itemize{
+\item \code{order = 2L} matches means, variances, and covariances.
+\item \code{order = 3L} additionally matches third-order moments, including
+those associated with skewness and coskewness.
+\item \code{order = 4L} additionally matches fourth-order moments, including
+those associated with kurtosis and cokurtosis.
+}
+
+Standardized moments are defined when the corresponding marginal
+variances are positive.
+
+Raw moments are used because they produce linear constraints on
+the posterior probabilities. The corresponding central moments
+can be obtained from combinations of these raw moments.
+}
+
+\section{Interpreting cross-moments}{
+
+Cross-moments describe how different features behave together.
+
+Let \eqn{\mu_X} and \eqn{\mu_Y} denote the posterior means of
+\eqn{X} and \eqn{Y}, respectively.
+
+The second-order central cross-moment is the covariance:
+
+\deqn{
+  \operatorname{Cov}_{\widetilde{p}}(X,Y)
+  =
+  \mathbb{E}_{\widetilde{p}}
+  \left[(X - \mu_X)(Y - \mu_Y)\right]
+}
+
+It measures the linear association between the two features.
+
+A third-order central cross-moment is:
+
+\deqn{
+  \mathbb{E}_{\widetilde{p}}
+  \left[(X - \mu_X)^2(Y - \mu_Y)\right]
+}
+
+This quantity captures whether large deviations of one feature
+tend to occur when the other feature is above or below its mean.
+
+A fourth-order central cross-moment is:
+
+\deqn{
+  \mathbb{E}_{\widetilde{p}}
+  \left[(X - \mu_X)^2(Y - \mu_Y)^2\right]
+}
+
+This quantity captures information about the joint magnitude of
+deviations from the respective means.
+
+Higher-order cross-moments can reveal forms of dependence that
+are not captured by covariance or linear correlation.
+}
+
+\section{Marginal and joint distribution views}{
+
+\code{\link[=view_marginal_distribution]{view_marginal_distribution()}} matches the marginal moments of
+each feature individually. \code{view_joint_distribution()} additionally
+matches the cross-moments among features.
+
+For two features and \code{order = 2L}, both specifications match the
+expectations of:
+
+\deqn{
+  X,\quad Y,\quad X^2,\quad Y^2
+}
+
+The joint distribution view also matches:
+
+\deqn{
+  \mathbb{E}_{\widetilde{p}}[XY]
+}
+
+Consequently, each row of \code{target} must represent a meaningful
+joint observation.
+
+Permuting entire rows of the target sample leaves all moment
+constraints unchanged. Independently permuting observations within
+individual columns may change the cross-moments while preserving
+the marginal moments.
+
+Use \code{\link[=view_marginal_distribution]{view_marginal_distribution()}} when the target variables
+represent separate marginal forecasts without a meaningful
+association across observations.
+}
+
+\section{Number of constraints}{
+
+For \eqn{K} features and a maximum moment order of \eqn{R},
+\code{\link[=view_marginal_distribution]{view_marginal_distribution()}} generates the following number of
+linear equality constraints:
+
+\deqn{
+  C_{\mathrm{marginal}} = KR
+}
+
+The corresponding number of constraints generated by
+\code{view_joint_distribution()} is:
+
+\deqn{
+  C_{\mathrm{joint}} =
+  \binom{K + R}{R} - 1
+}
+
+The following table illustrates how the number of constraints
+grows across different specifications.\tabular{rrrrr}{
+   Features \tab Marginal (4) \tab Joint (2) \tab Joint (3) \tab Joint (4) \cr
+   2 \tab 8 \tab 5 \tab 9 \tab 14 \cr
+   5 \tab 20 \tab 20 \tab 55 \tab 125 \cr
+   10 \tab 40 \tab 65 \tab 285 \tab 1,000 \cr
+   20 \tab 80 \tab 230 \tab 1,770 \tab 10,625 \cr
+   50 \tab 200 \tab 1,325 \tab 23,425 \tab 316,250 \cr
+}
+
+
+Numbers in parentheses indicate the maximum moment order.
+Constraint counts exclude probability normalization and include
+potentially redundant moment constraints.
+
+When working with a large number of features, consider applying
+higher-order joint distribution views to selected groups of
+variables for which the additional dependence information is
+economically relevant.
+}
+
+\section{Distributional interpretation}{
+
+Matching a finite number of joint moments does not generally
+determine a unique joint probability distribution.
+
+Two distributions may share the same moments and cross-moments
+through the fourth order while exhibiting different joint tail
+probabilities and other dependence characteristics.
+
+The entropy pooling problem determines the posterior probabilities
+that satisfy the specified constraints while minimizing relative
+entropy with respect to the prior distribution.
+}
+
+\section{Feasibility and numerical considerations}{
+
+Feasibility depends on the available scenarios, the support of the
+prior distribution, and the other views imposed on the model.
+
+A target sample may have feasible marginal moments while implying
+cross-moments that cannot be reproduced by reweighting the
+available scenarios.
+
+Increasing \code{order} introduces additional constraints and may
+reduce the set of feasible probability distributions. Higher-order
+moments may also introduce linear dependencies among constraints.
+
+Extreme observations and large differences in scale across
+features or moment orders may affect numerical stability.
+
+Solver settings can be customized through
+\code{\link[=entropy_solver_control]{entropy_solver_control()}}. Increasing the number of iterations
+cannot resolve mathematically infeasible constraints.
+
+Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} with \code{level = "constraint"} to inspect
+the individual moment and cross-moment constraints.
+}
+
+\section{Temporal indices}{
+
+For data frames and tibbles, a single \code{Date} or \code{POSIXt} column
+is treated as an observation index and excluded from the moment
+calculations.
+
+The temporal indices of \code{x} and \code{target} need not match.
 }
 
 \examples{
-set.seed(123)
+# Example 1: Basis risk in a futures hedge
+# -----------------------------------------------------------------
+# A commodity producer uses futures contracts to hedge its
+# exposure to changes in the spot price of a commodity.
+#
+# The effectiveness of the hedge depends on how closely changes
+# in the futures price track changes in the spot price.
+#
+# Price changes are expressed in USD per unit.
 
-# Simulate joint scenarios driven by a common financial stress factor
-n <- 1000L
-stress <- rnorm(n)
-
-scenarios <- data.frame(
-  equity = 0.008 - 0.018 * stress + 0.04 * rnorm(n) -
-    0.025 * pmax(stress - 1, 0)^2,
-  bonds = 0.003 + 0.005 * stress + 0.015 * rnorm(n),
-  credit_spread = 220 * exp(0.4 * stress)
+scenarios <- expand.grid(
+  spot = c(-5, 0, 5),
+  futures = c(-5, 0, 5)
 )
 
-# Select the assets to be modelled
-returns <- scenarios[c("equity", "bonds")]
+# Construct a target sample in which simultaneous price movements
+# in the same direction occur more frequently.
 
-model <- ffp_model(returns) |>
+target <- rbind(
+  scenarios,
+  data.frame(
+    spot = rep(c(-5, 0, 5), each = 9),
+    futures = rep(c(-5, 0, 5), each = 9)
+  )
+)
+
+# The original and target samples have identical marginal
+# distributions. Their correlations are 0 and 0.75, respectively.
+
+model <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform())
 
-# Identify joint returns observed when credit spreads exceed 300 bps
-target <- returns[scenarios$credit_spread > 300, ]
-
-# Match the marginal distributions individually
+# Match the marginal moments of both price changes.
 marginal_fit <- model |>
   ffp_view(
     view_marginal_distribution(
-      x = returns,
+      x = scenarios,
       target = target,
       order = 2L
     )
   ) |>
   ffp_fit()
 
-# Match the joint distribution, including the covariance
+# Additionally incorporate the covariance between price changes.
 joint_fit <- model |>
   ffp_view(
     view_joint_distribution(
-      x = returns,
+      x = scenarios,
       target = target,
       order = 2L
     )
   ) |>
   ffp_fit()
 
-# Compute the target and posterior moments
-target_moments <- ffp_moments(target)
-marginal <- ffp_moments(marginal_fit)
-joint <- ffp_moments(joint_fit)
+# Compare the marginal volatilities.
+ffp_volatility(marginal_fit, spot, futures)
+ffp_volatility(joint_fit, spot, futures)
 
-# Both specifications reproduce the target means
-rbind(
-  target = target_moments$mu,
-  marginal = marginal$mu,
-  joint = joint$mu
+# Compare the implied correlations.
+ffp_correlation(marginal_fit, spot, futures)
+ffp_correlation(joint_fit, spot, futures)
+
+# Consider a long position in the physical commodity hedged
+# with an equivalent short position in futures.
+
+ffp_volatility(
+  marginal_fit,
+  hedged_pnl = spot - futures
 )
 
-# Both specifications reproduce the target volatilities
-rbind(
-  target = sqrt(diag(target_moments$sigma)),
-  marginal = sqrt(diag(marginal$sigma)),
-  joint = sqrt(diag(joint$sigma))
+ffp_volatility(
+  joint_fit,
+  hedged_pnl = spot - futures
 )
 
-# Only the joint view explicitly constrains the covariance
-target_moments$sigma
-marginal$sigma
-joint$sigma
+# Both specifications preserve the individual price volatilities
+# of approximately USD 4.08 per unit.
+#
+# The marginal view leaves the correlation unchanged at zero.
+# The joint view increases the correlation to 0.75.
+#
+# Incorporating the dependence information reduces the estimated
+# volatility of the hedged position from approximately USD 5.77
+# to USD 2.89 per unit, a reduction of 50\%.
+#
+# The difference in estimated hedge effectiveness arises entirely
+# from the covariance between the two price changes.
 
-# Compare the implied correlations
-stats::cov2cor(target_moments$sigma)
-stats::cov2cor(marginal$sigma)
-stats::cov2cor(joint$sigma)
 
-# Inspect the underlying joint moment constraints
-ffp_diagnostics(joint_fit)
+# Example 2: Option portfolios and implied volatility shocks
+# -----------------------------------------------------------------
+# A derivatives desk manages a delta-neutral option portfolio
+# with negative gamma and negative vega.
+#
+# The portfolio is exposed to large movements in the underlying
+# asset and increases in implied volatility.
+#
+# The risk management team believes that large movements in the
+# underlying asset tend to coincide with increases in implied
+# volatility, regardless of the direction of the price movement.
+#
+# How does this dependence affect portfolio risk?
+
+scenarios <- expand.grid(
+  spot_change = -2:2,
+  iv_change = -2:2
+)
+
+# Spot returns are expressed in percentage points.
+# Changes in implied volatility are expressed in volatility points.
+
+# Construct scenario frequencies that associate large absolute
+# spot returns with increases in implied volatility.
+
+frequency <- with(
+  scenarios,
+  5 + (spot_change^2 - 2) * iv_change
+)
+
+target <- scenarios[
+  rep(seq_len(nrow(scenarios)), times = frequency),
+]
+
+# Inspect the frequency of each combination of risk factors.
+with(target, table(spot_change, iv_change))
+
+# The original and target samples have identical marginal
+# distributions and zero linear correlation.
+#
+# Their higher-order dependence characteristics differ.
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform())
+
+# Match means, variances, and covariance.
+fit_2 <- model |>
+  ffp_view(
+    view_joint_distribution(
+      x = scenarios,
+      target = target,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+
+# Incorporate all moments and cross-moments through order four.
+fit_4 <- model |>
+  ffp_view(
+    view_joint_distribution(
+      x = scenarios,
+      target = target,
+      order = 4L
+    )
+  ) |>
+  ffp_fit()
+
+# Compare the linear correlations between the risk factors.
+ffp_correlation(fit_2, spot_change, iv_change)
+ffp_correlation(fit_4, spot_change, iv_change)
+
+# Examine the third-order cross-moment relating squared spot
+# returns to changes in implied volatility.
+ffp_mean(
+  fit_2,
+  cross_moment = spot_change^2 * iv_change
+)
+
+ffp_mean(
+  fit_4,
+  cross_moment = spot_change^2 * iv_change
+)
+
+# Linear correlation remains zero under both specifications.
+# The third-order cross-moment increases from zero to 1.12
+# under the fourth-order specification.
+
+# Consider a simplified gamma-vega approximation to portfolio
+# profit and loss (P&L), expressed in thousands of USD.
+#
+# The gamma contribution is -10 times the squared spot return.
+# The vega contribution is -15 times the change in implied
+# volatility.
+
+ffp_mean(
+  fit_4,
+  option_pnl = -10 * spot_change^2 - 15 * iv_change
+)
+
+# Compare the estimated portfolio volatilities.
+ffp_volatility(
+  fit_2,
+  option_pnl = -10 * spot_change^2 - 15 * iv_change
+)
+
+ffp_volatility(
+  fit_4,
+  option_pnl = -10 * spot_change^2 - 15 * iv_change
+)
+
+# Expected P&L remains unchanged at approximately -USD 20,000.
+#
+# Portfolio volatility increases from approximately USD 27,019
+# to USD 32,650, an increase of approximately 20.84\%.
+#
+# The means, variances, and linear correlation of the underlying
+# risk factors remain unchanged.
+#
+# The additional risk arises because losses associated with
+# negative gamma tend to coincide with losses associated with
+# negative vega.
+#
+# The fourth-order specification also matches the fourth moment
+# of spot returns, which is required to determine the variance
+# of the quadratic gamma contribution.
+
+# Inspect the 14 underlying moment constraints.
+ffp_diagnostics(fit_4, level = "constraint")
+
+# This hypothetical example ignores time decay, rebalancing
+# costs, and other option sensitivities to isolate the effect
+# of higher-order dependence.
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
+\emph{Risk}, 21(10), 97-102.
 }
 \seealso{
 \code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_marginal_distribution]{view_marginal_distribution()}},
 \code{\link[=view_covariance]{view_covariance()}}, \code{\link[=view_correlation]{view_correlation()}}, \code{\link[=view_copula]{view_copula()}},
-\code{\link[=ffp_moments]{ffp_moments()}}
+\code{\link[=ffp_moments]{ffp_moments()}}, and \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
 }

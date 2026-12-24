@@ -7,75 +7,203 @@
 view_rank(x, order)
 }
 \arguments{
-\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A numeric scenario
-feature or expression resolving to at least two features.}
+\item{x}{<\code{\link[rlang:args_data_masking]{data-masking}}> A scenario
+variable or expression resolving to a rectangular panel with at
+least two features. Selected features must contain finite numeric
+values with one observation per scenario.}
 
-\item{order}{Required ranking order. Supply a character vector of feature
-names or a numeric vector of one-based feature positions.}
+\item{order}{A character vector of feature names or a numeric vector
+of one-based column positions, supplied in descending order of
+expected values.}
 }
 \value{
 An object of class \code{ffp_view_rank_spec} and \code{ffp_view_spec}.
 }
 \description{
-Creates a relative ranking view on posterior means.
+Creates a view specification that constrains the relative ordering
+of expected values under the full-confidence posterior distribution.
 }
 \details{
-\code{view_rank()} states that explicitly selected features should be ordered by
-posterior mean. The ranking order must always be supplied by the user. If
-the selected features are \eqn{X_1, \ldots, X_K} in the requested order,
-the view is
+Ranking views are useful when an analyst has expectations about
+the relative performance of several variables but does not wish
+to specify their individual expected values.
+}
+\section{Mathematical definition}{
+
+
+Let \eqn{X_1, \ldots, X_K} denote the selected variables in the
+requested ranking order and \eqn{\widetilde{\mathbf{p}}} the
+full-confidence posterior probability vector.
+
+The ranking view imposes the following ordering:
 
 \deqn{
-  E_{\tilde p}[X_1] \ge E_{\tilde p}[X_2] \ge \cdots
-  \ge E_{\tilde p}[X_K]
+  \mathbb{E}_{\widetilde{p}}[X_1]
+  \geq \mathbb{E}_{\widetilde{p}}[X_2]
+  \geq \cdots \geq
+  \mathbb{E}_{\widetilde{p}}[X_K]
 }
 
-The ranking is represented through adjacent differences, so \code{K} ranked
-features generate \code{K - 1} linear constraints. For example,
-\eqn{E[X_1] \ge E[X_2] \ge E[X_3]} becomes
-\eqn{E[X_1 - X_2] \ge 0} and \eqn{E[X_2 - X_3] \ge 0}.
+Let \eqn{X_{t,k}} denote the realization of variable \eqn{k} in
+scenario \eqn{t}. The ranking is implemented through differences
+between adjacent variables:
 
-The inequalities are weak inequalities. Ties are therefore admissible; the
-function does not add an implicit numerical margin or epsilon.
+\deqn{
+  \sum_{t=1}^{T}
+  \widetilde{p}_t
+  \left(X_{t,k} - X_{t,k+1}\right)
+  \geq 0
+  \qquad k = 1, \ldots, K-1
 }
+
+Consequently, a ranking of \eqn{K} variables generates
+\eqn{K-1} linear inequality constraints.
+}
+
+\section{Interpreting the ranking}{
+
+
+The ranking applies to expected values. It does not require the
+specified ordering to hold in every scenario or with any particular
+probability.
+
+To express a view on the probability that one variable exceeds
+another, see \code{\link[=view_probability]{view_probability()}}.
+
+The inequalities are weak, allowing two or more variables to have
+identical posterior means. No minimum difference between adjacent
+expected values is imposed.
+
+When the prior violates a ranking constraint, the minimum relative
+entropy solution may place the corresponding expected values on
+the constraint boundary. Consequently, two variables may have
+identical posterior means even
+when one is ranked above the other.
+
+If the prior already satisfies all specified constraints, its
+probabilities remain unchanged.
+}
+
 \section{Choosing the ranking order}{
 
 
-\code{order} is required. The user must state explicitly which features
-participate in the ranking and in which order they are expected to perform.
+\code{order} explicitly determines which variables participate in the
+ranking, from the highest to the lowest expected value.
 
-A character \code{order} selects and orders features by name. This requires named
-features and may select only a subset of the available features.
+A character vector selects and orders variables by name. This requires
+named features and may select a subset of the available variables.
 
-A numeric \code{order} selects and orders features by one-based column position.
-Positions must be finite positive whole numbers and may also select a subset.
+A numeric vector selects and orders variables by one-based column
+position. Positions must be finite positive whole numbers.
 
-In all cases, at least two distinct features must participate in the ranking.
+At least two distinct variables must participate in the ranking.
+Each variable may appear only once.
+
+Variables omitted from \code{order} are not directly constrained.
+Their posterior means may nevertheless change as scenario
+probabilities are adjusted.
 }
 
 \examples{
-returns <- cbind(
-  DAX = c(0.01, -0.02, 0.03, 0.02),
-  FTSE = c(0.00, -0.01, 0.02, 0.01),
-  CAC = c(-0.01, 0.00, 0.01, 0.02),
-  SP500 = c(0.02, -0.01, 0.01, 0.00)
+# Defensive versus cyclical sectors
+# ----------------------------------------
+
+# An equity portfolio manager expects defensive sectors to perform
+# at least as well as cyclical sectors as economic conditions weaken.
+#
+# Consider six hypothetical monthly return scenarios.
+returns <- data.frame(
+  defensive = c(-0.01, -0.02, 0.01, 0.02, 0.03, 0.03),
+  cyclical = c(-0.07, -0.08, 0.05, 0.06, 0.07, 0.07)
 )
 
-# Select and order features by name
-view_rank(
-  x = returns,
-  order = c("DAX", "FTSE", "CAC")
+model <- ffp_model(returns) |>
+  ffp_prior(prior_uniform())
+
+# Specify a relative ranking without imposing individual
+# expected return targets
+fit <- model |>
+  ffp_view(
+    view_rank(
+      x = returns,
+      order = c("defensive", "cyclical")
+    )
+  ) |>
+  ffp_fit()
+fit
+
+# Compare expected sector returns and their differential
+ffp_mean(
+  fit,
+  defensive,
+  cyclical,
+  relative_return = defensive - cyclical
 )
 
-# Select and order features by position
-view_rank(
-  x = returns,
-  order = c(1, 4, 2)
+# What is the probability that defensive sectors outperform
+# cyclical sectors?
+ffp_probability(
+  fit,
+  defensive_outperformance = defensive > cyclical
+)
+
+# The ranking constraint is satisfied with equal posterior means,
+# even though defensive sectors outperform cyclical sectors in
+# less than half of the posterior probability mass.
+
+
+# Implied volatility skew
+# ----------------------------------------
+
+# An options trading desk expects increased demand for downside
+# protection to produce a downward-sloping implied volatility skew.
+#
+# Consider six hypothetical scenarios for future annualized implied
+# volatilities of 25-delta puts, at-the-money options, and 25-delta
+# calls on the same equity index, all with the same time to maturity.
+volatility <- data.frame(
+  put_25d = c(0.32, 0.28, 0.24, 0.18, 0.15, 0.14),
+  atm = c(0.26, 0.24, 0.22, 0.21, 0.20, 0.18),
+  call_25d = c(0.22, 0.21, 0.20, 0.24, 0.26, 0.25)
+)
+
+# Rank expected implied volatilities by column position
+fit <- ffp_model(volatility) |>
+  ffp_prior(prior_uniform()) |>
+  ffp_view(
+    view_rank(
+      x = volatility,
+      order = c(1, 2, 3)
+    )
+  ) |>
+  ffp_fit()
+fit
+
+# Inspect the two inequality constraints
+ffp_diagnostics(fit, level = "constraint")
+
+# Examine expected implied volatilities and their spreads
+# relative to at-the-money implied volatility
+ffp_mean(
+  fit,
+  put_25d,
+  atm,
+  call_25d,
+  downside_skew = put_25d - atm,
+  upside_skew = call_25d - atm
+)
+
+# Compute the expected 25-delta risk reversal, defined as
+# call implied volatility minus put implied volatility
+ffp_mean(
+  fit,
+  risk_reversal = call_25d - put_25d
 )
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_median]{view_median()}}
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_probability]{view_probability()}},
+\code{\link[=ffp_mean]{ffp_mean()}}
 }

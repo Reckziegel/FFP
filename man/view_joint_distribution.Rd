@@ -106,9 +106,6 @@ those associated with skewness and coskewness.
 those associated with kurtosis and cokurtosis.
 }
 
-Standardized moments are defined when the corresponding marginal
-variances are positive.
-
 Raw moments are used because they produce linear constraints on
 the posterior probabilities. The corresponding central moments
 can be obtained from combinations of these raw moments.
@@ -119,9 +116,8 @@ can be obtained from combinations of these raw moments.
 Cross-moments describe how different features behave together.
 
 Let \eqn{\mu_X} and \eqn{\mu_Y} denote the posterior means of
-\eqn{X} and \eqn{Y}, respectively.
-
-The second-order central cross-moment is the covariance:
+\eqn{X} and \eqn{Y}, respectively. The second-order central
+cross-moment is the covariance:
 
 \deqn{
   \operatorname{Cov}_{\widetilde{p}}(X,Y)

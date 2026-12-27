@@ -42,15 +42,9 @@ target copula.
 }
 \details{
 A copula describes the dependence structure among random variables
-independently of their individual marginal distributions.
-
-Expressing observations on the uniform scale allows dependence
-relationships to be studied across variables with different units,
-scales, and distributional characteristics.
-
-Let \eqn{X_1, \ldots, X_K} denote continuous random variables with
-marginal cumulative distribution functions
-\eqn{F_1, \ldots, F_K}.
+independently of their individual marginal distributions. Let
+\eqn{X_1, \ldots, X_K} denote continuous random variables with
+marginal cumulative distribution functions \eqn{F_1, \ldots, F_K}.
 
 The probability integral transform maps each variable to the
 uniform scale:

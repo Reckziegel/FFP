@@ -5874,9 +5874,6 @@ validate_distribution_target_compatibility <- function(features, target, call = 
 #' - `order = 4L` additionally matches fourth-order moments, including
 #'   those associated with kurtosis and cokurtosis.
 #'
-#' Standardized moments are defined when the corresponding marginal
-#' variances are positive.
-#'
 #' Raw moments are used because they produce linear constraints on
 #' the posterior probabilities. The corresponding central moments
 #' can be obtained from combinations of these raw moments.
@@ -5885,9 +5882,8 @@ validate_distribution_target_compatibility <- function(features, target, call = 
 #' Cross-moments describe how different features behave together.
 #'
 #' Let \eqn{\mu_X} and \eqn{\mu_Y} denote the posterior means of
-#' \eqn{X} and \eqn{Y}, respectively.
-#'
-#' The second-order central cross-moment is the covariance:
+#' \eqn{X} and \eqn{Y}, respectively. The second-order central
+#' cross-moment is the covariance:
 #'
 #' \deqn{
 #'   \operatorname{Cov}_{\widetilde{p}}(X,Y)
@@ -6386,15 +6382,9 @@ validate_joint_distribution_dimension <- function(features, arg, call = rlang::c
 #'
 #' @details
 #' A copula describes the dependence structure among random variables
-#' independently of their individual marginal distributions.
-#'
-#' Expressing observations on the uniform scale allows dependence
-#' relationships to be studied across variables with different units,
-#' scales, and distributional characteristics.
-#'
-#' Let \eqn{X_1, \ldots, X_K} denote continuous random variables with
-#' marginal cumulative distribution functions
-#' \eqn{F_1, \ldots, F_K}.
+#' independently of their individual marginal distributions. Let
+#' \eqn{X_1, \ldots, X_K} denote continuous random variables with
+#' marginal cumulative distribution functions \eqn{F_1, \ldots, F_K}.
 #'
 #' The probability integral transform maps each variable to the
 #' uniform scale:

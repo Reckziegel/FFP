@@ -21,17 +21,18 @@ ffp_probabilities(fit)
 \value{
 A tibble with one row per scenario and five columns:
 \itemize{
-\item \code{scenario}: one-based position in the original scenario data.
-\item \code{index}: original scenario index, when available, or \code{NA} otherwise.
-\item \code{prior}: prior probability, \eqn{p_j}.
-\item \code{full_confidence}: full-confidence posterior probability,
-\eqn{\widetilde p_j}.
-\item \code{posterior}: confidence-weighted posterior probability,
-\eqn{p_{c,j}}.
+\item \code{scenario}: One-based position in the original scenario data.
+\item \code{index}: Original scenario index, when available, or \code{NA}
+otherwise.
+\item \code{prior}: Prior probability, \eqn{p_t}.
+\item \code{full_confidence}: Full-confidence posterior probability,
+\eqn{\widetilde{p}_t}.
+\item \code{posterior}: Confidence-weighted posterior probability,
+\eqn{p_{c,t}}.
 }
 }
 \description{
-Inspect the probabilities assigned to each scenario throughout
+Extracts the probabilities assigned to each scenario throughout
 the Fully Flexible Probabilities workflow.
 }
 \details{
@@ -39,54 +40,100 @@ Fully Flexible Probabilities preserve the original joint scenarios
 while allowing their associated probabilities to change as new
 information becomes available.
 
-Let \eqn{p_j} denote the prior probability of scenario \eqn{j} and
-\eqn{\widetilde p_j} its full-confidence posterior probability.
-
-The change in probability associated with each scenario is:
+Let \eqn{p_t} denote the prior probability of scenario
+\eqn{t = 1, \ldots, T}, and let \eqn{\widetilde{p}_t} denote its
+full-confidence posterior probability. The change in probability
+associated with each scenario is:
 
 \deqn{
-  \Delta p_j = \widetilde p_j - p_j
+  \Delta p_t = \widetilde{p}_t - p_t
 }
 
 Positive values identify scenarios that gain probability after
-incorporating the views. Negative values identify scenarios that
-lose probability.
-
-Since both distributions have unit probability mass:
+incorporating the views. Since both distributions have unit probability
+mass:
 
 \deqn{
-  \sum_{j=1}^{J} \Delta p_j = 0
+  \sum_{t = 1}^{T} \Delta p_t = 0
 }
 
-When opinion pooling is applied with confidence \eqn{c}, the
-confidence-weighted posterior probability is:
+When opinion pooling is applied with confidence
+\eqn{c \in [0,1]}, the confidence-weighted posterior probability
+is:
 
 \deqn{
-  p_{c,j} = (1-c)p_j + c\widetilde p_j
+  p_{c,t} = (1 - c)p_t + c\widetilde{p}_t
 }
+
+Equivalently:
+
+\deqn{
+  p_{c,t} - p_t
+  =
+  c\left(\widetilde{p}_t - p_t\right)
+}
+
+The confidence level determines the fraction of each probability
+change incorporated into the confidence-weighted posterior.
 }
 \section{Available distributions}{
 
-
 The same tabular structure is returned at every stage of the
-modeling workflow.
-\itemize{
-\item An \code{ffp_model} provides the prior probabilities, when specified.
-\item An \code{ffp_fit} additionally provides the full-confidence posterior.
-\item An \code{ffp_opinion_pool} provides all three distributions.
+modeling workflow.\tabular{lccc}{
+   Object \tab \code{prior} \tab \code{full_confidence} \tab \code{posterior} \cr
+   \code{ffp_model} without a prior \tab \code{NA} \tab \code{NA} \tab \code{NA} \cr
+   \code{ffp_model} with a prior \tab Available \tab \code{NA} \tab \code{NA} \cr
+   \code{ffp_fit} \tab Available \tab Available \tab \code{NA} \cr
+   \code{ffp_opinion_pool} \tab Available \tab Available \tab Available \cr
 }
 
-Distributions that have not yet been computed are represented
-by \code{NA_real_}.
+
+The \code{full_confidence} column contains the posterior probabilities
+obtained from \code{\link[=ffp_fit]{ffp_fit()}}. The \code{posterior} column contains the
+confidence-weighted probabilities obtained from
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+
+Distributions that have not yet been computed are represented by
+\code{NA_real_}. Extracting probabilities from a model does not evaluate
+pending views or trigger an optimization.
 
 Scenario positions and the original scenario index are preserved
-throughout the workflow.
+throughout the workflow, allowing probabilities to be associated
+with the original observations or external scenario-level data.
 
-The same representation is available through \code{tibble::as_tibble()}.
+The same tabular representation is available through
+\code{tibble::as_tibble()}.
+}
+
+\section{Scenario and event probabilities}{
+
+\code{ffp_probabilities()} extracts the probability assigned to each
+individual scenario.
+
+\code{\link[=ffp_probability]{ffp_probability()}} computes the probability of one or more events
+by aggregating the probabilities of the scenarios in which those
+events occur.
+
+For an event \eqn{A} and a probability distribution \eqn{p},
+the corresponding event probability is:
+
+\deqn{
+  \mathbb{P}_p(A)
+  =
+  \sum_{t = 1}^{T}
+  p_t \mathbf{1}_{\{X_t \in A\}}
+}
+
+where \eqn{X_t} denotes the realization of the scenario variables
+in scenario \eqn{t}, and \eqn{\mathbf{1}_{\{\cdot\}}} denotes the
+indicator function.
 }
 
 \examples{
-# Ten hypothetical scenarios for annual GDP growth
+# Example 1: Recession probabilities
+# -----------------------------------------------------------------
+# Consider ten hypothetical scenarios for annual GDP growth.
+
 scenarios <- data.frame(
   year = as.Date(paste0(2010:2019, "-12-31")),
   gdp_growth = c(
@@ -95,45 +142,161 @@ scenarios <- data.frame(
   )
 )
 
-# 1. Prior probabilities ---------------------------------------------
+# Under a uniform prior, two out of ten scenarios imply
+# negative annual GDP growth.
 
-# Under a uniform prior, two out of ten scenarios imply a recession
 model <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform())
 
 ffp_probabilities(model)
 
-# 2. Full-confidence posterior ---------------------------------------
+# An economist assigns a 50\% probability to a recession,
+# defined here as negative annual GDP growth.
 
-# Suppose an economist assigns a 50\% probability to a recession
 fit <- model |>
   ffp_view(
-    view_probability(gdp_growth < 0, target = 0.50)
+    view_probability(
+      gdp_growth < 0,
+      target = 0.50
+    )
   ) |>
   ffp_fit()
 
 ffp_probabilities(fit)
 
-# 3. Confidence-weighted posterior -----------------------------------
+# Assign 50\% confidence to the economist's assessment.
+pool <- ffp_opinion_pooling(
+  fit,
+  confidence = 0.50
+)
 
-# Assign 50\% confidence to the economist's assessment
-pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
-
-probabilities <- ffp_probabilities(pooled)
+probabilities <- ffp_probabilities(pool)
 probabilities
 
-# Compare recession probabilities across the three distributions
-ffp_probability(pooled, gdp_growth < 0)
+# Each recession scenario receives a prior probability of 10\%,
+# a full-confidence probability of 25\%, and a confidence-weighted
+# probability of 17.5\%.
+#
+# The corresponding probabilities for each remaining scenario
+# are 10\%, 6.25\%, and 8.125\%, respectively.
 
-# 4. Examine changes in individual scenario probabilities ------------
+# Compare the aggregate recession probabilities.
+ffp_probability(
+  pool,
+  recession = gdp_growth < 0
+)
 
-tibble::as_tibble(pooled) |>
+# The probability of a recession increases from 20\% to 50\%
+# under full confidence and to 35\% under partial confidence.
+
+# Examine changes in individual scenario probabilities.
+tibble::as_tibble(pool) |>
   dplyr::mutate(
     full_confidence_change = full_confidence - prior,
     posterior_change = posterior - prior
   )
+
+# With 50\% confidence, each posterior probability change is half
+# the corresponding full-confidence probability change.
+
+
+# Example 2: Repricing merger arbitrage scenarios
+# -----------------------------------------------------------------
+# A merger arbitrage fund is evaluating an acquisition in which
+# the target company's shares currently trade at USD 95.
+#
+# The investment team identifies four possible outcomes and
+# estimates the terminal share price under each scenario.
+
+outcomes <- c(
+  "Acquisition completed",
+  "Competing offer",
+  "Renegotiated agreement",
+  "Acquisition blocked"
+)
+
+scenarios <- data.frame(
+  terminal_price = c(100, 110, 90, 65),
+  blocked = c(0, 0, 0, 1)
+)
+
+prior <- c(0.60, 0.10, 0.20, 0.10)
+
+# Following an unfavorable statement from the antitrust authority,
+# the legal team revises the probability of the acquisition being
+# blocked from 10\% to 30\%.
+
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_custom(prior)) |>
+  ffp_view(
+    view_probability(blocked == 1, target = 0.30)
+  ) |>
+  ffp_fit()
+
+# The investment team assigns 75\% confidence to the revised
+# assessment.
+
+pool <- ffp_opinion_pooling(
+  fit,
+  confidence = 0.75
+)
+
+# Extract scenario probabilities and associate them with the
+# corresponding transaction outcomes and terminal share prices.
+
+probabilities <- ffp_probabilities(pool) |>
+  dplyr::mutate(
+    outcome = outcomes,
+    terminal_price = scenarios$terminal_price,
+    probability_change = posterior - prior
+  )
+
+probabilities |>
+  dplyr::select(
+    outcome,
+    terminal_price,
+    prior,
+    full_confidence,
+    posterior,
+    probability_change
+  )
+
+# The confidence-weighted probability of the acquisition being
+# blocked increases from 10\% to 25\%.
+#
+# The probability of completing the acquisition under the
+# original terms declines from 60\% to 50\%.
+
+# Use the extracted probabilities in a scenario-based valuation.
+
+ffp_mean(pool)
+
+# The expected terminal share price declines from USD 95.50
+# to approximately USD 88.72 under full confidence and
+# USD 90.42 under partial confidence.
+
+# Evaluate the expected investment return at the current
+# market price.
+
+market_price <- 95
+
+ffp_mean(
+  pool,
+  investment_return = terminal_price / market_price - 1
+)
+
+# The expected investment return declines from approximately
+# 0.53\% to -6.61\% under full confidence and -4.82\% under
+# partial confidence.
+#
+# The revised assessment of regulatory risk changes the expected
+# profitability of the transaction without changing any of the
+# scenario-specific terminal share prices.
+#
+# This hypothetical example ignores the time value of money,
+# dividends, and transaction costs.
 }
 \seealso{
 \code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=ffp_fit]{ffp_fit()}},
-\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ffp_ens]{ffp_ens()}}
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ffp_probability]{ffp_probability()}}, and \code{\link[=ffp_ens]{ffp_ens()}}.
 }

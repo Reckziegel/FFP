@@ -2,7 +2,7 @@
 % Please edit documentation in R/ffp-view.R
 \name{view_quantile}
 \alias{view_quantile}
-\title{Median view}
+\title{Quantile view}
 \usage{
 view_quantile(x, target, level)
 }
@@ -12,286 +12,234 @@ vector, matrix, data frame, or expression that evaluates to one of
 these objects. Each row represents a scenario and each column
 represents a feature. All values must be finite.}
 
-\item{target}{A finite numeric vector specifying the target median
+\item{target}{A finite numeric vector specifying the target quantile
 for each feature. Its length must match the number of features in
-\code{x}. Targets are matched to features by position and are never
-recycled automatically.}
+\code{x}. Targets are matched to features by position.}
+
+\item{level}{A numeric vector specifying the probability level of
+each quantile. Values must lie strictly between zero and one.
+A single value applies to all features. Otherwise, its length must
+match the length of \code{target}.}
 }
 \value{
-An object of class \code{ffp_view_median_spec} and \code{ffp_view_spec}
-containing the median view specification.
+An object of class \code{ffp_view_quantile_spec} and \code{ffp_view_spec}
+containing the quantile view specification.
 }
 \description{
-Specifies a view on one or more medians of a probability
+Specifies a view on one or more quantiles of a probability
 distribution.
-
-A median view restricts the probability mass on either side of a
-specified target, allowing for probability mass at the target itself.
 }
 \details{
 Let \eqn{X_t} denote the realization of a feature in scenario
 \eqn{t = 1, \ldots, T}, and let \eqn{\widetilde{p}_t} denote the
 corresponding full-confidence posterior probability.
 
-A value \eqn{m} is an admissible median if:
+A value \eqn{z} is an admissible quantile at probability level
+\eqn{\alpha \in (0, 1)} if:
 
 \deqn{
-  \mathbb{P}_{\widetilde{p}}(X < m) \leq 0.5
+  \mathbb{P}_{\widetilde{p}}(X < z) \leq \alpha
 }
 
 and:
 
 \deqn{
-  \mathbb{P}_{\widetilde{p}}(X > m) \leq 0.5
+  \mathbb{P}_{\widetilde{p}}(X > z) \leq 1 - \alpha
 }
 
 Equivalently, in terms of the cumulative distribution function:
 
 \deqn{
-  F_{\widetilde{p}}(m^-) \leq 0.5
-  \leq F_{\widetilde{p}}(m)
+  F_{\widetilde{p}}(z^-) \leq \alpha
+  \leq F_{\widetilde{p}}(z)
 }
 
-where \eqn{F_{\widetilde{p}}(m^-)} denotes the probability of
-observing a value strictly below \eqn{m}, and
-\eqn{F_{\widetilde{p}}(m)} denotes the probability of observing
-a value less than or equal to \eqn{m}.
+where:
 
-A median view is mathematically equivalent to a quantile view
-specified with \code{level = 0.50}.
+\deqn{
+  F_{\widetilde{p}}(z^-) =
+  \mathbb{P}_{\widetilde{p}}(X < z)
+}
+
+and:
+
+\deqn{
+  F_{\widetilde{p}}(z) =
+  \mathbb{P}_{\widetilde{p}}(X \leq z)
+}
+
+This formulation accommodates discrete distributions, including
+those with multiple scenarios sharing the same realization.
 }
 \section{Constraint formulation}{
 
-Each median view is translated into two linear inequality
+Each quantile view is translated into two linear inequality
 constraints on the posterior probabilities:
 
 \deqn{
   \sum_{t = 1}^{T}
-  \widetilde{p}_t \mathbf{1}_{\{X_t < m\}}
-  \leq 0.5
+  \widetilde{p}_t \mathbf{1}_{\{X_t < z\}}
+  \leq \alpha
 }
 
 \deqn{
   \sum_{t = 1}^{T}
-  \widetilde{p}_t \mathbf{1}_{\{X_t > m\}}
-  \leq 0.5
+  \widetilde{p}_t \mathbf{1}_{\{X_t > z\}}
+  \leq 1 - \alpha
 }
 
 where \eqn{\mathbf{1}_{\{\cdot\}}} denotes the indicator function.
 
-Scenarios for which \eqn{X_t = m} contribute to neither inequality.
+Scenarios for which \eqn{X_t = z} contribute to neither inequality.
 Their probability mass allows both inequalities to hold without
 necessarily being binding.
 
-When no probability mass is assigned to the target, exactly half
-of the probability mass must lie on either side of the median.
+When no probability mass is assigned to the target, the two
+inequalities imply:
 
-For \eqn{K} features, \code{view_median()} generates \eqn{2K} linear
+\deqn{
+  \mathbb{P}_{\widetilde{p}}(X < z) = \alpha
+}
+
+For \eqn{K} features, \code{view_quantile()} generates \eqn{2K} linear
 inequality constraints.
 }
 
-\section{Median views and mean views}{
-
-The median and the mean describe different aspects of the location
-of a probability distribution.
-
-A mean view with an equality constraint specifies the expected
-value of a feature:
-
-\deqn{
-  \sum_{t = 1}^{T} \widetilde{p}_t X_t = \mu
-}
-
-Each realization contributes to this constraint according to its
-magnitude and probability.
-
-A median view depends on the position of each realization relative
-to the target. Changing the magnitude of a realization while
-keeping it on the same side of the target leaves the corresponding
-median constraints unchanged.
-
-This distinction is particularly relevant for asymmetric
-distributions, where the mean and the median may differ
-substantially.
-
-A view on the median does not uniquely determine the expected
-value of a feature.
-}
-
-\section{Median views and median estimates}{
-
-In a discrete distribution, multiple values may satisfy the
-definition of a median. The target does not need to coincide with
-an observed realization.
-
-The median estimator used by \code{\link[=ffp_median]{ffp_median()}} selects the lower
-endpoint of the set of admissible medians through the generalized
-inverse of the cumulative distribution function:
-
-\deqn{
-  Q_{\widetilde{p}}(0.5) =
-  \inf \left\{
-    x : F_{\widetilde{p}}(x) \geq 0.5
-  \right\}
-}
-
-Consequently, the estimated median may differ from the specified
-target even when both inequality constraints are satisfied.
-No interpolation between scenario values is performed.
-
-Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} with \code{level = "constraint"} to verify
-whether the underlying inequalities are satisfied.
-}
-
-\section{Feasibility}{
-
-Feasibility depends on the available scenarios, the support of the
-prior distribution, and the other views imposed on the model.
-
-A median target outside the range of realizations with positive
-prior probability is infeasible.
-
-When multiple features are supplied, the median constraints are
-imposed simultaneously on the same posterior probability vector.
-Individually feasible median views may therefore be jointly
-infeasible.
-}
-
 \examples{
-# Example 1: Probability mass at the median
+# Example 1: Quantile views and discrete distributions
 # -----------------------------------------------------------------
-# Consider eight equally likely macroeconomic scenarios for the
-# next monetary policy meeting.
+# Consider four equally likely scenarios for an asset's return.
 #
-# An economist believes that the median change in the policy
-# rate will be zero basis points.
+# An analyst believes that -5\% is an admissible 25th percentile
+# of the return distribution.
 
 scenarios <- data.frame(
-  rate_change = c(-50, -25, 0, 0, 0, 0, 25, 50)
+  asset = c(-0.08, -0.02, 0.01, 0.05)
 )
 
 fit <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform()) |>
   ffp_view(
-    view_median(
-      rate_change,
-      target = 0
+    view_quantile(
+      asset,
+      target = -0.05,
+      level = 0.25
     )
   ) |>
   ffp_fit()
 
-# Evaluate the probabilities of the three policy outcomes.
+# Verify the probability mass on either side of the target.
 ffp_probability(
   fit,
-  rate_cut = rate_change < 0,
-  unchanged = rate_change == 0,
-  rate_hike = rate_change > 0
+  below_target = asset < -0.05,
+  above_target = asset > -0.05
 )
-
-# Estimate the median change in the policy rate.
-ffp_median(fit, rate_change)
 
 # Inspect the two underlying inequality constraints.
 ffp_diagnostics(fit, level = "constraint")
 
-# The prior assigns a 25\% probability to a rate cut, a 50\%
-# probability to an unchanged policy rate, and a 25\% probability
-# to a rate hike.
+# Estimate the 25th percentile.
+ffp_quantile(fit, asset, level = 0.25)
+
+# The prior already satisfies the view, so the scenario
+# probabilities remain unchanged.
 #
-# Both inequality constraints are satisfied without being binding.
-# The prior probabilities therefore remain unchanged.
+# Exactly 25\% of the probability mass lies below -5\%, and 75\%
+# lies above it.
 #
-# A median of zero does not require a 50\% probability of a rate
-# cut and a 50\% probability of a rate hike.
+# Every value in the interval [-8\%, -2\%] is an admissible
+# 25th percentile. The generalized inverse selects -8\%.
 
 
-# Example 2: Distressed debt and recovery rates
+# Example 2: Airline profitability under demand and fuel price views
 # -----------------------------------------------------------------
-# A distressed debt fund is considering the purchase of bonds
-# issued by a company undergoing financial restructuring.
+# An airline is revising its monthly operating budget.
 #
-# The bonds currently trade at 45 cents per dollar of face value.
+# Management has two views about the distribution of its main
+# sources of operating uncertainty.
 #
-# After reviewing the company's assets, capital structure, and
-# legal proceedings, the investment team estimates a median
-# recovery of 60 cents per dollar of face value.
+# - The 10th percentile of passenger demand is 80,000 passengers.
+# - The 95th percentile of jet fuel prices is USD 100 per barrel.
 #
-# Does the expected recovery justify the purchase price?
+# How do these views affect expected operating profit and the
+# probability of an operating loss?
 
-scenarios <- data.frame(
-  recovery = c(0, 5, 10, 20, 30, 60, 65, 70)
+scenarios <- expand.grid(
+  passengers = c(70, 80, 90, 100, 110),
+  fuel_price = c(60, 70, 80, 100, 120)
 )
 
-purchase_price <- 45
+# Passenger demand is expressed in thousands of passengers.
+# Fuel prices are expressed in USD per barrel.
 
 fit <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform()) |>
   ffp_view(
-    view_median(
-      recovery,
-      target = 60
+    view_quantile(
+      x = scenarios,
+      target = c(80, 100),
+      level = c(0.10, 0.95)
     )
   ) |>
   ffp_fit()
 
-# Examine the probability mass around the recovery target.
-ffp_probability(
-  fit,
-  below_target = recovery < 60,
-  at_target = recovery == 60,
-  above_target = recovery > 60
-)
-
-# Under the full-confidence posterior distribution, 50\% of the
-# probability mass lies below the target, approximately 16.67\%
-# lies at the target, and approximately 33.33\% lies above it.
-
-# Compare expected recoveries.
-ffp_mean(fit, recovery)
-
-# Evaluate the probability of a capital loss.
-ffp_probability(
-  fit,
-  capital_loss = recovery < purchase_price
-)
-
-# Calculate the investment return if the target recovery occurs.
-60 / purchase_price - 1
-
-# Compare expected investment returns across distributions.
-ffp_mean(
-  fit,
-  investment_return = recovery / purchase_price - 1
-)
-
-# Expected recovery increases from 32.5 to 39 cents per dollar
-# of face value.
-#
-# The probability of a capital loss declines from 62.5\% to 50\%.
-#
-# A recovery of 60 cents would generate a return of 33.33\%.
-# However, the expected investment return remains negative,
-# increasing from approximately -27.78\% to -13.33\%.
-#
-# The severity of the downside scenarios keeps the expected
-# recovery below the purchase price despite the favorable
-# median recovery view.
-
-# Verify that the median constraints are satisfied.
+# Two quantile targets generate four inequality constraints.
 ffp_diagnostics(fit, level = "constraint")
 
-# Every value between 30 and 60 cents is an admissible median
-# under the theoretical full-confidence posterior distribution.
+# Evaluate the probability of adverse operating conditions.
+ffp_probability(
+  fit,
+  low_demand = passengers < 80,
+  high_fuel_price = fuel_price > 100,
+  joint_stress = passengers < 80 & fuel_price > 100
+)
+
+# Under the prior distribution, the probability of low demand
+# is 20\%, as is the probability of high fuel prices.
 #
-# This example assumes a single recovery payment and ignores
-# the time value of money, legal expenses, and transaction costs.
-# All scenarios and investment assumptions are hypothetical.
+# Under the full-confidence posterior distribution, these
+# probabilities decline to 10\% and 5\%, respectively.
+#
+# The probability of both events occurring simultaneously
+# declines from 4\% to 0.5\%.
+
+# Assume the following monthly operating characteristics.
+#
+# - Average revenue per passenger of USD 200.
+# - Fuel consumption of 100,000 barrels.
+# - Other operating expenses of USD 8 million.
+#
+# Operating profit is expressed in millions of USD.
+
+operating_profit <- 0.20 * scenarios$passengers -
+  0.10 * scenarios$fuel_price - 8
+
+# Compare expected operating profits.
+ffp_mean(fit, operating_profit)
+
+# Evaluate the probability of an operating loss.
+ffp_probability(
+  fit,
+  operating_loss = operating_profit < 0
+)
+
+# Expected monthly operating profit increases from USD 1.4 million
+# to approximately USD 2.54 million.
+#
+# The probability of an operating loss declines from 28\% to
+# approximately 15.2\%.
+#
+# Management can use these results to reassess liquidity needs
+# and the potential benefits of fuel hedging.
+#
+# All scenarios and operating assumptions are hypothetical.
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.
 \emph{Risk}, 21(10), 97-102.
 }
 \seealso{
-\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_quantile]{view_quantile()}}, \code{\link[=view_mean]{view_mean()}},
-\code{\link[=ffp_median]{ffp_median()}}, \code{\link[=ffp_probability]{ffp_probability()}}, and \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
+\code{\link[=ffp_view]{ffp_view()}}, \code{\link[=view_median]{view_median()}}, \code{\link[=view_probability]{view_probability()}},
+\code{\link[=ffp_quantile]{ffp_quantile()}}, \code{\link[=ffp_probability]{ffp_probability()}}, \code{\link[=ffp_risk]{ffp_risk()}},
+and \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}.
 }

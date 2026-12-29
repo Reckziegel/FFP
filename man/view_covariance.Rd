@@ -155,30 +155,6 @@ The constraints need not be linearly independent. Their dependence
 structure also depends on the available scenario data.
 }
 
-\section{Target covariance matrix}{
-
-
-The target must be a finite, symmetric, positive semidefinite
-covariance matrix with one row and column per feature.
-
-Singular covariance matrices are permitted. However, a mathematically
-valid covariance matrix may still be incompatible with the available
-scenarios or other imposed constraints.
-
-Diagonal entries are expressed in squared units of the corresponding
-variables. Off-diagonal entries are expressed in the product of the
-units of the two variables involved.
-
-The target covariance matrix must correspond to the original frequency
-of the scenario data. No automatic annualization or frequency
-conversion is performed.
-
-A covariance view requires the complete target matrix, including
-individual variances. To specify a correlation structure using
-prior means and standard deviations as references, see
-\code{\link[=view_correlation]{view_correlation()}}.
-}
-
 \examples{
 # Portfolio risk under a stressed covariance matrix
 # ------------------------------------------------
@@ -217,7 +193,6 @@ correlation <- matrix(
 target_cov <- diag(volatility) \%*\%
   correlation \%*\%
   diag(volatility)
-
 target_cov
 
 # Incorporate the stressed covariance matrix
@@ -229,10 +204,6 @@ fit <- model |>
     )
   ) |>
   ffp_fit()
-
-# Inspect the three underlying equality constraints
-ffp_diagnostics(fit, level = "constraint")
-
 # Compare the target and realized covariance matrices
 posterior <- ffp_moments(fit)
 

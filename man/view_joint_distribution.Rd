@@ -33,11 +33,9 @@ specification.
 }
 \description{
 Specifies a view on the joint distribution of two or more features
-by matching the raw moments and cross-moments of a target sample.
-
-Joint distribution views incorporate information about both the
-marginal distributions of individual features and their dependence
-structure.
+by matching the raw moments and cross-moments of a target sample. Joint
+distribution views incorporate information about both the marginal
+distributions of individual features and their dependence structure.
 }
 \details{
 A joint distribution view allows the user to specify desired
@@ -48,12 +46,9 @@ cross-moment targets.
 Let \eqn{X_{t,j}} denote the realization of feature
 \eqn{j = 1, \ldots, K} in scenario \eqn{t = 1, \ldots, T}, and let
 \eqn{\widetilde{p}_t} denote the corresponding full-confidence
-posterior probability.
-
-Let \eqn{Y_{n,j}} denote observation \eqn{n = 1, \ldots, N} of
-feature \eqn{j} in the target sample.
-
-For a specified order \eqn{R}, the joint moment constraints are:
+posterior probability. Let \eqn{Y_{n,j}} denote observation
+\eqn{n = 1, \ldots, N} of feature \eqn{j} in the target sample. For
+a specified order \eqn{R}, the joint moment constraints are:
 
 \deqn{
   \sum_{t = 1}^{T}
@@ -111,79 +106,6 @@ the posterior probabilities. The corresponding central moments
 can be obtained from combinations of these raw moments.
 }
 
-\section{Interpreting cross-moments}{
-
-Cross-moments describe how different features behave together.
-
-Let \eqn{\mu_X} and \eqn{\mu_Y} denote the posterior means of
-\eqn{X} and \eqn{Y}, respectively. The second-order central
-cross-moment is the covariance:
-
-\deqn{
-  \operatorname{Cov}_{\widetilde{p}}(X,Y)
-  =
-  \mathbb{E}_{\widetilde{p}}
-  \left[(X - \mu_X)(Y - \mu_Y)\right]
-}
-
-It measures the linear association between the two features.
-
-A third-order central cross-moment is:
-
-\deqn{
-  \mathbb{E}_{\widetilde{p}}
-  \left[(X - \mu_X)^2(Y - \mu_Y)\right]
-}
-
-This quantity captures whether large deviations of one feature
-tend to occur when the other feature is above or below its mean.
-
-A fourth-order central cross-moment is:
-
-\deqn{
-  \mathbb{E}_{\widetilde{p}}
-  \left[(X - \mu_X)^2(Y - \mu_Y)^2\right]
-}
-
-This quantity captures information about the joint magnitude of
-deviations from the respective means.
-
-Higher-order cross-moments can reveal forms of dependence that
-are not captured by covariance or linear correlation.
-}
-
-\section{Marginal and joint distribution views}{
-
-\code{\link[=view_marginal_distribution]{view_marginal_distribution()}} matches the marginal moments of
-each feature individually. \code{view_joint_distribution()} additionally
-matches the cross-moments among features.
-
-For two features and \code{order = 2L}, both specifications match the
-expectations of:
-
-\deqn{
-  X,\quad Y,\quad X^2,\quad Y^2
-}
-
-The joint distribution view also matches:
-
-\deqn{
-  \mathbb{E}_{\widetilde{p}}[XY]
-}
-
-Consequently, each row of \code{target} must represent a meaningful
-joint observation.
-
-Permuting entire rows of the target sample leaves all moment
-constraints unchanged. Independently permuting observations within
-individual columns may change the cross-moments while preserving
-the marginal moments.
-
-Use \code{\link[=view_marginal_distribution]{view_marginal_distribution()}} when the target variables
-represent separate marginal forecasts without a meaningful
-association across observations.
-}
-
 \section{Number of constraints}{
 
 For \eqn{K} features and a maximum moment order of \eqn{R},
@@ -223,44 +145,6 @@ variables for which the additional dependence information is
 economically relevant.
 }
 
-\section{Distributional interpretation}{
-
-Matching a finite number of joint moments does not generally
-determine a unique joint probability distribution.
-
-Two distributions may share the same moments and cross-moments
-through the fourth order while exhibiting different joint tail
-probabilities and other dependence characteristics.
-
-The entropy pooling problem determines the posterior probabilities
-that satisfy the specified constraints while minimizing relative
-entropy with respect to the prior distribution.
-}
-
-\section{Feasibility and numerical considerations}{
-
-Feasibility depends on the available scenarios, the support of the
-prior distribution, and the other views imposed on the model.
-
-A target sample may have feasible marginal moments while implying
-cross-moments that cannot be reproduced by reweighting the
-available scenarios.
-
-Increasing \code{order} introduces additional constraints and may
-reduce the set of feasible probability distributions. Higher-order
-moments may also introduce linear dependencies among constraints.
-
-Extreme observations and large differences in scale across
-features or moment orders may affect numerical stability.
-
-Solver settings can be customized through
-\code{\link[=entropy_solver_control]{entropy_solver_control()}}. Increasing the number of iterations
-cannot resolve mathematically infeasible constraints.
-
-Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} with \code{level = "constraint"} to inspect
-the individual moment and cross-moment constraints.
-}
-
 \section{Temporal indices}{
 
 For data frames and tibbles, a single \code{Date} or \code{POSIXt} column
@@ -280,7 +164,6 @@ The temporal indices of \code{x} and \code{target} need not match.
 # in the futures price track changes in the spot price.
 #
 # Price changes are expressed in USD per unit.
-
 scenarios <- expand.grid(
   spot = c(-5, 0, 5),
   futures = c(-5, 0, 5)
@@ -288,7 +171,6 @@ scenarios <- expand.grid(
 
 # Construct a target sample in which simultaneous price movements
 # in the same direction occur more frequently.
-
 target <- rbind(
   scenarios,
   data.frame(
@@ -299,7 +181,6 @@ target <- rbind(
 
 # The original and target samples have identical marginal
 # distributions. Their correlations are 0 and 0.75, respectively.
-
 model <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform())
 

@@ -129,7 +129,6 @@ fit <- ffp_model(scenarios) |>
 
 # The risk committee assigns 70\% confidence to these assessments
 pool <- ffp_opinion_pooling(fit, confidence = 0.70)
-
 pool
 
 # Compare event probabilities across the three distributions
@@ -147,6 +146,7 @@ ffp_mean(
   corporate_bonds,
   credit_spread
 )
+
 
 # Merger arbitrage
 # ----------------------------------------

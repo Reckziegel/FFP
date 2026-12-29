@@ -5,7 +5,7 @@
 \alias{ffp_stats.default}
 \alias{ffp_stats.ffp_fit}
 \alias{ffp_stats.ffp_opinion_pool}
-\title{Compute Weighted Distribution Statistics}
+\title{Compute probability-weighted descriptive statistics}
 \usage{
 ffp_stats(x, ...)
 
@@ -19,156 +19,391 @@ ffp_stats(x, ...)
 \item{x}{A numeric vector, matrix, data frame, \code{\link[=ffp_fit]{ffp_fit()}} object,
 or \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} object. Rows represent scenarios and
 columns represent variables. Non-numeric data frame columns are
-ignored.}
+ignored. All numeric observations must be finite.}
 
 \item{...}{Additional arguments. Currently unused.}
 
-\item{p}{An optional probability vector with one probability per
-scenario. Probabilities must be non-negative and sum to one.
-When \code{NULL}, scenarios receive equal probabilities. Available only
-when \code{x} contains scenario data.}
+\item{p}{An optional probability vector containing one probability
+per scenario. Probabilities must be nonnegative and sum to one.
+When \code{NULL}, scenarios receive equal probabilities. Available
+only when \code{x} contains scenario data. Fitted models and opinion
+pools use their internally stored probabilities.}
 }
 \value{
-A tibble of class \code{ffp_stats} with one row per variable
-and probability distribution.
+A tibble of class \code{ffp_stats} containing the probability-weighted
+descriptive statistics.
 
-The columns \code{mean}, \code{sd}, \code{skewness}, and \code{excess_kurtosis}
-contain the weighted statistics.
-
-For fitted models and opinion pools, the \code{distribution} column
-identifies the probabilities used in each calculation:
+For a numeric vector, matrix, or data frame, the result contains
+one row per variable and five columns:
 \itemize{
-\item \code{prior}: the original prior probabilities.
-\item \code{full_confidence}: the probabilities obtained from \code{\link[=ffp_fit]{ffp_fit()}}.
-\item \code{posterior}: the probabilities obtained from
-\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+\item \code{variable}: Variable name.
+\item \code{mean}: Probability-weighted mean.
+\item \code{sd}: Probability-weighted standard deviation.
+\item \code{skewness}: Standardized third central moment.
+\item \code{excess_kurtosis}: Standardized fourth central moment minus three.
 }
 
-The \code{posterior} statistics are \code{NA_real_} until opinion pooling
-is performed.
+For fitted models and opinion pools, the result contains three
+rows per variable and an additional \code{distribution} column identifying
+the probabilities used in each calculation:
+\itemize{
+\item \code{prior}: Original prior probabilities.
+\item \code{full_confidence}: Posterior probabilities obtained from
+\code{\link[=ffp_fit]{ffp_fit()}}.
+\item \code{posterior}: Confidence-weighted posterior probabilities obtained
+from \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.
+}
 
-Use \code{summary()} to inspect a specific variable or statistic.
-The results can also be manipulated directly with \code{dplyr}.
+Statistics associated with the \code{posterior} distribution are
+\code{NA_real_} until opinion pooling is performed.
+
+The result stores the number of scenarios in the \code{n_scenarios}
+attribute and the confidence level in the \code{confidence} attribute,
+when applicable.
 }
 \description{
-Compute the mean, standard deviation, skewness, and excess kurtosis
-of each variable under flexible probabilities.
+Computes the mean, standard deviation, skewness, and excess kurtosis
+of each scenario variable under flexible probabilities.
+
+For fitted models and opinion pools, the resulting statistics allow
+direct comparisons across the available probability distributions.
 }
 \details{
-Let \eqn{x_j} denote the realization of a variable in scenario
-\eqn{j}, with probability \eqn{p_j}.
+Let \eqn{X_t} denote the realization of a variable in scenario
+\eqn{t = 1, \ldots, T}, and let \eqn{p_t} denote the corresponding
+probability under the distribution being evaluated.
 
-The mean and standard deviation are:
-
-\deqn{
-\mu = \sum_{j=1}^{J} p_j x_j
-}
+The probability-weighted mean is:
 
 \deqn{
-\sigma =
-\sqrt{\sum_{j=1}^{J} p_j (x_j - \mu)^2}
+  \mu_p =
+  \sum_{t = 1}^{T} p_t X_t
 }
 
-Skewness and excess kurtosis describe the shape of the distribution.
-For \eqn{\sigma > 0}, they are defined as:
+The probability-weighted standard deviation is:
 
 \deqn{
-\gamma_1 =
-\sum_{j=1}^{J} p_j
-\left(\frac{x_j - \mu}{\sigma}\right)^3
+  \sigma_p =
+  \sqrt{
+    \sum_{t = 1}^{T} p_t (X_t - \mu_p)^2
+  }
 }
+
+For \eqn{\sigma_p > 0}, skewness is:
 
 \deqn{
-\gamma_2 =
-\sum_{j=1}^{J} p_j
-\left(\frac{x_j - \mu}{\sigma}\right)^4 - 3
+  \gamma_{1,p} =
+  \sum_{t = 1}^{T} p_t
+  \left(
+    \frac{X_t - \mu_p}{\sigma_p}
+  \right)^3
 }
 
-A normal distribution has zero skewness and zero excess kurtosis.
-Both statistics are undefined when the standard deviation is zero
-and are returned as \code{NA_real_}.
+Excess kurtosis is:
+
+\deqn{
+  \gamma_{2,p} =
+  \sum_{t = 1}^{T} p_t
+  \left(
+    \frac{X_t - \mu_p}{\sigma_p}
+  \right)^4 - 3
+}
 
 All statistics describe the probability distribution represented
 by the scenarios. No finite-sample corrections are applied.
+
+Scenarios with zero probability do not contribute to the
+calculation of these statistics.
+
+When the standard deviation is zero, skewness and excess kurtosis
+are undefined and returned as \code{NA_real_}.
 }
+\section{Interpreting distributional characteristics}{
+
+The four descriptive statistics summarize different characteristics
+of a probability distribution.\tabular{ll}{
+   Statistic \tab Interpretation \cr
+   \code{mean} \tab Expected value of the variable. \cr
+   \code{sd} \tab Dispersion around the expected value. \cr
+   \code{skewness} \tab Direction and magnitude of asymmetry. \cr
+   \code{excess_kurtosis} \tab Standardized fourth central moment minus three. \cr
+}
+
+
+Positive skewness indicates a greater contribution from positive
+deviations to the third central moment. Negative skewness indicates
+a greater contribution from negative deviations.
+
+A symmetric distribution with finite moments has zero skewness,
+although zero skewness does not necessarily imply symmetry.
+
+A normal distribution has zero excess kurtosis. Positive excess
+kurtosis indicates a standardized fourth central moment greater
+than that of a normal distribution, while negative excess kurtosis
+indicates a smaller standardized fourth central moment.
+
+Excess kurtosis alone does not determine the probability of
+exceeding a particular threshold. Use \code{\link[=ffp_probability]{ffp_probability()}} to
+evaluate specific events and \code{\link[=ffp_risk]{ffp_risk()}} to examine tail risk
+measures.
+}
+
+\section{Comparing probability distributions}{
+
+For fitted models and opinion pools, descriptive statistics are
+calculated separately under each available probability distribution.\tabular{lcc}{
+   Distribution \tab \code{ffp_fit} \tab \code{ffp_opinion_pool} \cr
+   \code{prior} \tab Available \tab Available \cr
+   \code{full_confidence} \tab Available \tab Available \cr
+   \code{posterior} \tab \code{NA} \tab Available \cr
+}
+
+
+When opinion pooling is applied with confidence
+\eqn{c \in [0,1]}, the confidence-weighted posterior probabilities
+are:
+
+\deqn{
+  p_{c,t} = (1 - c)p_t + c\widetilde{p}_t
+}
+
+where \eqn{p_t} denotes the prior probability and
+\eqn{\widetilde{p}_t} denotes the full-confidence posterior
+probability of scenario \eqn{t}.
+
+The corresponding posterior mean is linear in the confidence
+level:
+
+\deqn{
+  \mu_{p_c}
+  =
+  (1 - c)\mu_p + c\mu_{\widetilde{p}}
+}
+
+Standard deviation, skewness, and excess kurtosis are generally
+nonlinear functions of confidence. These statistics are recalculated
+using the confidence-weighted posterior probabilities.
+}
+
+\section{Exploring results}{
+
+The \code{summary()} method provides two complementary ways to inspect
+an \code{ffp_stats} object.
+\itemize{
+\item \code{summary(object, variable = "equity")} displays all four
+descriptive statistics for a selected variable.
+\item \code{summary(object, statistic = "skewness")} displays a selected
+statistic across all variables.
+}
+
+Exactly one of \code{variable} or \code{statistic} must be supplied.
+
+Available statistics are \code{"mean"}, \code{"sd"}, \code{"skewness"}, and
+\code{"excess_kurtosis"}.
+
+For fitted models and opinion pools, the summary also reports
+changes relative to the prior distribution.
+
+For a selected statistic \eqn{S}, the full-confidence change is:
+
+\deqn{
+  \Delta S_{\mathrm{full}}
+  =
+  S_{\widetilde{p}} - S_p
+}
+
+The confidence-weighted posterior change is:
+
+\deqn{
+  \Delta S_{\mathrm{posterior}}
+  =
+  S_{p_c} - S_p
+}
+
+The results can also be manipulated directly with \code{dplyr} or
+converted to a conventional tibble using \code{tibble::as_tibble()}.
+}
+
 \examples{
-# Compare two strategies with opposite return asymmetries
+# Example 1: Same expected return and volatility, opposite skewness
+# -----------------------------------------------------------------
+# A portfolio manager is comparing two systematic investment
+# strategies with different return profiles.
+#
+# The trend-following strategy occasionally generates large gains.
+# The carry strategy generates more frequent moderate gains but
+# occasionally experiences large losses.
+#
+# Monthly returns are expressed in decimal form.
+
 strategies <- data.frame(
-  trend_following = c(
-    -0.012, -0.008, -0.005, -0.003, 0.001,
-    0.004, 0.008, 0.012, 0.025, 0.065
-  ),
-  carry = c(
-    -0.065, -0.025, -0.012, -0.008, -0.004,
-    -0.001, 0.003, 0.005, 0.008, 0.012
-  )
+  trend_following = c(rep(0.005, 9), 0.055),
+  carry = c(rep(0.015, 9), -0.035)
 )
 
-ffp_stats(strategies)
+# Compute descriptive statistics under equal probabilities.
+stats <- ffp_stats(strategies)
+stats
 
-# Assign greater probability to the first two scenarios
-p <- c(0.20, 0.20, rep(0.075, 8))
+# Both strategies have an expected monthly return of 1\%,
+# a standard deviation of 1.5\%, and excess kurtosis of
+# approximately 5.11.
 
-ffp_stats(strategies, p = p)
+# Compare their return asymmetries.
+summary(stats, statistic = "skewness")
 
-# Suppose market disruptions benefit trend following
-# but generate losses for the carry strategy
-set.seed(123)
+# The trend-following strategy has skewness of approximately 2.67.
+# The carry strategy has skewness of approximately -2.67.
+#
+# Identical expected returns and volatilities can coexist with
+# substantially different return asymmetries.
 
-n <- 1000
-disruption <- rbinom(n, size = 1, prob = 0.10)
+# Suppose the manager increases the probability of the final
+# scenario from 10\% to 20\%.
+
+p <- c(rep(0.80 / 9, 9), 0.20)
+
+stressed_stats <- ffp_stats(strategies, p = p)
+
+stressed_stats
+
+# Expected monthly returns increase to 1.5\% for trend following
+# and decline to 0.5\% for carry.
+#
+# Both strategies now have a standard deviation of 2\%.
+# Their respective skewness values are 1.5 and -1.5.
+
+# Examine the change in excess kurtosis.
+summary(stressed_stats, statistic = "excess_kurtosis")
+
+# Excess kurtosis declines from approximately 5.11 to 0.25
+# for both strategies, even though the probability of the
+# final scenario has doubled.
+#
+# The final outcome is now less extreme relative to the new
+# mean and standard deviation of each distribution.
+#
+# These stylized distributions illustrate the distinction between
+# standardized moments and the probability of specific outcomes.
+
+
+# Example 2: Agricultural production and parametric insurance
+# -----------------------------------------------------------------
+# An agricultural producer is considering a parametric insurance
+# policy that pays a fixed amount when a regional rainfall index
+# falls below a specified threshold.
+#
+# The producer faces basis risk because local crop losses may
+# occur even when the regional rainfall index does not trigger
+# an insurance payment.
+#
+# How does the insurance contract affect the distribution of
+# operating profits?
+
+# Consider ten equally likely weather scenarios.
+# All monetary amounts are expressed in millions of BRL.
 
 scenarios <- data.frame(
-  trend_following = rnorm(n, mean = 0.003, sd = 0.020) +
-    disruption * rnorm(n, mean = 0.035, sd = 0.025),
-  carry = rnorm(n, mean = 0.007, sd = 0.012) -
-    disruption * rnorm(n, mean = 0.060, sd = 0.030),
-  disruption = disruption
+  operating_profit = c(rep(12, 8), -8, -8),
+  drought = c(rep(0, 8), 1, 1),
+  insurance_payment = c(rep(0, 9), 16)
 )
 
-model <- ffp_model(scenarios) |>
-  ffp_prior(prior_uniform())
+# Both drought scenarios generate operating losses, but only
+# the final scenario triggers an insurance payment.
 
-# A manager assigns a 25\% probability to a market disruption
-fit <- model |>
+premium <- 3
+
+scenarios <- scenarios |>
+  dplyr::mutate(
+    insured_profit = operating_profit +
+      insurance_payment - premium
+  )
+
+# A new weather forecast increases the estimated probability
+# of drought from 20\% to 50\%.
+
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
   ffp_view(
-    view_probability(disruption == 1, target = 0.25)
+    view_probability(
+      drought == 1,
+      target = 0.50
+    )
   ) |>
   ffp_fit()
 
-# Compare the prior and full-confidence distributions
+# Compare the prior and full-confidence distributions.
 ffp_stats(fit)
 
-# Inspect the impact of the view on the carry strategy
-ffp_stats(fit) |>
-  summary(variable = "carry")
+# Management assigns 50\% confidence to the weather forecast.
+pool <- ffp_opinion_pooling(
+  fit,
+  confidence = 0.50
+)
 
-# Assign 60\% confidence to the manager's assessment
-pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
+# The confidence-weighted probability of drought is 35\%.
+ffp_probability(pool, drought == 1)
 
-stats <- ffp_stats(pooled)
-stats
+# Compute descriptive statistics across all distributions.
+stats <- ffp_stats(pool)
 
-# Compare changes in return asymmetry
-summary(stats, statistic = "skewness")
+# Inspect operating profits without insurance.
+summary(stats, variable = "operating_profit")
 
-# Extract the posterior statistics for both strategies
+# Inspect operating profits with insurance.
+summary(stats, variable = "insured_profit")
+
+# Compare expected values across all scenario variables.
+summary(stats, statistic = "mean")
+
+# Compare the confidence-weighted distributions of operating
+# profits with and without insurance.
 stats |>
-  dplyr::filter(distribution == "posterior", variable != "disruption")
+  dplyr::filter(
+    distribution == "posterior",
+    variable \%in\% c("operating_profit", "insured_profit")
+  )
 
-# Compare expected returns across distributions
+# Under the confidence-weighted posterior distribution, insurance
+# reduces expected operating profit from BRL 5 million to
+# BRL 4.8 million.
+#
+# The standard deviation declines from approximately BRL 9.54
+# million to BRL 7.43 million, a reduction of about 22\%.
+#
+# However, skewness declines from approximately -0.63 to -1.57,
+# while excess kurtosis increases from approximately -1.60 to 0.65.
+#
+# In the drought scenario that fails to trigger an indemnity,
+# the insurance premium increases the operating loss from
+# BRL 8 million to BRL 11 million.
+
+# Evaluate how the expected profitability of insurance changes
+# across the three probability distributions.
 stats |>
-  dplyr::filter(variable != "disruption") |>
+  dplyr::filter(
+    variable \%in\% c("operating_profit", "insured_profit")
+  ) |>
   dplyr::select(variable, distribution, mean) |>
   tidyr::pivot_wider(
     names_from = distribution,
     values_from = mean
   )
+
+# Under the prior, insurance reduces expected operating profit
+# from BRL 8 million to BRL 6.6 million.
+#
+# Under full confidence, insurance increases expected operating
+# profit from BRL 2 million to BRL 3 million.
+#
+# Management can use these results to evaluate the cost of
+# protection, the remaining basis risk, and the suitability
+# of the rainfall index used in the contract.
+#
+# All weather scenarios and insurance terms are hypothetical.
 }
 \seealso{
-\code{\link[=ffp_moments]{ffp_moments()}} for multivariate moments.
-
-\code{\link[=ffp_risk]{ffp_risk()}} for tail risk measures.
-
-\code{\link[=ffp_ens]{ffp_ens()}} for the effective number of scenarios.
+\code{\link[=ffp_moments]{ffp_moments()}}, \code{\link[=ffp_risk]{ffp_risk()}}, \code{\link[=ffp_mean]{ffp_mean()}},
+\code{\link[=ffp_variance]{ffp_variance()}}, \code{\link[=ffp_volatility]{ffp_volatility()}}, and \code{\link[=ffp_probabilities]{ffp_probabilities()}}.
 }

@@ -247,7 +247,7 @@ validate_fit_probability_vector <- function(x, n_scenarios, arg, call = rlang::c
 #' through Entropy Pooling.
 #'
 #' `ffp_fit()` automatically translates the specified views into
-#' mathematical constraints, solves the optimization problem, and
+#' mathematical constraints, solves the optimization problem and
 #' validates the resulting posterior probabilities.
 #'
 #' If the prior already satisfies all constraints within the specified

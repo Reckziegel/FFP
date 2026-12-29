@@ -25,6 +25,11 @@ Creates a view specification on posterior medians.
 It uses the discrete quantile definition directly, with quantile level 0.5.
 No interpolation between scenario values is performed.
 
+The median provides a robust measure of central tendency that
+is less sensitive to extreme observations than the mean. This
+property can be useful when specifying views based on historical
+samples containing unusually large realizations.
+
 If \code{x} resolves to multiple features, \code{target} must contain exactly one
 median target per feature. Targets are matched to features by position and
 are never recycled automatically.
@@ -33,12 +38,12 @@ are never recycled automatically.
 
 
 For posterior probabilities \eqn{\tilde p} and median target \eqn{m}, the
-view requires
+view requires:
 
 \deqn{
   P_{\tilde p}(X < m) \le 0.5
   \quad\text{and}\quad
-  P_{\tilde p}(X > m) \le 0.5.
+  P_{\tilde p}(X > m) \le 0.5
 }
 
 Equivalently, \eqn{m} belongs to the set of posterior medians. Because the
@@ -47,28 +52,76 @@ mathematical constraints.
 }
 
 \examples{
+# Example 1: Specifying median views
+# -----------------------------------------------------------------
 scenarios <- data.frame(
   equity = c(-0.08, -0.03, 0.01, 0.04, 0.06),
   inflation = c(0.02, 0.03, 0.035, 0.045, 0.05)
 )
 
-# A median view on one scenario variable
+# A median view on a single variable.
 view_median(
   x = equity,
   target = 0.01
 )
 
-# Views can act on arbitrary numeric transformations
+# A median view on a transformation of scenario variables.
 view_median(
   x = equity - inflation,
   target = -0.02
 )
 
-# Multiple features require one explicit target per feature
+# Multiple features require one explicit target per feature.
 view_median(
   x = scenarios,
   target = c(0.01, 0.035)
 )
+
+
+# Example 2: Robust estimates of central tendency
+# -----------------------------------------------------------------
+# Historical estimates of expected returns can be noisy and
+# particularly sensitive to extreme observations.
+
+returns <- c(-0.02, -0.01, 0.00, 0.01, 0.02, 0.03, 0.25)
+
+mean(returns)
+median(returns)
+
+# Replace the largest observation with a more moderate return.
+alternative <- replace(returns, which.max(returns), 0.04)
+
+mean(alternative)
+median(alternative)
+
+# The sample mean declines from 4\% to 1\%, while the sample
+# median remains unchanged at 1\%.
+
+# Use the historical median as a robust estimate of location
+# when specifying a view on simulated return scenarios.
+
+scenarios <- data.frame(
+  equity = c(
+    -0.04, -0.03, -0.02, -0.01, 0.00,
+     0.01,  0.02,  0.03,  0.04
+  )
+)
+
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
+  ffp_view(
+    view_median(
+      equity,
+      target = median(returns)
+    )
+  ) |>
+  ffp_fit()
+
+# Examine the implications for the expected return.
+ffp_mean(fit, equity)
+
+# The expected return increases from 0\% to 0.25\%, while 1\%
+# becomes an admissible median of the posterior distribution.
 }
 \references{
 Meucci, A. (2008). Fully Flexible Views: Theory and Practice.

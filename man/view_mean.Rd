@@ -93,10 +93,10 @@ that all constraints can be satisfied simultaneously.
 
 
 \code{x} can be a scenario variable, an expression evaluated from the
-scenario data, an external vector, or a rectangular panel.
+scenario data, an external vector or a rectangular panel.
 
 External features are matched to model scenarios strictly by position.
-The package does not reorder, join, recycle, or otherwise align
+The package does not reorder, join, recycle or otherwise align
 observations automatically.
 
 If \code{x} resolves to multiple features, \code{target} must contain exactly

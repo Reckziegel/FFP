@@ -160,7 +160,7 @@ prior_custom <- function(probabilities) {
 
 #' Exponential-decay prior
 #'
-#' Creates a prior specification that assigns progressively greater
+#' Creates a prior specification that assigns greater
 #' probability to more recent scenarios using exponential decay.
 #'
 #' Exponential decay is useful when recent observations are considered
@@ -896,7 +896,7 @@ prior_product <- function(...) {
 #' distribution using a weighted mixture.
 #'
 #' A mixture prior allows different assumptions about the relevance of
-#' historical observations, economic regimes, or market conditions to
+#' historical observations, economic regimes or market conditions to
 #' contribute to a single probability distribution.
 #'
 #' For example, an analyst may combine an unconditional historical

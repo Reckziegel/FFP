@@ -21,7 +21,7 @@ distribution using a weighted mixture.
 }
 \details{
 A mixture prior allows different assumptions about the relevance of
-historical observations, economic regimes, or market conditions to
+historical observations, economic regimes or market conditions to
 contribute to a single probability distribution.
 
 For example, an analyst may combine an unconditional historical

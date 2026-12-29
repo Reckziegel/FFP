@@ -31,7 +31,7 @@ or more events under the full-confidence posterior distribution.
 }
 \details{
 Events can be defined using logical expressions involving scenario
-variables, transformations, or external indicators. Both unconditional
+variables, transformations or external indicators. Both unconditional
 and conditional probabilities are supported.
 }
 \section{Unconditional probability}{
@@ -144,7 +144,7 @@ consistent. For example, if event \eqn{A} is a subset of event
 \eqn{B}, its probability cannot exceed that of \eqn{B}.
 
 External event features are matched to model scenarios strictly
-by position. The package does not reorder, join, recycle, or otherwise
+by position. The package does not reorder, join, recycle or otherwise
 align observations automatically.
 }
 

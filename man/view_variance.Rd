@@ -113,17 +113,6 @@ For example, a monthly volatility of 3\% corresponds to a monthly
 variance of \eqn{0.03^2 = 0.0009}.
 }
 
-\section{Target feasibility}{
-
-
-Variance targets must be finite and nonnegative. The implied second
-raw moment must lie within the range of squared feature values
-associated with positive prior probabilities.
-
-When multiple constraints are imposed, their targets must also
-be jointly feasible.
-}
-
 \examples{
 # Equivalence between variance and volatility views
 # ------------------------------------------------

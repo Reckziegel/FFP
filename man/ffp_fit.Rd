@@ -86,7 +86,7 @@ entropy. Consequently, scenarios excluded by a prior such as \code{\link[=prior_
 through Entropy Pooling.
 
 \code{ffp_fit()} automatically translates the specified views into
-mathematical constraints, solves the optimization problem, and
+mathematical constraints, solves the optimization problem and
 validates the resulting posterior probabilities.
 
 If the prior already satisfies all constraints within the specified

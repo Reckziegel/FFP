@@ -32,11 +32,9 @@ specification.
 }
 \description{
 Specifies a view on one or more marginal distributions by matching
-the raw moments of a target sample.
-
-The target sample provides a convenient way to incorporate
-distributional information from historical observations, simulated
-scenarios, or external forecasting models.
+the raw moments of a target sample. The target sample provides a
+convenient way to incorporate distributional information from historical
+observations, simulated scenarios, or external forecasting models.
 }
 \details{
 A marginal distribution view allows the user to specify desired
@@ -46,26 +44,15 @@ without having to calculate and specify individual moment targets.
 Let \eqn{X_{t,j}} denote the realization of feature
 \eqn{j = 1, \ldots, K} in scenario \eqn{t = 1, \ldots, T}, and let
 \eqn{\widetilde{p}_t} denote the corresponding full-confidence
-posterior probability.
-
-Let \eqn{Y_{n,j}} denote observation \eqn{n = 1, \ldots, N} of
-feature \eqn{j} in the target sample.
-
-For a specified order \eqn{R}, the marginal moment constraints
+posterior probability. Let \eqn{Y_{n,j}} denote observation
+\eqn{n = 1, \ldots, N} of feature \eqn{j} in the target sample. For
+a specified order \eqn{R}, the marginal moment constraints
 are:
 
 \deqn{
   \sum_{t = 1}^{T} \widetilde{p}_t X_{t,j}^{r}
   =
   \frac{1}{N} \sum_{n = 1}^{N} Y_{n,j}^{r}
-}
-
-for:
-
-\deqn{
-  j = 1, \ldots, K
-  \qquad
-  r = 1, \ldots, R
 }
 
 The original scenarios remain unchanged. Their probabilities are
@@ -82,8 +69,8 @@ The \code{order} argument determines which characteristics of the
 target distributions are incorporated into the posterior.\tabular{lll}{
    Order \tab Raw moments \tab Distributional characteristics \cr
    \code{2L} \tab First through second \tab Mean and variance \cr
-   \code{3L} \tab First through third \tab Mean, variance, and skewness \cr
-   \code{4L} \tab First through fourth \tab Mean, variance, skewness, and kurtosis \cr
+   \code{3L} \tab First through third \tab Mean, variance and skewness \cr
+   \code{4L} \tab First through fourth \tab Mean, variance, skewness and kurtosis \cr
 }
 
 
@@ -100,13 +87,6 @@ of its first two raw moments:
   -
   \left(\mathbb{E}_{\widetilde{p}}[X]\right)^2
 }
-
-Matching the first two raw moments therefore reproduces both the
-mean and the variance of the target distribution.
-
-Similarly, matching the first three or four raw moments reproduces
-skewness or both skewness and kurtosis, respectively, provided
-that the target variance is positive.
 
 The target moments are calculated using equal observation weights
 without sample-size corrections. \code{\link[=ffp_stats]{ffp_stats()}} reports kurtosis
@@ -125,72 +105,11 @@ linear equality constraints:
 
 The number of constraints grows linearly with the number of
 features and is independent of the number of observations in
-the target sample.
-
-For example, matching the first four marginal moments of 25
-features generates 100 equality constraints.
-}
-
-\section{Marginal distributions and dependence}{
-
-When multiple features are supplied, their marginal moments are
-matched individually using the same posterior probability vector.
-
-The association between observations across columns of \code{target}
-does not enter the moment constraints. Independently permuting
-the observations within each target column therefore leaves the
-constraints unchanged.
-
-This property allows marginal forecasts from separate models to
-be incorporated without requiring their observations to represent
-jointly simulated scenarios.
-
-Cross-moments, such as those involved in covariance, coskewness,
-and cokurtosis, are not explicitly constrained. The dependence
-structure among the original scenario variables may nevertheless
-change as a consequence of probability reweighting.
+the target sample. For example, matching the first four marginal
+moments of 25 features generates 100 equality constraints.
 
 Use \code{\link[=view_joint_distribution]{view_joint_distribution()}} to incorporate information about
 both marginal moments and cross-moments.
-}
-
-\section{Distributional interpretation}{
-
-Matching a finite number of moments does not generally determine
-a unique probability distribution.
-
-Two distributions may share the same mean, variance, skewness,
-and kurtosis while exhibiting different quantiles, tail
-probabilities, and other distributional characteristics.
-
-The entropy pooling problem determines the posterior probabilities
-that satisfy the specified constraints while minimizing relative
-entropy with respect to the prior distribution.
-}
-
-\section{Feasibility and numerical considerations}{
-
-Feasibility depends on the available scenarios, the support of the
-prior distribution, and the other views imposed on the model.
-
-A valid target sample may imply moments that cannot be reproduced
-by reweighting the available scenarios.
-
-Increasing \code{order} introduces additional constraints and may
-reduce the set of feasible probability distributions. A target
-sample that is feasible at a lower order may become infeasible
-at a higher order.
-
-Higher-order moments are particularly sensitive to extreme
-observations. Large differences in scale across features or
-moment orders may also affect numerical stability.
-
-Solver settings can be customized through
-\code{\link[=entropy_solver_control]{entropy_solver_control()}}. Increasing the number of iterations
-cannot resolve mathematically infeasible constraints.
-
-Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} with \code{level = "constraint"} to inspect
-the individual moment constraints.
 }
 
 \section{Temporal indices}{
@@ -213,7 +132,6 @@ The temporal indices of \code{x} and \code{target} need not match.
 # but with a higher probability of extreme outcomes.
 #
 # P&L is expressed in millions of USD.
-
 scenarios <- data.frame(
   pnl = rep(
     c(-3, -2, 0, 2, 3),
@@ -287,10 +205,6 @@ ffp_probability(
 # The probability of a severe loss is now five times as high,
 # even though expected P&L, volatility, and skewness remain
 # unchanged.
-#
-# In this particular example, the five distinct P&L outcomes and
-# the four moment constraints, together with normalization,
-# uniquely determine the probability mass at each outcome.
 
 
 # Example 2: Electricity demand and renewable generation risk
@@ -331,13 +245,14 @@ fit <- ffp_model(scenarios) |>
 
 # Compare the target and fitted marginal moments.
 ffp_stats(target)
-ffp_stats(fit)
-
-# Two features and two moment orders generate four constraints.
-ffp_diagnostics(fit, level = "constraint")
+ffp_stats(fit) |>
+  dplyr::filter(distribution != "posterior")
 
 # Expected demand increases from 120 to 125 MWh.
 # Expected wind generation decreases from 30 to 25 MWh.
+
+# Two features and two moment orders generate four constraints.
+ffp_diagnostics(fit, level = "constraint")
 
 # Evaluate the resulting net electricity demand.
 ffp_mean(
@@ -347,7 +262,6 @@ ffp_mean(
 
 # The retailer has already contracted an additional 110 MWh
 # of electricity supply.
-
 contracted_energy <- 110
 
 # Evaluate the probability of an energy shortfall.

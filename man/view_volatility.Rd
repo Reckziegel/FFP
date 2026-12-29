@@ -121,31 +121,6 @@ A volatility view with target \eqn{s} is equivalent to a variance
 view with target \eqn{s^2}.
 }
 
-\section{Derived exposures}{
-
-
-Volatility views can be applied to numerical transformations of
-scenario variables, including portfolio returns, return spreads,
-and other derived financial exposures.
-
-A view on the volatility of a derived exposure does not require
-separate volatility targets for its underlying variables. Conversely,
-imposing volatility targets on individual variables
-does not directly determine the volatility of their combinations,
-which also depends on the relationships between those variables.
-}
-
-\section{Target feasibility}{
-
-
-Volatility targets must be finite and nonnegative. The implied second
-raw moment must lie within the range of squared feature values
-associated with positive prior probabilities.
-
-When multiple constraints are imposed, their targets must also
-be jointly feasible.
-}
-
 \examples{
 # Multi-asset portfolio stress testing
 # ----------------------------------------

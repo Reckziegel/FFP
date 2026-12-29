@@ -14,7 +14,7 @@ observations.}
 An object of class \code{ffp_prior_exp_decay} and \code{ffp_prior_spec}.
 }
 \description{
-Creates a prior specification that assigns progressively greater
+Creates a prior specification that assigns greater
 probability to more recent scenarios using exponential decay.
 }
 \details{

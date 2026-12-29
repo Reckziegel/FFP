@@ -196,23 +196,6 @@ The constraints need not be linearly independent. Their dependence
 structure also depends on the available scenario data.
 }
 
-\section{Target correlation matrix}{
-
-
-The target must be a finite, symmetric, positive semidefinite
-correlation matrix with unit diagonal and entries between -1 and 1.
-
-Each variable must have a strictly positive standard deviation
-under the prior distribution.
-
-Singular correlation matrices and perfect correlations are permitted.
-However, a mathematically valid correlation matrix may still be
-incompatible with the available scenarios or other imposed constraints.
-
-Correlations are dimensionless. To specify both individual variances
-and pairwise covariances directly, see \code{\link[=view_covariance]{view_covariance()}}.
-}
-
 \examples{
 # Diversification and correlation stress testing
 # -----------------------------------------------
@@ -280,8 +263,8 @@ stress_fit <- model |>
   ffp_fit()
 
 # Inspect the realized correlations under both regimes
-ffp_correlation(diversified_fit, equity, bonds)
-ffp_correlation(stress_fit, equity, bonds)
+ffp_correlation(diversified_fit)
+ffp_correlation(stress_fit)
 
 # How sensitive is portfolio volatility to the correlation assumption?
 ffp_volatility(
@@ -346,24 +329,17 @@ fit <- model |>
   ) |>
   ffp_fit()
 
-# Verify that the second raw moment constraints are satisfied
-ffp_diagnostics(fit, level = "constraint")
-
 # Inspect changes in the means, standard deviations, and correlation
-ffp_mean(fit, exposure, credit_spread)
-ffp_volatility(fit, exposure, credit_spread)
-ffp_correlation(fit, exposure, credit_spread)
+ffp_mean(fit)
+ffp_volatility(fit)
+ffp_correlation(fit)
 
 # The realized correlation differs from the target because
 # the posterior means and standard deviations have changed.
 
 # Alternatively, preserve the prior means while imposing the
 # same correlation target
-prior_means <- ffp_mean(
-  model,
-  exposure,
-  credit_spread
-)$prior
+prior_means <- ffp_mean(model)$prior
 
 fixed_mean_fit <- model |>
   ffp_view(
@@ -379,7 +355,7 @@ fixed_mean_fit <- model |>
   ffp_fit()
 
 # The realized correlation now matches the specified target
-ffp_correlation(fixed_mean_fit, exposure, credit_spread)
+ffp_correlation(fixed_mean_fit)
 
 # How does stronger dependence affect the probability of
 # simultaneously observing high exposure and elevated credit spreads?

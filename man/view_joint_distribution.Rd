@@ -368,7 +368,7 @@ ffp_volatility(
 # of the quadratic gamma contribution.
 
 # Inspect the 14 underlying moment constraints.
-ffp_diagnostics(fit_4, level = "constraint")
+ffp_diagnostics(fit_4)
 
 # This hypothetical example ignores time decay, rebalancing
 # costs, and other option sensitivities to isolate the effect

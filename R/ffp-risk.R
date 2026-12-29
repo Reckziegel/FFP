@@ -457,43 +457,184 @@ dplyr_reconstruct.ffp_risk <- function(data, template) {
 
 # Summary -----------------------------------------------------------------
 
-#' Inspect Tail Risk Measures
+#' Summarize tail risk measures
 #'
-#' Inspect both risk measures for one variable or compare a single
-#' risk measure across variables.
+#' @description
+#' Examines Value at Risk and Expected Shortfall for a single variable
+#' or compares a selected risk measure across multiple variables and
+#' probability distributions.
 #'
-#' @param object An object returned by [ffp_risk()].
-#' @param variable A single variable name.
-#' @param statistic A single risk measure. One of `"value_at_risk"`
+#' @param object An object of class `ffp_risk` returned by [ffp_risk()].
+#'
+#' @param variable A single character string identifying the variable
+#'   whose risk measures should be displayed.
+#'
+#' @param statistic A single character string identifying the risk
+#'   measure to compare across variables. One of `"value_at_risk"`
 #'   or `"expected_shortfall"`.
-#' @param ... Additional arguments. Currently unused.
+#'
+#' @param ... Reserved for future extensions. Must be empty.
 #'
 #' @details
-#' Supply exactly one of `variable` or `statistic`.
+#' Supply exactly one of `variable` or `statistic`. Selecting a variable
+#' displays its Value at Risk and Expected Shortfall. Selecting a risk
+#' measure allows the same characteristic of the lower tail to be
+#' compared across all variables.
 #'
-#' For fitted models and opinion pools, changes are measured relative
-#' to the prior distribution.
+#' The summary preserves the tail probability originally specified
+#' through [ffp_risk()]. For fitted models and opinion pools, it also
+#' reports how the selected risk measures change after incorporating
+#' the specified views. This makes it possible to examine how changes
+#' in scenario probabilities affect the downside risk of individual
+#' assets, portfolios and hedging strategies.
 #'
-#' Positive changes indicate an increase in the selected risk measure.
-#' Negative changes indicate a decrease.
+#' @section Interpreting changes:
 #'
-#' @return An object of class `summary_ffp_risk`. Use
-#'   [tibble::as_tibble()] to extract the comparison table.
+#' Changes are calculated by subtracting the prior risk measure from
+#' the corresponding full-confidence or confidence-weighted posterior
+#' risk measure. Both Value at Risk and Expected Shortfall follow a
+#' loss convention, so positive changes indicate an increase in risk
+#' and negative changes indicate a reduction. For example, an increase
+#' in Expected Shortfall from 8% to 12% produces a change of 0.04,
+#' corresponding to four percentage points.
 #'
-#' @seealso [ffp_risk()]
+#' Both risk measures are computed directly from the probabilities
+#' associated with each distribution. Consequently, changes in Value
+#' at Risk and Expected Shortfall may vary nonlinearly with confidence.
+#' In a discrete distribution, Value at Risk may remain unchanged
+#' even when adverse scenarios become more probable. Expected Shortfall
+#' can capture such changes through the contribution of individual
+#' scenarios to the average loss in the lower tail.
+#'
+#' @return
+#' An object of class `summary_ffp_risk` containing the following
+#' components:
+#'
+#' - `data`: A tibble containing the selected risk measures and
+#'   comparisons.
+#' - `view`: Either `"variable"` or `"statistic"`, depending on the
+#'   selected argument.
+#' - `label`: Name of the selected variable or risk measure.
+#' - `tail_prob`: Probability mass in the lower tail originally
+#'   specified through [ffp_risk()].
+#'
+#' The first column of the comparison table is `statistic` when a
+#' variable is selected and `variable` when a risk measure is selected.
+#' For risk measures computed directly from a numeric vector, matrix
+#' or data frame, the corresponding values are reported in `value`.
+#'
+#' For fitted models and opinion pools, the comparison table contains
+#' the following additional columns:
+#'
+#' - `prior`: Risk measure under the prior distribution.
+#' - `full_confidence`: Risk measure under the full-confidence posterior
+#'   distribution.
+#' - `posterior`: Risk measure under the confidence-weighted posterior
+#'   distribution.
+#' - `full_confidence_change`: Difference between `full_confidence`
+#'   and `prior`.
+#' - `posterior_change`: Difference between `posterior` and `prior`.
+#'
+#' Before opinion pooling, `posterior` and `posterior_change` are
+#' returned as `NA_real_`. Use [tibble::as_tibble()] to extract the
+#' comparison table for further analysis.
+#'
+#' @seealso
+#' [ffp_risk()], [ffp_stats()], [ffp_quantile()], [ffp_probability()]
+#' and [ffp_opinion_pooling()].
 #'
 #' @export
 #'
 #' @examples
+#' # Examining tail risk -------------------------------------------------
+#'
+#' # Consider five joint return scenarios for a portfolio with
+#' # and without downside protection.
+#'
 #' returns <- data.frame(
 #'   unhedged = c(-0.12, -0.06, -0.02, 0.03, 0.08),
 #'   hedged = c(-0.04, -0.03, -0.01, 0.02, 0.05)
 #' )
 #'
+#' # A tail probability of 30% is used for illustration so that
+#' # multiple scenarios contribute to Expected Shortfall under
+#' # the uniform prior.
+#'
 #' risk <- ffp_risk(returns, tail_prob = 0.30)
 #'
+#' # Examine both risk measures for the unhedged portfolio.
 #' summary(risk, variable = "unhedged")
+#'
+#' # Compare Expected Shortfall across portfolios.
 #' summary(risk, statistic = "expected_shortfall")
+#'
+#' # Assessing hedge effectiveness under stress -------------------------
+#'
+#' # A risk manager anticipates a deterioration in market conditions
+#' # and raises the probability of the unhedged portfolio losing
+#' # more than 10% from 20% to 36%.
+#'
+#' fit <- ffp_model(returns) |>
+#'   ffp_prior(prior_uniform()) |>
+#'   ffp_view(
+#'     view_probability(
+#'       unhedged < -0.10,
+#'       target = 0.36
+#'     )
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # The risk manager assigns 50% confidence to this assessment.
+#'
+#' pooled <- ffp_opinion_pooling(
+#'   fit,
+#'   confidence = 0.50
+#' )
+#'
+#' # Examine the probability of a severe portfolio loss.
+#' ffp_probability(
+#'   pooled,
+#'   severe_loss = unhedged < -0.10
+#' )
+#'
+#' # The probability of the worst scenario increases from 20%
+#' # under the prior to 36% at full confidence and 28% after
+#' # opinion pooling.
+#'
+#' risk <- ffp_risk(
+#'   pooled,
+#'   tail_prob = 0.30
+#' )
+#'
+#' # Examine how the stress assessment affects the unhedged portfolio.
+#' summary(risk, variable = "unhedged")
+#'
+#' # Under the prior distribution, Value at Risk is 6% and Expected
+#' # Shortfall is 10%. At full confidence, both measures increase
+#' # to 12% because the worst scenario alone accounts for more
+#' # than 30% of the probability mass.
+#' #
+#' # After opinion pooling, Value at Risk returns to 6%, while
+#' # Expected Shortfall remains elevated at 11.60%. The worst
+#' # scenario now accounts for 28% of the probability mass, so
+#' # the second-worst scenario still determines the quantile.
+#' # However, the greater probability assigned to the worst scenario
+#' # increases the average loss in the lower tail.
+#'
+#' # Compare the effectiveness of the hedge under stress.
+#' summary(risk, statistic = "expected_shortfall")
+#'
+#' # After opinion pooling, Expected Shortfall increases from 10%
+#' # to 11.60% for the unhedged portfolio and from approximately
+#' # 3.67% to 3.93% for the hedged portfolio.
+#' #
+#' # The hedge reduces the severity of potential losses and limits
+#' # the sensitivity of Expected Shortfall to the deterioration
+#' # in market conditions considered by the risk manager.
+#'
+#' # Extract the comparison table for further analysis.
+#' summary(risk, statistic = "expected_shortfall") |>
+#'   tibble::as_tibble()
 summary.ffp_risk <- function(
     object,
     variable = NULL,

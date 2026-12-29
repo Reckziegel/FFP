@@ -897,10 +897,7 @@ test_that("variance views work end to end through ffp_fit", {
     "variance"
   )
 
-  expect_identical(
-    diagnostics$status,
-    "satisfied"
-  )
+  expect_true(diagnostics$satisfied)
 })
 
 # Aggregation and provenance ----------------------------------------------

@@ -163,7 +163,7 @@ ffp_volatility(
 ffp_correlation(fit, stocks, bonds)
 
 # Inspect the two underlying second raw moment constraints
-ffp_diagnostics(fit, level = "constraint")
+ffp_diagnostics(fit)
 
 # Tracking error and active management
 # ----------------------------------------

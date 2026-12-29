@@ -5,7 +5,7 @@
 \alias{ffp_ens.ffp_model}
 \alias{ffp_ens.ffp_fit}
 \alias{ffp_ens.ffp_opinion_pool}
-\title{Effective Number of Scenarios}
+\title{Effective number of scenarios}
 \usage{
 ffp_ens(x, ...)
 
@@ -16,150 +16,160 @@ ffp_ens(x, ...)
 \method{ffp_ens}{ffp_opinion_pool}(x, ...)
 }
 \arguments{
-\item{x}{An \code{\link[=ffp_model]{ffp_model()}} object with an assigned prior, an
-\code{\link[=ffp_fit]{ffp_fit()}} object, or an \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} object.}
+\item{x}{An \code{ffp_model} with an assigned prior, an \code{ffp_fit} returned by
+\code{\link[=ffp_fit]{ffp_fit()}}, or an \code{ffp_opinion_pool} returned by \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.}
 
-\item{...}{Additional arguments. Currently unused.}
+\item{...}{Reserved for future extensions. Must be empty.}
 }
 \value{
-A tibble of class \code{ffp_ens} with one row per probability
-distribution and the following columns:
+A tibble of class \code{ffp_ens} with three rows and four columns:
 \itemize{
-\item \code{distribution}: the prior, full-confidence posterior, or
-confidence-weighted posterior distribution.
-\item \code{ens}: the effective number of scenarios.
-\item \code{scenario_share}: the effective number of scenarios divided
-by the total number of scenarios.
-\item \code{ens_change}: the relative change in the effective number
-of scenarios compared with the prior.
+\item \code{distribution}: \code{"prior"}, \code{"full_confidence"}, or \code{"posterior"}.
+\item \code{ens}: Effective number of scenarios.
+\item \code{scenario_share}: ENS divided by the total number of scenarios.
+\item \code{ens_change}: Relative change in ENS from the prior, expressed as a
+proportion. A value of 0.20 represents a 20\% increase.
 }
 
-Statistics for distributions that are not yet available are
-returned as \code{NA_real_}.
+A model with a prior provides the first row of statistics. Fitting the
+model adds the full-confidence results. Opinion pooling also provides
+the confidence-weighted posterior. Unavailable statistics are \code{NA_real_}.
 }
 \description{
-Measure how evenly probability is distributed across scenarios
-and how this changes when views are incorporated.
+Measures how evenly probability is distributed across scenarios before
+and after incorporating views.
 }
 \details{
-The effective number of scenarios (ENS) is the number of equally
-probable scenarios that would produce the same Shannon entropy
-as the observed probability distribution.
+The effective number of scenarios (ENS) is the number of equally probable
+scenarios that would have the same Shannon entropy as the distribution
+being evaluated.
 
-For a probability distribution \eqn{p} over \eqn{J} scenarios,
-the effective number of scenarios is:
-
-\deqn{
-\mathrm{ENS}(p) =
-\exp\left(
--\sum_{j=1}^{J} p_j \log p_j
-\right)
-}
-
-Scenarios with zero probability make no contribution to entropy,
-following the convention \eqn{0 \log 0 = 0}.
-
-The effective number of scenarios satisfies:
+For a probability vector \eqn{p} over \eqn{T} scenarios, the ENS is:
 
 \deqn{
-1 \leq \mathrm{ENS}(p) \leq J
+  \mathrm{ENS}(p) =
+  \exp\left(-\sum_{t=1}^{T} p_t \log p_t\right)
 }
 
-The lower bound is attained when all probability is concentrated
-on a single scenario. The upper bound is attained when all scenarios
-are equally probable.
-
-The effective share of available scenarios is:
+Scenarios with zero probability contribute nothing to entropy, following
+the convention \eqn{0 \log 0 = 0}. The bounds are:
 
 \deqn{
-\frac{\mathrm{ENS}(p)}{J}
+  1 \leq \mathrm{ENS}(p) \leq T
 }
 
-For any distribution \eqn{q}, the relative change in ENS with
-respect to the prior distribution \eqn{p} is:
+The ENS is one when a single scenario receives all the probability mass.
+If exactly \eqn{K} scenarios have positive and equal probabilities, the
+ENS is \eqn{K}. A uniform distribution over all scenarios attains the
+upper bound.
+}
+\section{Interpreting the results}{
+
+
+A lower ENS indicates greater concentration of probability mass.
+For example, an ENS of 250 across 5,000 scenarios implies the same
+entropy as 250 equally probable scenarios, even if all 5,000 scenarios
+have positive probabilities.
+
+The ENS measures probability concentration. It does not measure forecast
+accuracy, model quality, or the number of independent observations.
+
+For any distribution \eqn{q}, the effective share of all \eqn{T} scenarios,
+including those with zero probability, is:
 
 \deqn{
-\frac{\mathrm{ENS}(q)}{\mathrm{ENS}(p)} - 1
+  \frac{\mathrm{ENS}(q)}{T}
 }
 
-Incorporating views can increase the effective number of scenarios
-when the resulting probabilities are more evenly distributed
-than the prior probabilities.
+The relative change in ENS from the prior distribution \eqn{p} is:
+
+\deqn{
+  \frac{\mathrm{ENS}(q)}{\mathrm{ENS}(p)} - 1
 }
+}
+
+\section{Confidence and probability concentration}{
+
+
+A view can increase the ENS when it redistributes probability more
+evenly across scenarios. Under opinion pooling, the ENS is computed
+from the confidence-weighted probabilities. It can reach its maximum
+at an intermediate confidence level and exceed the ENS of both the
+prior and the full-confidence posterior.
+}
+
 \examples{
-# An analyst considers four possible outcomes for oil prices
-scenarios <- data.frame(
-  oil = c(-0.25, 0.00, 0.15, 0.40)
-)
+# An analyst assigns a 70\% probability to unchanged oil prices.
+scenarios <- data.frame(oil = c(-0.25, 0.00, 0.15, 0.40))
 
-# Under a uniform prior, all four scenarios are equally likely
 model <- ffp_model(scenarios) |>
-  ffp_prior(prior_uniform())
+  ffp_prior(prior_custom(c(0.10, 0.70, 0.10, 0.10)))
 
+# The prior has about 2.56 effective scenarios out of four.
 ffp_ens(model)
 
-# The analyst assigns a 70\% probability to stable oil prices
-model <- ffp_model(scenarios) |>
-  ffp_prior(
-    prior_custom(c(0.10, 0.70, 0.10, 0.10))
-  )
-
-ffp_ens(model)
-
-# A portfolio manager believes that the probability of stable
-# oil prices should be reduced to 25\%
+# A portfolio manager assigns only 10\% to unchanged prices.
 fit <- model |>
-  ffp_view(
-    view_probability(oil == 0, target = 0.25)
-  ) |>
+  ffp_view(view_probability(oil == 0, target = 0.10)) |>
   ffp_fit()
 
-# The view distributes probability more evenly across scenarios
+# At full confidence, each of the other outcomes receives 30\%.
 ffp_probabilities(fit)
 ffp_ens(fit)
 
-# Assign 50\% confidence to the manager's assessment
+# At 50\% confidence, the probabilities are 20\%, 40\%, 20\%, and 20\%.
 pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 
 ffp_probabilities(pooled)
 ffp_ens(pooled)
 
-# Examine the effective share of scenarios across distributions
-ffp_ens(pooled) |>
-  dplyr::select(distribution, scenario_share, ens_change)
+# The posterior ENS is about 3.79, compared with 3.72 at full
+# confidence. This represents an increase of about 48\% from the prior.
 
-# Explore how confidence affects the effective number of scenarios
+# At 75\% confidence, all four outcomes are equally probable.
+ffp_opinion_pooling(fit, confidence = 0.75) |>
+  ffp_ens()
+
+# Compare the posterior ENS with the two fixed reference values.
 library(ggplot2)
 
-confidence_path <- purrr::map_dfr(seq(0, 1, by = 0.10), function(confidence) {
-  ffp_opinion_pooling(fit, confidence = confidence) |>
-    ffp_ens() |>
-    dplyr::filter(distribution == "posterior") |>
-    dplyr::mutate(confidence = confidence, .before = 1)
-})
+confidence_path <- seq(0, 1, by = 0.05) |>
+  purrr::map(function(weight) {
+    ffp_opinion_pooling(fit, confidence = weight) |>
+      ffp_ens() |>
+      dplyr::mutate(confidence = weight)
+  }) |>
+  purrr::list_rbind()
 
-ggplot(confidence_path, aes(x = confidence, y = ens)) +
-  geom_hline(yintercept = 4, linetype = "dashed", color = "grey60") +
-  geom_line(linewidth = 1.1, color = "#2563EB") +
-  geom_point(
-    data = dplyr::filter(confidence_path, confidence \%in\% c(0, 0.5, 1)),
-    size = 3, color = "#1E3A8A"
+peak <- confidence_path |>
+  dplyr::filter(distribution == "posterior") |>
+  dplyr::slice_max(ens, n = 1)
+
+series <- c(prior = "Prior", full_confidence = "Full confidence", posterior = "Posterior")
+
+ggplot(confidence_path, aes(confidence, ens, colour = distribution)) +
+  geom_line(aes(linetype = distribution), linewidth = 1) +
+  geom_point(data = peak, size = 3, show.legend = FALSE) +
+  scale_colour_ffp(breaks = names(series), labels = series) +
+  scale_linetype_manual(
+    values = c(prior = "dotted", full_confidence = "dashed", posterior = "solid"),
+    breaks = names(series),
+    labels = series
   ) +
-  scale_x_continuous(labels = scales::label_percent()) +
-  scale_y_continuous(breaks = seq(2.5, 4, by = 0.25)) +
+  scale_x_continuous(breaks = seq(0, 1, 0.25), labels = scales::label_percent()) +
+  scale_y_continuous(breaks = seq(2.5, 4, 0.25)) +
   labs(
-    title = "Confidence and scenario diversity",
-    subtitle = "Reducing the probability of stable oil prices",
+    title = "Confidence and oil price scenarios",
+    subtitle = "At 75\% confidence, all four outcomes are equally probable",
     x = "Confidence in the view",
-    y = "Effective number of scenarios"
+    y = "Effective number of scenarios",
+    colour = NULL,
+    linetype = NULL
   ) +
-  theme_minimal(base_size = 12) +
-  theme(panel.grid.minor = element_blank())
+  theme_ffp()
 }
 \seealso{
-\code{\link[=ens]{ens()}} for a single flexible probability vector.
-
-\code{\link[=ffp_probabilities]{ffp_probabilities()}} for scenario probabilities.
-
-\code{\link[=ffp_diagnostics]{ffp_diagnostics()}} for entropy pooling diagnostics.
+\code{\link[=ens]{ens()}} returns a single ENS value for an \code{ffp} probability vector.
+\code{\link[=ffp_probabilities]{ffp_probabilities()}} reports individual scenario probabilities.
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}} checks whether the fitted constraints are satisfied.
 }

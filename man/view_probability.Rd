@@ -232,7 +232,7 @@ fit <- model |>
 fit
 
 # Inspect the three mathematical constraints
-ffp_diagnostics(fit, level = "constraint")
+ffp_diagnostics(fit)
 
 # Compare marginal and joint event probabilities
 probabilities <- ffp_probability(

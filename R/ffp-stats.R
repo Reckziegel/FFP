@@ -773,45 +773,90 @@ dplyr_reconstruct.ffp_stats <- function(data, template) {
 
 # Summary -----------------------------------------------------------------
 
-#' Inspect Distribution Statistics
+#' Summarize distribution statistics
 #'
-#' Inspect all statistics for one variable or compare a single statistic
-#' across variables.
+#' @description
+#' Examines the descriptive statistics of a single variable or compares
+#' a selected statistic across multiple variables and probability
+#' distributions.
 #'
-#' @param object An object returned by [ffp_stats()].
-#' @param variable A single variable name.
-#' @param statistic A single statistic name. One of `"mean"`, `"sd"`,
-#'   `"skewness"`, or `"excess_kurtosis"`.
-#' @param ... Additional arguments. Currently unused.
+#' @param object An object of class `ffp_stats` returned by [ffp_stats()].
+#'
+#' @param variable A single character string identifying the variable
+#'   whose descriptive statistics should be displayed.
+#'
+#' @param statistic A single character string identifying the statistic
+#'   to compare across variables. One of `"mean"`, `"sd"`, `"skewness"`
+#'   or `"excess_kurtosis"`.
+#'
+#' @param ... Reserved for future extensions. Must be empty.
 #'
 #' @details
-#' Supply exactly one of `variable` or `statistic`.
+#' Supply exactly one of `variable` or `statistic`. Selecting a variable
+#' displays its mean, standard deviation, skewness and excess kurtosis.
+#' Selecting a statistic allows the same distributional characteristic
+#' to be compared across all variables.
 #'
-#' For fitted models and opinion pools, changes are measured relative
-#' to the prior distribution.
+#' For fitted models and opinion pools, the summary also reports how
+#' the selected statistics change after incorporating the specified
+#' views. This makes it possible to examine both the direct implications
+#' of a view and its effects on other variables through their dependence
+#' structure.
 #'
-#' Let \eqn{s} denote a distribution statistic. Its change under
-#' full confidence is:
+#' @section Interpreting changes:
 #'
-#' \deqn{
-#' \Delta s_{\mathrm{full}} =
-#' s(\widetilde{p}) - s(p)
-#' }
+#' Changes are calculated by subtracting the prior statistic from the
+#' corresponding full-confidence or confidence-weighted posterior
+#' statistic. These differences retain the original units of the
+#' statistic. For example, an increase in volatility from 15% to 20%
+#' produces a change of 0.05, corresponding to five percentage points.
 #'
-#' After opinion pooling, the corresponding change is:
+#' The confidence-weighted posterior statistics are computed directly
+#' from the probabilities obtained through [ffp_opinion_pooling()].
+#' Consequently, changes in standard deviation, skewness and excess
+#' kurtosis may vary nonlinearly with confidence.
 #'
-#' \deqn{
-#' \Delta s_c = s(p_c) - s(p)
-#' }
+#' @return
+#' An object of class `summary_ffp_stats` containing the following
+#' components:
 #'
-#' @return An object of class `summary_ffp_stats`. Use
-#'   [tibble::as_tibble()] to extract the comparison table.
+#' - `data`: A tibble containing the selected statistics and comparisons.
+#' - `view`: Either `"variable"` or `"statistic"`, depending on the
+#'   selected argument.
+#' - `label`: Name of the selected variable or statistic.
 #'
-#' @seealso [ffp_stats()]
+#' The first column of the comparison table is `statistic` when a
+#' variable is selected and `variable` when a statistic is selected.
+#' For statistics computed directly from a numeric vector, matrix or
+#' data frame, the corresponding values are reported in `value`.
+#'
+#' For fitted models and opinion pools, the comparison table contains
+#' the following additional columns:
+#'
+#' - `prior`: Statistic under the prior distribution.
+#' - `full_confidence`: Statistic under the full-confidence posterior
+#'   distribution.
+#' - `posterior`: Statistic under the confidence-weighted posterior
+#'   distribution.
+#' - `full_confidence_change`: Difference between `full_confidence`
+#'   and `prior`.
+#' - `posterior_change`: Difference between `posterior` and `prior`.
+#'
+#' Before opinion pooling, `posterior` and `posterior_change` are
+#' returned as `NA_real_`. Use [tibble::as_tibble()] to extract the
+#' comparison table for further analysis.
+#'
+#' @seealso
+#' [ffp_stats()], [ffp_mean()], [ffp_volatility()], [ffp_risk()]
+#' and [ffp_opinion_pooling()].
 #'
 #' @export
 #'
 #' @examples
+#' # Examining descriptive statistics ------------------------------------
+#'
+#' # Consider five joint return scenarios for equities and bonds.
+#'
 #' returns <- data.frame(
 #'   equities = c(-0.08, -0.02, 0.01, 0.04, 0.06),
 #'   bonds = c(0.03, 0.01, 0.00, -0.01, -0.02)
@@ -819,8 +864,62 @@ dplyr_reconstruct.ffp_stats <- function(data, template) {
 #'
 #' stats <- ffp_stats(returns)
 #'
+#' # Examine all four descriptive statistics for equities.
 #' summary(stats, variable = "equities")
+#'
+#' # Compare volatility across asset classes.
 #' summary(stats, statistic = "sd")
+#'
+#' # Flight to quality ---------------------------------------------------
+#'
+#' # A portfolio manager anticipates a deterioration in financial
+#' # conditions and raises the probability of negative equity returns
+#' # from 40% to 60%.
+#'
+#' fit <- ffp_model(returns) |>
+#'   ffp_prior(prior_uniform()) |>
+#'   ffp_view(
+#'     view_probability(
+#'       equities < 0,
+#'       target = 0.60
+#'     )
+#'   ) |>
+#'   ffp_fit()
+#'
+#' # The manager assigns 50% confidence to this assessment.
+#'
+#' pooled <- ffp_opinion_pooling(
+#'   fit,
+#'   confidence = 0.50
+#' )
+#'
+#' stats <- ffp_stats(pooled)
+#'
+#' # Examine how the view affects the distribution of equity returns.
+#' summary(stats, variable = "equities")
+#'
+#' # Compare expected returns across asset classes and distributions.
+#' summary(stats, statistic = "mean")
+#'
+#' # Under the prior distribution, both asset classes have an expected
+#' # return of 0.20%. At full confidence, the expected equity return
+#' # declines to approximately -1.53%, while the expected bond return
+#' # increases to 0.80%.
+#' #
+#' # Although the manager expressed a view exclusively on equities,
+#' # scenarios with negative equity returns also feature positive
+#' # bond returns. Assigning greater probability to these scenarios
+#' # therefore increases the expected return on bonds.
+#' #
+#' # At 50% confidence, the expected returns on equities and bonds
+#' # are approximately -0.67% and 0.50%, respectively.
+#'
+#' # Compare the effects on volatility.
+#' summary(stats, statistic = "sd")
+#'
+#' # Extract the comparison table for further analysis.
+#' summary(stats, statistic = "mean") |>
+#'   tibble::as_tibble()
 summary.ffp_stats <- function(
     object,
     variable = NULL,

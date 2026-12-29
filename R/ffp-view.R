@@ -442,7 +442,7 @@ view_mean <- function(x, target) {
 #' fit
 #'
 #' # Inspect the three mathematical constraints
-#' ffp_diagnostics(fit, level = "constraint")
+#' ffp_diagnostics(fit)
 #'
 #' # Compare marginal and joint event probabilities
 #' probabilities <- ffp_probability(
@@ -650,7 +650,7 @@ view_probability <- function(x, target, given = NULL) {
 #' )
 #'
 #' # Inspect the two underlying inequality constraints.
-#' ffp_diagnostics(fit, level = "constraint")
+#' ffp_diagnostics(fit)
 #'
 #' # Estimate the 25th percentile.
 #' ffp_quantile(fit, asset, level = 0.25)
@@ -698,7 +698,7 @@ view_probability <- function(x, target, given = NULL) {
 #'   ffp_fit()
 #'
 #' # Two quantile targets generate four inequality constraints.
-#' ffp_diagnostics(fit, level = "constraint")
+#' ffp_diagnostics(fit)
 #'
 #' # Evaluate the probability of adverse operating conditions.
 #' ffp_probability(
@@ -1112,7 +1112,7 @@ view_median <- function(x, target) {
 #' fit
 #'
 #' # Inspect the two inequality constraints
-#' ffp_diagnostics(fit, level = "constraint")
+#' ffp_diagnostics(fit)
 #'
 #' # Examine expected implied volatilities and their spreads
 #' # relative to at-the-money implied volatility
@@ -1323,7 +1323,7 @@ view_rank <- function(x, order) {
 #' ffp_correlation(fit, stocks, bonds)
 #'
 #' # Inspect the two underlying second raw moment constraints
-#' ffp_diagnostics(fit, level = "constraint")
+#' ffp_diagnostics(fit)
 #'
 #' # Tracking error and active management
 #' # ----------------------------------------
@@ -5130,7 +5130,7 @@ validate_covariance_compatibility <- function(target, features, call = rlang::ca
 #' ffp_stats(fit_4)
 #'
 #' # Inspect the four underlying moment constraints.
-#' ffp_diagnostics(fit_4, level = "constraint")
+#' ffp_diagnostics(fit_4)
 #'
 #' # Evaluate the probability of losing at least USD 3 million.
 #' ffp_probability(
@@ -5199,7 +5199,7 @@ validate_covariance_compatibility <- function(target, features, call = rlang::ca
 #' # Expected wind generation decreases from 30 to 25 MWh.
 #'
 #' # Two features and two moment orders generate four constraints.
-#' ffp_diagnostics(fit, level = "constraint")
+#' ffp_diagnostics(fit)
 #'
 #' # Evaluate the resulting net electricity demand.
 #' ffp_mean(
@@ -5507,7 +5507,7 @@ strip_distribution_temporal_column <- function(x, arg, call = rlang::caller_env(
       c(
         paste0(
           "{.arg ", arg, "} must contain at least one distribution variable."),
-          "i" = paste0("Temporal index columns are not treated as distribution variables."
+        "i" = paste0("Temporal index columns are not treated as distribution variables."
         )
       ),
       class = distribution_input_error_class(arg),
@@ -5996,7 +5996,7 @@ validate_distribution_target_compatibility <- function(features, target, call = 
 #' # of the quadratic gamma contribution.
 #'
 #' # Inspect the 14 underlying moment constraints.
-#' ffp_diagnostics(fit_4, level = "constraint")
+#' ffp_diagnostics(fit_4)
 #'
 #' # This hypothetical example ignores time decay, rebalancing
 #' # costs, and other option sensitivities to isolate the effect
@@ -6264,7 +6264,7 @@ validate_joint_distribution_dimension <- function(features, arg, call = rlang::c
 #' # The correlation increases from zero to approximately 0.5333.
 #'
 #' # Inspect the underlying marginal and cross-moment constraints.
-#' ffp_diagnostics(fit, level = "constraint")
+#' ffp_diagnostics(fit)
 #'
 #'
 #' # Example 2: Bank liquidity risk and simultaneous funding pressures
@@ -6539,3 +6539,4 @@ validate_copula_dimension <- function(features, arg, call = rlang::caller_env())
 
   invisible(features)
 }
+

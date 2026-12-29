@@ -292,3 +292,23 @@ test_that("fit summary printing is compact and informative", {
     )
   )
 })
+
+test_that("summary counts each view once even with several failed constraints", {
+  fit <- make_summary_test_model() |>
+    ffp_view(
+      view_mean(x, target = 0),
+      view_quantile(x, target = 0, level = 0.5)
+    ) |>
+    ffp_fit()
+
+  result <- summary(fit)
+  expect_equal(result$n_views_satisfied, 2L)
+  expect_equal(result$n_inequalities, 2L)
+  expect_equal(result$n_binding, 0L)
+
+  # Simulate one and then two failed inequalities from the same view.
+  fit$constraints$b_ineq[1] <- 0.1
+  expect_equal(summary(fit)$n_views_satisfied, 1L)
+  fit$constraints$b_ineq[2] <- 0.1
+  expect_equal(summary(fit)$n_views_satisfied, 1L)
+})

@@ -7,156 +7,176 @@
 \method{summary}{ffp_opinion_pool}(object, ...)
 }
 \arguments{
-\item{object}{An \code{ffp_opinion_pool} object returned by
+\item{object}{An object of class \code{ffp_opinion_pool} returned by
 \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}.}
 
 \item{...}{Additional arguments, currently unused.}
 }
 \value{
-An object of class \code{summary_ffp_opinion_pool} containing:
+An object of class \code{summary_ffp_opinion_pool} containing the following
+components:
 \itemize{
-\item \code{n_scenarios}: number of joint scenarios.
-\item \code{n_views}: number of views incorporated into the model.
-\item \code{confidence}: confidence assigned to the views.
-\item \code{kl_full_confidence}: relative entropy of the full-confidence
-posterior with respect to the prior.
-\item \code{kl_posterior}: relative entropy of the confidence-weighted
-posterior with respect to the prior.
-\item \code{mass_reallocated_full_confidence}: probability mass redistributed
-under full confidence.
-\item \code{mass_reallocated_posterior}: probability mass redistributed
-after opinion pooling.
+\item \code{n_scenarios}: Number of joint scenarios.
+\item \code{n_views}: Number of views incorporated into the model.
+\item \code{confidence}: Confidence assigned to the collection of views.
+\item \code{kl_full_confidence}: Kullback-Leibler divergence of the
+full-confidence posterior distribution with respect to the prior.
+\item \code{kl_posterior}: Kullback-Leibler divergence of the
+confidence-weighted posterior distribution with respect to the prior.
+\item \code{mass_reallocated_full_confidence}: Proportion of the total
+probability mass redistributed at full confidence.
+\item \code{mass_reallocated_posterior}: Proportion of the total probability
+mass redistributed after opinion pooling.
 }
 }
 \description{
-Measure how far the full-confidence and confidence-weighted posterior
-distributions move from the prior.
+Summarizes how incorporating views and assigning partial confidence
+affect the distribution of scenario probabilities relative to the prior.
 }
 \details{
 The summary reports two complementary measures of the change in
-scenario probabilities.
-\itemize{
-\item \strong{Probability mass reallocated} measures how much probability
-is redistributed across scenarios.
-\item \strong{Kullback-Leibler divergence} measures the information gained
-relative to the prior distribution.
-}
-
-Both measures are zero when the distributions coincide.
+scenario probabilities. The probability mass reallocated measures
+how much probability is redistributed across scenarios, while the
+Kullback-Leibler divergence measures the magnitude of the adjustment
+relative to the prior distribution. Both measures are zero when
+the distributions coincide.
 }
 \section{Probability mass reallocated}{
 
 
-Let \eqn{\mathbf{p}} denote the prior probabilities and
-\eqn{\widetilde{\mathbf{p}}} the full-confidence posterior probabilities.
-
-The probability mass reallocated by Entropy Pooling is the total
-variation distance between the two distributions:
+Let \eqn{\mathbf{p}} denote the prior probability vector and
+\eqn{\mathbf{q}} either the full-confidence posterior or the
+confidence-weighted posterior probability vector. The probability
+mass reallocated is the total variation distance between the
+two distributions:
 
 \deqn{
-  \operatorname{TV}(\widetilde{\mathbf{p}}, \mathbf{p}) =
+  \operatorname{TV}(\mathbf{q}, \mathbf{p}) =
   \frac{1}{2}
-  \sum_{j=1}^{J}
-  \left| \widetilde p_j - p_j \right|
+  \sum_{t=1}^{T} |q_t - p_t|
 }
 
-This quantity ranges from zero to one. A value of 0.10 means that
-10 percent of the total probability mass has been redistributed
-across scenarios.
-
-The factor of one-half avoids counting the same probability mass
-twice, once when it leaves a scenario and again when it enters
-another.
+This quantity ranges from zero to one. A value of 0.10 indicates
+that 10\% of the total probability mass has been redistributed
+across scenarios. The factor of one-half prevents the same probability
+mass from being counted twice, once when it leaves a scenario and
+again when it enters another.
 }
 
 \section{Kullback-Leibler divergence}{
 
 
-The relative entropy of the full-confidence posterior with respect
-to the prior is:
+The Kullback-Leibler divergence measures the departure of a posterior
+distribution from the prior distribution. It accounts for the size
+of each probability change relative to the original probability
+assigned to the scenario.
 
-\deqn{
-  \mathcal{E}(\widetilde{\mathbf{p}}, \mathbf{p}) =
-  \sum_{j=1}^{J}
-  \widetilde p_j
-  \log\left(\frac{\widetilde p_j}{p_j}\right)
-}
+Consequently, two views may redistribute the same amount of
+probability mass while producing substantially different relative
+entropies. Increasing the probability of a rare event can result
+in a particularly large departure from the prior.
 
-Relative entropy accounts for the size of each probability change
-in relation to the original probability of the scenario.
-
-Consequently, two views may redistribute the same amount of probability
-mass while producing substantially different relative entropies.
-Increasing the probability of a rare event can be particularly
-informative relative to the prior.
+See \code{\link[=ffp_fit]{ffp_fit()}} for the mathematical formulation of relative entropy
+in the Entropy Pooling framework.
 }
 
 \section{Effect of confidence}{
 
 
-Under linear opinion pooling, the confidence-weighted posterior is:
-
-\deqn{
-  \mathbf{p}_c = (1-c)\mathbf{p} + c\widetilde{\mathbf{p}}
-}
-
-The probability mass reallocated is directly proportional to the
-confidence level:
+Under linear opinion pooling, the probability mass reallocated is
+directly proportional to the confidence assigned to the views.
+Let \eqn{\widetilde{\mathbf{p}}} denote the full-confidence posterior
+probability vector and \eqn{\mathbf{p}_c} the posterior probability
+vector obtained with confidence \eqn{c \in [0, 1]}. The following
+relationship holds:
 
 \deqn{
   \operatorname{TV}(\mathbf{p}_c, \mathbf{p}) =
   c \operatorname{TV}(\widetilde{\mathbf{p}}, \mathbf{p})
 }
 
-Relative entropy also decreases as confidence approaches zero,
-although the relationship is generally nonlinear.
+For example, if a collection of views redistributes 30\% of the
+probability mass at full confidence, assigning 50\% confidence to
+those views reduces the amount redistributed to 15\%. Relative
+entropy also decreases as confidence approaches zero, although
+the relationship is generally nonlinear.
 
-To inspect the numerical accuracy of the underlying Entropy Pooling
-solution, use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} on the original \code{ffp_fit} object.
+Use \code{\link[=ffp_probabilities]{ffp_probabilities()}} to inspect changes in individual scenario
+probabilities and \code{\link[=ffp_ens]{ffp_ens()}} to assess changes in probability
+concentration. The numerical accuracy of the underlying Entropy
+Pooling solution can be examined by applying \code{\link[=ffp_diagnostics]{ffp_diagnostics()}}
+to the original \code{ffp_fit} object.
 }
 
 \examples{
-# Three possible outcomes of the next monetary policy meeting
-# Interest rate changes are expressed in basis points
+# Monetary policy expectations ---------------------------------------
+
+# Consider three possible outcomes of the next monetary policy
+# meeting. Interest rate changes are expressed in basis points.
+
 scenarios <- data.frame(
   rate_change = c(-25, 0, 25)
 )
 
-# Market-implied probabilities of a rate cut, no change and a hike
+# Market-implied probabilities of a rate cut, no change and
+# a rate hike are 40\%, 55\% and 5\%, respectively.
+
 model <- ffp_model(scenarios) |>
-  ffp_prior(prior_custom(c(0.40, 0.55, 0.05)))
+  ffp_prior(
+    prior_custom(c(0.40, 0.55, 0.05))
+  )
 
 # A dovish economist raises the probability of a rate cut
-# from 40\% to 50\%. He has 50\% confidence on this view:
+# from 40\% to 50\% and assigns 50\% confidence to this assessment.
+
 dovish <- model |>
   ffp_view(
-    view_probability(rate_change < 0, target = 0.50)
+    view_probability(
+      rate_change < 0,
+      target = 0.50
+    )
   ) |>
   ffp_fit() |>
   ffp_opinion_pooling(confidence = 0.50)
 
 # A hawkish economist raises the probability of a rate hike
-# from 5\% to 15\%. He has 50\% confidence on this view:
+# from 5\% to 15\% and assigns the same confidence to this assessment.
+
 hawkish <- model |>
   ffp_view(
-    view_probability(rate_change > 0, target = 0.15)
+    view_probability(
+      rate_change > 0,
+      target = 0.15
+    )
   ) |>
   ffp_fit() |>
   ffp_opinion_pooling(confidence = 0.50)
 
-# Compare the impact of both views
+# Compare the impact of the two views.
 summary(dovish)
 summary(hawkish)
 
-# Both views redistribute the same probability mass.
+# Both views redistribute 10\% of the total probability mass
+# at full confidence and 5\% after opinion pooling.
+#
 # The hawkish view produces a larger KL divergence because
-# it triples the original probability of a rate hike.
+# increasing the probability of a rate hike from 5\% to 15\%
+# triples its original probability. By comparison, increasing
+# the probability of a rate cut from 40\% to 50\% represents
+# a relative increase of only 25\%.
 
-# Inspect how individual scenario probabilities have changed
+# Inspect how individual scenario probabilities have changed.
 ffp_probabilities(dovish)
 ffp_probabilities(hawkish)
+
+# At 50\% confidence, the posterior probability of a rate cut
+# under the dovish assessment is 45\%, while the posterior
+# probability of a rate hike under the hawkish assessment is 10\%.
+#
+# Halving confidence halves the probability mass reallocated,
+# while the reduction in relative entropy is nonlinear.
 }
 \seealso{
-\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ffp_probabilities]{ffp_probabilities()}}, \code{\link[=relative_entropy]{relative_entropy()}},
-\code{\link[=ffp_diagnostics]{ffp_diagnostics()}}
+\code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}}, \code{\link[=ffp_probabilities]{ffp_probabilities()}}, \code{\link[=ffp_ens]{ffp_ens()}},
+\code{\link[=ffp_diagnostics]{ffp_diagnostics()}} and \code{\link[=relative_entropy]{relative_entropy()}}.
 }

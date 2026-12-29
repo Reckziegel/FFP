@@ -136,7 +136,7 @@ ffp_probability(
 )
 
 # Inspect the two underlying inequality constraints.
-ffp_diagnostics(fit, level = "constraint")
+ffp_diagnostics(fit)
 
 # Estimate the 25th percentile.
 ffp_quantile(fit, asset, level = 0.25)
@@ -184,7 +184,7 @@ fit <- ffp_model(scenarios) |>
   ffp_fit()
 
 # Two quantile targets generate four inequality constraints.
-ffp_diagnostics(fit, level = "constraint")
+ffp_diagnostics(fit)
 
 # Evaluate the probability of adverse operating conditions.
 ffp_probability(

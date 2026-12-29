@@ -183,7 +183,7 @@ ffp_stats(fit_2)
 ffp_stats(fit_4)
 
 # Inspect the four underlying moment constraints.
-ffp_diagnostics(fit_4, level = "constraint")
+ffp_diagnostics(fit_4)
 
 # Evaluate the probability of losing at least USD 3 million.
 ffp_probability(
@@ -252,7 +252,7 @@ ffp_stats(fit) |>
 # Expected wind generation decreases from 30 to 25 MWh.
 
 # Two features and two moment orders generate four constraints.
-ffp_diagnostics(fit, level = "constraint")
+ffp_diagnostics(fit)
 
 # Evaluate the resulting net electricity demand.
 ffp_mean(

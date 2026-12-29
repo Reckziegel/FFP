@@ -16,10 +16,10 @@ make_ens_test_model <- function() {
 }
 
 
-make_ens_test_fit <- function() {
+make_ens_test_fit <- function(target = 0.25) {
   make_ens_test_model() |>
     ffp_view(
-      view_probability(oil == 0, target = 0.25)
+      view_probability(oil == 0, target = target)
     ) |>
     ffp_fit()
 }
@@ -551,7 +551,54 @@ test_that("the posterior ENS can exceed both component ENS values", {
 
 # Analytical benchmark ----------------------------------------------------
 
-test_that("the oil price example matches analytical ENS values", {
+test_that("the oil price example matches the analytical distributions at 50% confidence", {
+  fit <- make_ens_test_fit(target = 0.10)
+  pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
+  probabilities <- ffp_probabilities(pooled)
+  result <- ffp_ens(pooled)
+
+  expect_equal(probabilities$full_confidence, c(0.30, 0.10, 0.30, 0.30), tolerance = 1e-7)
+  expect_equal(probabilities$posterior, c(0.20, 0.40, 0.20, 0.20), tolerance = 1e-7)
+
+  expected <- c(
+    exp(-0.70 * log(0.70) - 0.30 * log(0.10)),
+    exp(-0.10 * log(0.10) - 0.90 * log(0.30)),
+    exp(-0.40 * log(0.40) - 0.60 * log(0.20))
+  )
+
+  expect_equal(result$ens, expected, tolerance = 1e-7)
+  expect_equal(result$scenario_share, expected / 4, tolerance = 1e-7)
+  expect_equal(result$ens_change, expected / expected[1] - 1, tolerance = 1e-7)
+})
+
+
+test_that("the oil price example reaches its maximum ENS at 75% confidence", {
+  fit <- make_ens_test_fit(target = 0.10)
+  pooled <- ffp_opinion_pooling(fit, confidence = 0.75)
+  result <- ffp_ens(pooled)
+
+  expect_equal(ffp_probabilities(pooled)$posterior, rep(0.25, 4), tolerance = 1e-7)
+  expect_equal(result$ens[3], 4, tolerance = 1e-7)
+  expect_equal(result$scenario_share[3], 1, tolerance = 1e-7)
+  expect_gt(result$ens[3], max(result$ens[1:2]))
+
+  path <- seq(0, 1, by = 0.05) |>
+    purrr::map(function(weight) {
+      ffp_opinion_pooling(fit, confidence = weight) |>
+        ffp_ens() |>
+        dplyr::mutate(confidence = weight)
+    }) |>
+    purrr::list_rbind() |>
+    dplyr::filter(distribution == "posterior")
+
+  peak <- which.max(path$ens)
+  expect_equal(path$confidence[peak], 0.75)
+  expect_true(all(diff(path$ens[seq_len(peak)]) > 0))
+  expect_true(all(diff(path$ens[peak:nrow(path)]) < 0))
+})
+
+
+test_that("a 25% target recovers the uniform full-confidence distribution", {
   pooled <- make_ens_test_pool(confidence = 0.50)
 
   result <- ffp_ens(pooled)
@@ -948,9 +995,8 @@ test_that("ffp_ens supports confidence sensitivity analysis", {
 
   confidence_levels <- seq(0, 1, by = 0.10)
 
-  path <- purrr::map_dfr(
-    confidence_levels,
-    function(confidence) {
+  path <- confidence_levels |>
+    purrr::map(function(confidence) {
       ffp_opinion_pooling(fit, confidence = confidence) |>
         ffp_ens() |>
         dplyr::filter(distribution == "posterior") |>
@@ -958,8 +1004,8 @@ test_that("ffp_ens supports confidence sensitivity analysis", {
           confidence = confidence,
           .before = 1
         )
-    }
-  )
+    }) |>
+    purrr::list_rbind()
 
   expect_identical(nrow(path), 11L)
 

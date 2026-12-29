@@ -168,7 +168,7 @@ ffp_correlation(fit, u, v)
 # The correlation increases from zero to approximately 0.5333.
 
 # Inspect the underlying marginal and cross-moment constraints.
-ffp_diagnostics(fit, level = "constraint")
+ffp_diagnostics(fit)
 
 
 # Example 2: Bank liquidity risk and simultaneous funding pressures

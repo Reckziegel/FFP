@@ -180,7 +180,7 @@ fit <- ffp_model(volatility) |>
 fit
 
 # Inspect the two inequality constraints
-ffp_diagnostics(fit, level = "constraint")
+ffp_diagnostics(fit)
 
 # Examine expected implied volatilities and their spreads
 # relative to at-the-money implied volatility

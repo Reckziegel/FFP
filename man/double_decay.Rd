@@ -9,7 +9,7 @@
 \alias{double_decay.xts}
 \alias{double_decay.tbl}
 \alias{double_decay.data.frame}
-\title{Flexible Probabilities using Partial Information}
+\title{Partial Information by Double Exponential Decay}
 \usage{
 double_decay(x, slow, fast)
 
@@ -28,40 +28,121 @@ double_decay(x, slow, fast)
 \method{double_decay}{data.frame}(x, slow, fast)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{A numeric vector, matrix, time series or data frame containing
+scenario observations ordered from oldest to newest.}
 
-\item{slow}{A \code{double} with the long half-life (slow decay) for the correlation
-matrix.}
+\item{slow}{A positive numeric scalar specifying the exponential
+decay rate used to estimate the correlation matrix.}
 
-\item{fast}{A \code{double} with the short-life (high decay) for the volatility.}
+\item{fast}{A positive numeric scalar specifying the exponential
+decay rate used to estimate individual volatilities.}
 }
 \value{
-A numerical vector of class \code{ffp} with the new
-probabilities distribution.
+An object of class \code{ffp} containing the scenario probabilities.
 }
 \description{
-Match different decay-factors on the covariance matrix.
+Compute scenario probabilities consistent with a covariance matrix
+estimated using different exponential decay rates for correlations
+and volatilities.
 }
+\details{
+Double exponential decay allows correlations and volatilities to
+be estimated using different weighting horizons.
+
+The methodology typically uses a longer half-life for correlations
+and a shorter half-life for volatilities. This allows volatility
+estimates to respond more rapidly to changing market conditions
+while maintaining a more stable correlation structure.
+
+The arguments \code{slow} and \code{fast} represent exponential decay rates.
+Their corresponding half-lives are:
+
+\deqn{
+  h_{\mathrm{slow}} = \frac{\log 2}{\lambda_{\mathrm{slow}}}
+}
+
+\deqn{
+  h_{\mathrm{fast}} = \frac{\log 2}{\lambda_{\mathrm{fast}}}
+}
+
+Correlations and volatilities are estimated from exponentially
+weighted second raw moments under a zero-mean assumption.
+
+Let \eqn{\boldsymbol{R}_{\mathrm{slow}}} denote the correlation
+matrix estimated using the slow decay rate and
+\eqn{\boldsymbol{D}_{\mathrm{fast}}} the diagonal matrix of
+volatilities estimated using the fast decay rate. The target
+covariance matrix is:
+
+\deqn{
+  \boldsymbol{\Sigma}
+  =
+  \boldsymbol{D}_{\mathrm{fast}}
+  \boldsymbol{R}_{\mathrm{slow}}
+  \boldsymbol{D}_{\mathrm{fast}}
+}
+
+Entropy Pooling then computes the scenario probabilities that
+minimize relative entropy with respect to a uniform prior,
+subject to zero-mean constraints and the target covariance matrix. The
+resulting moment constraints must be jointly feasible given
+the available scenarios.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+This function is retained for backward compatibility.
+For new applications, consider the model-based workflow using
+\code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=ffp_view]{ffp_view()}} and \code{\link[=ffp_fit]{ffp_fit()}}.
+
+Use \code{\link[=prior_exp_decay]{prior_exp_decay()}} to construct exponentially weighted
+probability distributions and \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}}
+and \code{\link[=view_covariance]{view_covariance()}} to specify moment constraints.
+}
+
 \examples{
-\donttest{
-  library(ggplot2)
+library(ggplot2)
 
-  slow <- 0.0055
-  fast <- 0.0166
-  ret <- diff(log(EuStockMarkets[ , 3:4]))
+# Consider daily log returns on the French and British
+# equity markets.
+returns <- diff(log(EuStockMarkets[, c("CAC", "FTSE")]))
 
-  dd <- double_decay(ret, slow, fast)
-  dd
+# Use a six-month half-life for correlations and a
+# two-month half-life for individual volatilities.
+slow <- log(2) / 126
+fast <- log(2) / 42
 
-  autoplot(dd) +
-    scale_color_viridis_c()
-}
+p <- double_decay(
+  x = returns,
+  slow = slow,
+  fast = fast
+)
+
+autoplot(p) +
+  labs(
+    title = "Double exponential decay",
+    subtitle = "Correlation and volatility half-lives of 126 and 42 days"
+  ) +
+  theme_ffp() +
+  scale_colour_ffp_gradient()
+
+empirical_stats(returns, p)
 }
 \references{
-De Santis, G., R. Litterman, A. Vesval, and K. Winkelmann, 2003,
-Covariance matrix estimation, Modern investment management: an equilibrium
-approach, Wiley.
+De Santis, G., Litterman, R., Vesval, A. and Winkelmann, K. (2003).
+Covariance matrix estimation.
+In \emph{Modern Investment Management: An Equilibrium Approach}.
+Wiley.
 }
 \seealso{
-\code{\link{kernel_entropy}} \code{\link{half_life}}
+\code{\link[=prior_exp_decay]{prior_exp_decay()}} for exponential decay prior specifications.
+
+\code{\link[=half_life]{half_life()}} for working with exponential decay parameters.
+
+\code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}} and \code{\link[=view_covariance]{view_covariance()}} for
+specifying moment constraints.
+
+\code{\link[=kernel_entropy]{kernel_entropy()}} for entropy-based moment matching.
 }

@@ -21,16 +21,36 @@ The effective number of scenarios is defined as the exponential of the
 Shannon entropy:
 
 \deqn{
-ENS = \exp\left(-\sum_t p_t \log p_t\right).
+ENS = \exp\left(-\sum_t p_t \log p_t\right)
 }
 
 Probabilities equal to zero make no contribution to the entropy, following
 the convention \eqn{0 \log(0) = 0}.
 }
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+This function is retained for backward compatibility.
+For new applications, use \code{\link[=ffp_ens]{ffp_ens()}} to evaluate the effective
+number of scenarios directly from a flexible probability model,
+fitted result or opinion pool.
+}
+
 \examples{
-p <- as_ffp(rep(0.01, 100))
+# Legacy API
+p <- as_ffp(c(0.2, 0.3, 0.5))
+
 ens(p)
 
-p <- as_ffp(c(0.5, 0.5, 0))
-ens(p)
+# Modern API
+scenarios <- data.frame(
+  equity = c(-0.05, 0.00, 0.04)
+)
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_custom(c(0.2, 0.3, 0.5)))
+
+ffp_ens(model)
 }

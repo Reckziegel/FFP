@@ -28,42 +28,151 @@ exp_decay(x, lambda)
 \method{exp_decay}{tbl}(x, lambda)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{A numeric vector, matrix, time series or data frame containing
+scenario observations ordered from oldest to newest.}
 
-\item{lambda}{A \code{double} for the decay parameter.}
+\item{lambda}{A positive numeric scalar controlling the rate of
+exponential decay. Larger values assign relatively greater
+probability to recent observations.}
 }
 \value{
-A numerical vector of class \code{ffp} with the new
-probabilities distribution.
+An object of class \code{ffp} containing the scenario probabilities.
 }
 \description{
-Exponential smoothing twists probabilities by giving relatively more weight
-to recent observations at an exponential rate.
+Assign exponentially decreasing probabilities to historical scenarios,
+giving greater importance to recent observations.
 }
 \details{
-The half-life is linked with the lambda parameter as follows:
-\itemize{
-\item \code{HL = log(2) / lambda}.
+Consider \eqn{N} scenarios ordered from oldest to newest. The
+probability assigned to scenario \eqn{i} is:
+
+\deqn{
+  p_i =
+  \frac{
+    \exp\left[-\lambda(N-i)\right]
+  }{
+    \sum_{j=1}^{N}
+    \exp\left[-\lambda(N-j)\right]
+  }
 }
 
-For example: log(2) / 0.0166 is approximately 42. So, a parameter \code{lambda} of 0.0166
-can be associated with a half-life of two-months (21 * 2).
+The decay parameter \eqn{\lambda} determines how quickly the
+importance of historical observations decreases with age.
+
+The half-life \eqn{h} represents the number of observations required
+for the relative weight of a scenario to decrease by half:
+
+\deqn{
+  h = \frac{\log 2}{\lambda}
 }
+
+Equivalently, a desired half-life can be converted into a decay
+parameter using:
+
+\deqn{
+  \lambda = \frac{\log 2}{h}
+}
+
+For example, with daily financial observations, a half-life of
+42 observations corresponds to approximately two trading months,
+while a half-life of 252 observations corresponds to approximately
+one trading year.
+
+Shorter half-lives concentrate probability on recent scenarios.
+Longer half-lives distribute probability more evenly across the
+available history.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+This function is retained for backward compatibility.
+For new applications, use \code{\link[=prior_exp_decay]{prior_exp_decay()}} together with
+\code{\link[=ffp_model]{ffp_model()}} and \code{\link[=ffp_prior]{ffp_prior()}}.
+
+The modern API accepts the half-life directly, eliminating the
+need to convert the desired weighting horizon into a decay parameter.
+}
+
 \examples{
 library(ggplot2)
 
-# long half_life
-long_hl <- exp_decay(EuStockMarkets, 0.001)
-long_hl
-autoplot(long_hl) +
-  scale_color_viridis_c()
+# Consider daily log returns on four European equity indices,
+# ordered from oldest to newest.
 
-# short half_life
-short_hl <- exp_decay(EuStockMarkets, 0.015)
-short_hl
-autoplot(short_hl) +
-  scale_color_viridis_c()
+scenarios <- EuStockMarkets |>
+  log() |>
+  diff() |>
+  as.matrix() |>
+  as.data.frame()
+
+# Compare two weighting horizons commonly used in financial
+# applications: two trading months and one trading year.
+
+# Legacy API ----------------------------------------------------------
+
+# A short half-life emphasizes recent market conditions.
+short_decay <- exp_decay(
+  x = scenarios,
+  lambda = log(2) / 42
+)
+
+autoplot(short_decay) +
+  labs(
+    title = "Exponential decay",
+    subtitle = "Half-life of 42 trading days"
+  ) +
+  theme_ffp() +
+  scale_colour_ffp_gradient()
+
+# A longer half-life preserves more information from older scenarios.
+long_decay <- exp_decay(
+  x = scenarios,
+  lambda = log(2) / 252
+)
+
+autoplot(long_decay) +
+  labs(
+    title = "Exponential decay",
+    subtitle = "Half-life of 252 trading days"
+  ) +
+  theme_ffp() +
+  scale_colour_ffp_gradient()
+
+# Modern API ----------------------------------------------------------
+
+model <- ffp_model(scenarios)
+
+# Specify the weighting horizons directly in observations.
+short_model <- model |>
+  ffp_prior(prior_exp_decay(half_life = 42))
+
+long_model <- model |>
+  ffp_prior(prior_exp_decay(half_life = 252))
+
+ffp_probabilities(short_model)
+
+ffp_plot_probabilities(short_model) +
+  theme_ffp()
+
+ffp_probabilities(long_model)
+
+ffp_plot_probabilities(long_model) +
+  theme_ffp()
+
+# Examine how the weighting horizon affects the effective
+# number of scenarios.
+ffp_ens(short_model)
+ffp_ens(long_model)
 }
 \seealso{
-\code{\link{crisp}} \code{\link{kernel_normal}} \code{\link{half_life}}
+\code{\link[=prior_exp_decay]{prior_exp_decay()}} for the corresponding prior specification.
+
+\code{\link[=half_life]{half_life()}} for working with exponential decay parameters.
+
+\code{\link[=crisp]{crisp()}} and \code{\link[=kernel_normal]{kernel_normal()}} for alternative probability
+specifications.
+
+\code{\link[=ffp_ens]{ffp_ens()}} for assessing the concentration of scenario probabilities.
 }

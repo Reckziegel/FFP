@@ -9,7 +9,7 @@
 \alias{crisp.xts}
 \alias{crisp.data.frame}
 \alias{crisp.tbl_df}
-\title{Full Information by Market Conditioning}
+\title{Full Information by Crisp Conditioning}
 \usage{
 crisp(x, lgl)
 
@@ -28,29 +28,97 @@ crisp(x, lgl)
 \method{crisp}{tbl_df}(x, lgl)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{A numeric vector, matrix, time series or data frame containing
+scenario observations.}
 
-\item{lgl}{A \code{logical} vector with TRUE's and FALSE's indicating which scenarios should considered.}
+\item{lgl}{A logical vector with one element per scenario. Scenarios
+associated with \code{TRUE} receive equal positive probabilities, while
+those associated with \code{FALSE} receive zero probability.}
 }
 \value{
-A numerical vector of class \code{ffp} with the new
-probabilities distribution.
+An object of class \code{ffp} containing the scenario probabilities.
 }
 \description{
-Give full weight to occurrences that satisfies a logical condition.
+Assign equal probabilities to scenarios satisfying a logical condition
+and zero probability to all remaining scenarios.
 }
+\details{
+Crisp conditioning restricts the probability distribution to a subset
+of scenarios satisfying a specified condition.
+
+Let \eqn{A} denote the set of selected scenarios. The probability
+assigned to scenario \eqn{i} is:
+
+\deqn{
+  p_i =
+  \frac{\mathbf{1}_{\{i \in A\}}}{|A|}
+}
+
+where \eqn{|A|} is the number of scenarios satisfying the condition.
+
+The conditioning vector must contain no missing values and at least
+one scenario must satisfy the condition.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+This function is retained for backward compatibility.
+For new applications, use \code{\link[=prior_crisp]{prior_crisp()}} together with \code{\link[=ffp_model]{ffp_model()}}
+and \code{\link[=ffp_prior]{ffp_prior()}} to specify conditioning rules directly in terms
+of the scenario variables.
+}
+
 \examples{
 library(ggplot2)
-# invariance (stationarity)
-ret <- diff(log(EuStockMarkets))
 
-# full weight on scenarios where CAC returns were above 2\%
-market_condition <- crisp(x = ret, ret[ , 3] > 0.02)
+# Consider daily log returns on four European equity indices.
+
+scenarios <- EuStockMarkets |>
+  log() |>
+  diff() |>
+  as.matrix() |>
+  as.data.frame()
+
+# Focus on scenarios in which the French equity market
+# experienced a daily log return above 2\%.
+
+# Legacy API ----------------------------------------------------------
+
+market_condition <- crisp(
+  x = scenarios,
+  lgl = scenarios$CAC > 0.02
+)
+
 market_condition
 
+# Each selected scenario receives the same probability.
+# All remaining scenarios receive zero probability.
+
 autoplot(market_condition) +
-  scale_color_viridis_c()
+  theme_ffp() +
+  scale_colour_ffp_gradient()
+
+# Modern API ----------------------------------------------------------
+
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_crisp(CAC > 0.02))
+
+ffp_probabilities(model)
+
+ffp_plot_probabilities(model) +
+  theme_ffp()
+
+# The conditioning rule selects 68 out of 1,859 scenarios.
+# Each selected scenario receives approximately 1.47\% probability.
+ffp_ens(model)
 }
 \seealso{
-\code{\link{exp_decay}} \code{\link{kernel_normal}}
+\code{\link[=prior_crisp]{prior_crisp()}} for the corresponding prior specification.
+
+\code{\link[=exp_decay]{exp_decay()}} and \code{\link[=kernel_normal]{kernel_normal()}} for alternative probability
+specifications.
+
+\code{\link[=ffp_probabilities]{ffp_probabilities()}} for extracting individual scenario probabilities.
 }

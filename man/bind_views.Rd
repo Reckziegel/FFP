@@ -83,10 +83,9 @@ representation:
   ffp_fit()
 }\if{html}{\out{</div>}}
 
-The constraint matrices are compiled internally by \code{\link[=ffp_fit]{ffp_fit()}}. When the
-mathematical representation itself needs to be inspected,
-\code{\link[=ffp_diagnostics]{ffp_diagnostics()}} exposes both view-level and constraint-level
-diagnostics.
+The constraint matrices are compiled internally by \code{\link[=ffp_fit]{ffp_fit()}}.
+Use \code{\link[=ffp_diagnostics]{ffp_diagnostics()}} to evaluate individual constraints and
+identify their originating views.
 }
 
 \examples{

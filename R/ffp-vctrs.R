@@ -1,44 +1,83 @@
 #' Manipulate the `ffp` Class
 #'
-#' Helpers and constructors for flexible probabilities.
+#' Create, validate and inspect flexible probability vectors.
 #'
-#' An `ffp` object represents a complete probability distribution. Values must
-#' be non-negative and sum to one.
+#' An `ffp` object represents a complete probability distribution.
+#' Its elements must be non-negative and sum to one.
 #'
-#' Operations that cannot guarantee preservation of the probability invariant
-#' either return a plain `double` or are explicitly rejected.
+#' Operations that cannot guarantee preservation of these properties
+#' either return a plain `double` vector or are explicitly rejected.
 #'
-#' @param x
-#' \itemize{
-#'   \item For `ffp()`: A numeric vector representing a probability
-#'     distribution. Values must be non-negative and sum to 1
-#'     (with tolerance 0.001).
-#'   \item For `is_ffp()`: An object to be tested.
-#'   \item For `as_ffp()`: An object to convert to `ffp`.
-#' }
-#' @param ... Additional attributes passed to `new_ffp()`.
-#'
-#' @return
-#' \itemize{
-#'   \item `ffp()` and `as_ffp()` return an S3 vector of class `ffp`.
-#'   \item `is_ffp()` returns a logical value.
-#' }
+#' @param x For `ffp()`, a numeric vector representing a probability
+#'   distribution. For `as_ffp()`, an object to convert to an `ffp`
+#'   vector. For `is_ffp()`, an object whose class should be tested.
+#' @param ... Additional attributes passed to the internal constructor.
 #'
 #' @details
-#' Validation levels:
+#' The constructors use different numerical tolerances when validating
+#' the sum of the supplied probabilities:
 #'
-#' - `ffp()`: practical validation with tolerance `0.001`.
-#' - `as_ffp()`: strict validation using approximately machine precision.
+#' * `ffp()` uses a tolerance of `0.001`.
+#' * `as_ffp()` uses a tolerance of `sqrt(.Machine$double.eps)` when
+#'   converting numeric vectors.
+#'
+#' After successful validation, the supplied numeric probabilities
+#' are normalized to sum to one.
+#'
+#' `is_ffp()` checks whether an object inherits from the `ffp` class
+#' without performing additional numerical validation.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`
+#'
+#' The vector-based workflow is retained for backward compatibility.
+#' For new applications, use [ffp_model()] together with [ffp_prior()]
+#' and [prior_custom()] to associate user-supplied probabilities with
+#' scenario data.
+#'
+#' Use [ffp_probabilities()] to extract the resulting scenario
+#' probabilities.
+#'
+#' @return
+#' * `ffp()` and `as_ffp()` return an S3 vector of class `ffp`.
+#' * `is_ffp()` returns a single logical value.
+#'
+#' @seealso
+#' [ffp_model()], [ffp_prior()], [prior_custom()] and
+#' [ffp_probabilities()].
 #'
 #' @export
 #'
 #' @examples
-#' set.seed(123)
-#' p <- runif(5)
-#' p <- p / sum(p)
+#' # Consider three scenarios representing a decline, an unchanged
+#' # market and an increase in equity prices.
+#'
+#' p <- c(0.20, 0.30, 0.50)
+#'
+#' # Legacy API ----------------------------------------------------------
+#'
+#' probabilities <- ffp(p)
+#'
+#' probabilities
 #'
 #' is_ffp(p)
+#' is_ffp(probabilities)
+#'
+#' # Convert a numeric vector using stricter numerical validation.
 #' as_ffp(p)
+#'
+#' # Modern API ----------------------------------------------------------
+#'
+#' scenarios <- data.frame(
+#'   equity = c(-0.05, 0.00, 0.04)
+#' )
+#'
+#' # Associate the same probabilities with the underlying scenarios.
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_custom(p))
+#'
+#' ffp_probabilities(model)
 ffp <- function(x = double(), ...) {
   x <- vctrs::vec_cast(x, double())
   validate_probabilities(x, tolerance = 0.001)

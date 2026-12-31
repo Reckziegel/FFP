@@ -28,31 +28,111 @@ empirical_stats(x, p, level = 0.01)
 \method{empirical_stats}{tbl_df}(x, p, level = 0.01)
 }
 \arguments{
-\item{x}{A numeric vector, matrix, time series, or data frame of scenarios.}
+\item{x}{A numeric vector, matrix, time series or data frame containing
+scenario observations.}
 
-\item{p}{An \code{ffp} object with one probability per scenario.}
+\item{p}{An object of class \code{ffp} containing one probability per
+scenario.}
 
-\item{level}{A single number strictly between 0 and 1. This is the
-lower-tail probability, equivalent to \code{tail_prob} in \code{\link[=ffp_risk]{ffp_risk()}}.}
+\item{level}{A single number strictly between zero and one specifying
+the lower-tail probability. Equivalent to \code{tail_prob} in
+\code{\link[=ffp_risk]{ffp_risk()}}. Defaults to \code{0.01}.}
 }
 \value{
 A tibble with one row per variable and seven columns:
-\code{variable}, \code{mean}, \code{sd}, \code{skewness}, \code{excess_kurtosis}, \code{value_at_risk},
-and \code{expected_shortfall}.
+\itemize{
+\item \code{variable}: variable name.
+\item \code{mean}: probability-weighted mean.
+\item \code{sd}: probability-weighted standard deviation.
+\item \code{skewness}: standardized third central moment.
+\item \code{excess_kurtosis}: standardized fourth central moment minus three.
+\item \code{value_at_risk}: Value at Risk using the loss convention.
+\item \code{expected_shortfall}: Expected Shortfall using the loss convention.
+}
 }
 \description{
-Compute weighted moments and lower-tail risk measures for each variable.
+Compute probability-weighted descriptive statistics and lower-tail
+risk measures for each scenario variable.
 }
 \details{
-As in \code{\link[=ffp_stats]{ffp_stats()}}, \code{excess_kurtosis} is zero for a normal distribution.
+Descriptive statistics follow the same mathematical definitions
+as \code{\link[=ffp_stats]{ffp_stats()}}. Excess kurtosis is zero for a normal distribution.
 For a distribution concentrated at a single value, skewness and
 excess kurtosis are undefined and reported as \code{NA_real_}.
 
-Value at Risk and Expected Shortfall follow the loss convention of
-\code{\link[=ffp_risk]{ffp_risk()}}. Expected Shortfall uses exactly the requested tail mass.
+Value at Risk and Expected Shortfall follow the loss convention
+of \code{\link[=ffp_risk]{ffp_risk()}}. Expected Shortfall uses exactly the requested
+tail probability, including fractional probability mass at the
+quantile boundary when necessary.
 }
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+This function is retained for backward compatibility.
+For new applications, use \code{\link[=ffp_stats]{ffp_stats()}} to compute descriptive
+statistics and \code{\link[=ffp_risk]{ffp_risk()}} to evaluate lower-tail risk measures.
+
+Both functions can also operate directly on fitted flexible
+probability models and opinion pools, facilitating comparisons
+across probability distributions.
+}
+
 \examples{
-ret <- diff(log(EuStockMarkets))
-p <- exp_decay(ret, lambda = 0.015)
-empirical_stats(ret, p, level = 0.05)
+# Consider daily log returns on four European equity indices.
+returns <- EuStockMarkets |>
+  log() |>
+  diff() |>
+  as.matrix() |>
+  as.data.frame()
+
+# Give greater importance to recent market observations using
+# a half-life of approximately two trading months.
+
+# Legacy API ----------------------------------------------------------
+
+p <- exp_decay(x = returns, lambda = log(2) / 42)
+
+empirical_stats(returns, p, level = 0.05)
+
+# Modern API ----------------------------------------------------------
+
+model <- ffp_model(returns) |>
+  ffp_prior(prior_exp_decay(half_life = 42))
+
+probabilities <- ffp_probabilities(model)
+
+# Evaluate descriptive statistics.
+
+stats <- ffp_stats(
+  returns,
+  p = probabilities$prior
+)
+stats
+
+# Evaluate risk measures for the worst 5\% of outcomes.
+risk <- ffp_risk(
+  returns,
+  p = probabilities$prior,
+  tail_prob = 0.05
+)
+risk
+
+# Combine both results to reproduce the legacy output.
+dplyr::left_join(
+  tibble::as_tibble(stats),
+  tibble::as_tibble(risk),
+  by = "variable"
+)
+}
+\seealso{
+\code{\link[=ffp_stats]{ffp_stats()}} for probability-weighted descriptive statistics.
+
+\code{\link[=ffp_risk]{ffp_risk()}} for probability-weighted lower-tail risk measures.
+
+\code{\link[=ffp_model]{ffp_model()}} and \code{\link[=ffp_prior]{ffp_prior()}} for associating probabilities with
+scenario data.
+
+\code{\link[=ffp_probabilities]{ffp_probabilities()}} for extracting scenario probabilities.
 }

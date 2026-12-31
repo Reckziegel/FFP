@@ -1,30 +1,107 @@
 #' Summary Statistics for Empirical Distributions
 #'
-#' Compute weighted moments and lower-tail risk measures for each variable.
+#' Compute probability-weighted descriptive statistics and lower-tail
+#' risk measures for each scenario variable.
 #'
-#' @param x A numeric vector, matrix, time series, or data frame of scenarios.
-#' @param p An `ffp` object with one probability per scenario.
-#' @param level A single number strictly between 0 and 1. This is the
-#'   lower-tail probability, equivalent to `tail_prob` in [ffp_risk()].
+#' @param x A numeric vector, matrix, time series or data frame containing
+#'   scenario observations.
+#' @param p An object of class `ffp` containing one probability per
+#'   scenario.
+#' @param level A single number strictly between zero and one specifying
+#'   the lower-tail probability. Equivalent to `tail_prob` in
+#'   [ffp_risk()]. Defaults to `0.01`.
 #'
 #' @details
-#' As in [ffp_stats()], `excess_kurtosis` is zero for a normal distribution.
+#' Descriptive statistics follow the same mathematical definitions
+#' as [ffp_stats()]. Excess kurtosis is zero for a normal distribution.
 #' For a distribution concentrated at a single value, skewness and
 #' excess kurtosis are undefined and reported as `NA_real_`.
 #'
-#' Value at Risk and Expected Shortfall follow the loss convention of
-#' [ffp_risk()]. Expected Shortfall uses exactly the requested tail mass.
+#' Value at Risk and Expected Shortfall follow the loss convention
+#' of [ffp_risk()]. Expected Shortfall uses exactly the requested
+#' tail probability, including fractional probability mass at the
+#' quantile boundary when necessary.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`
+#'
+#' This function is retained for backward compatibility.
+#' For new applications, use [ffp_stats()] to compute descriptive
+#' statistics and [ffp_risk()] to evaluate lower-tail risk measures.
+#'
+#' Both functions can also operate directly on fitted flexible
+#' probability models and opinion pools, facilitating comparisons
+#' across probability distributions.
 #'
 #' @return A tibble with one row per variable and seven columns:
-#'   `variable`, `mean`, `sd`, `skewness`, `excess_kurtosis`, `value_at_risk`,
-#'   and `expected_shortfall`.
+#'
+#' * `variable`: variable name.
+#' * `mean`: probability-weighted mean.
+#' * `sd`: probability-weighted standard deviation.
+#' * `skewness`: standardized third central moment.
+#' * `excess_kurtosis`: standardized fourth central moment minus three.
+#' * `value_at_risk`: Value at Risk using the loss convention.
+#' * `expected_shortfall`: Expected Shortfall using the loss convention.
+#'
+#' @seealso
+#' [ffp_stats()] for probability-weighted descriptive statistics.
+#'
+#' [ffp_risk()] for probability-weighted lower-tail risk measures.
+#'
+#' [ffp_model()] and [ffp_prior()] for associating probabilities with
+#' scenario data.
+#'
+#' [ffp_probabilities()] for extracting scenario probabilities.
 #'
 #' @export
 #'
 #' @examples
-#' ret <- diff(log(EuStockMarkets))
-#' p <- exp_decay(ret, lambda = 0.015)
-#' empirical_stats(ret, p, level = 0.05)
+#' # Consider daily log returns on four European equity indices.
+#' returns <- EuStockMarkets |>
+#'   log() |>
+#'   diff() |>
+#'   as.matrix() |>
+#'   as.data.frame()
+#'
+#' # Give greater importance to recent market observations using
+#' # a half-life of approximately two trading months.
+#'
+#' # Legacy API ----------------------------------------------------------
+#'
+#' p <- exp_decay(x = returns, lambda = log(2) / 42)
+#'
+#' empirical_stats(returns, p, level = 0.05)
+#'
+#' # Modern API ----------------------------------------------------------
+#'
+#' model <- ffp_model(returns) |>
+#'   ffp_prior(prior_exp_decay(half_life = 42))
+#'
+#' probabilities <- ffp_probabilities(model)
+#'
+#' # Evaluate descriptive statistics.
+#'
+#' stats <- ffp_stats(
+#'   returns,
+#'   p = probabilities$prior
+#' )
+#' stats
+#'
+#' # Evaluate risk measures for the worst 5% of outcomes.
+#' risk <- ffp_risk(
+#'   returns,
+#'   p = probabilities$prior,
+#'   tail_prob = 0.05
+#' )
+#' risk
+#'
+#' # Combine both results to reproduce the legacy output.
+#' dplyr::left_join(
+#'   tibble::as_tibble(stats),
+#'   tibble::as_tibble(risk),
+#'   by = "variable"
+#' )
 empirical_stats <- function(x, p, level = 0.01) {
   UseMethod("empirical_stats", x)
 }

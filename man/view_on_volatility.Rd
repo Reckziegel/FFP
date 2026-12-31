@@ -64,9 +64,9 @@ E_{\tilde p}[X_k^2]
 E_{\tilde p}[X_k]^2,
 }
 
-the conventional posterior volatility equals the supplied target exactly
-only when the posterior mean coincides with the reference mean used in the
-second-moment constraint.
+the conventional posterior volatility equals the supplied target
+when the squared posterior mean equals the squared reference mean
+used in the second-moment constraint.
 }
 \section{Lifecycle}{
 

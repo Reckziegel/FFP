@@ -1,7 +1,5 @@
 ---
 title: "Getting Started with Fully Flexible Probabilities"
-author: "Bernardo Reckziegel"
-date: "`r Sys.Date()`"
 output:
   rmarkdown::html_vignette:
     toc: true
@@ -12,457 +10,2536 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r, include=FALSE}
+```{r setup, include = FALSE}
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
-  message = FALSE,
-  warning = FALSE
+  fig.width = 7,
+  fig.height = 4.5,
+  fig.align = "center"
 )
-```
 
-```{r setup}
 library(ffp)
 ```
 
-## Fully Flexible Probabilities in one idea
+# An investment problem
 
-Portfolio managers and risk analysts are constantly asked to make decisions about distributions they cannot observe directly.
+Consider an investor managing a portfolio allocated 60% to equities and
+40% to government bonds.
 
-What should expected returns look like if the investment outlook changes? How much risk should be assigned to a portfolio if volatility increases? How should a signal affect the distribution of a systematic strategy?
+Part of the rationale for holding government bonds is their potential
+to cushion equity losses during periods of economic downturn. When
+growth expectations deteriorate and interest rates decline, government
+bonds may appreciate even as equity markets fall.
 
-These questions arise naturally in asset management, trading desks and other institutions where decisions are made under uncertainty. As new information becomes available, market participants may wish to revise their expectations without entirely abandoning their existing models.
+But what happens when financial distress coincides with persistently
+high inflation?
 
-Entropy Pooling offers a natural way to do this. We begin with a prior distribution that represents the available scenarios and their probabilities. New information is then expressed as views on selected features of the distribution. The posterior probabilities are chosen to satisfy these views while keeping the resulting distribution as close as possible to the prior.[^1]
+Under these circumstances, monetary authorities may have less room to
+reduce interest rates. Equity and bond markets may experience losses
+simultaneously, weakening the diversification benefits on which the
+portfolio relies.
 
-[^1]: Closeness is measured by relative entropy.
+Suppose the investor has become increasingly concerned about two
+developments.
 
-Let $q = (q_1, \ldots, q_T)$ denote the prior probabilities and $p = (p_1, \ldots, p_T)$ the posterior probabilities. If $\mathcal{V}$ denotes the set of distributions consistent with the views, the full-confidence posterior is:
+- Corporate credit spreads are more likely to widen substantially over
+  the coming year.
+- If credit conditions deteriorate, inflation is more likely to remain
+  elevated than the current market outlook suggests.
 
-$$
-p^\star
-=
-\arg\min_{p \in \mathcal{V}}
-\sum_{t=1}^{T}
-p_t
-\log\left(\frac{p_t}{q_t}\right)
-$$
+How should these beliefs affect the expected return and risk of the
+portfolio?
 
-subject to:
+The investor may find it relatively straightforward to express an
+opinion about credit conditions or inflation. Translating those opinions
+into a coherent set of expected returns, volatilities, correlations,
+and downside risk estimates is considerably more difficult.
 
-$$
-\sum_{t=1}^{T} p_t = 1,
-\qquad
-p_t \geq 0
-$$
+Fully Flexible Probabilities provide a framework for addressing this
+problem.
 
-The optimization therefore changes only what is necessary to incorporate the new information. The scenarios themselves are not modified. Instead, their probabilities are adjusted so that the resulting distribution reflects the views while preserving as much as possible the prior structure.
+# Fully Flexible Probabilities
 
-This is what makes Fully Flexible Probabilities useful in practice. A view can refer to expected returns, event probabilities, quantiles, volatilities, correlations, rankings or other features of the distribution.
+A probability distribution can be represented by a collection of
+scenarios and the probability associated with each scenario.
 
-These ideas have been used in applications ranging from portfolio allocation, scenario analysis and stress testing (Meucci, 2008, 2010). Its factor-based formulation has also been applied to portfolio construction and systematic trading (Meucci, Ardia and Colasante, 2014).
+Each scenario describes a possible state of the world. It may contain
+asset returns, interest rates, credit spreads, inflation, economic
+indicators, or any other quantities relevant to the analysis.
 
-In this vignette, we will use a simple joint distribution to make this workflow explicit. We will start from a prior distribution, introduce two different views, inspect how the scenario probabilities change, add partial confidence and finally use the posterior distribution to estimate the necessary inputs for a portfolio optimization problem.
+Together, these values describe a **joint scenario**.
 
-## A joint distribution of economic scenarios
+For example, a scenario might describe a year in which equities lose
+15%, government bonds return 6%, inflation reaches 2%, and corporate
+credit spreads widen to 400 basis points.
 
-To make these ideas concrete, we begin with 1000 simulated joint scenarios for equity, bonds and inflation. The example is intentionally simple: our objective is not to construct a realistic macroeconomic model, but to make it easy to see how information about one part of a joint distribution can change the probability assigned to entire dataset:
+Another scenario might describe equally severe credit conditions
+accompanied by higher inflation and losses in both asset classes.
 
-```{r simulate}
+The probability assigned to each of these scenarios determines how
+much it contributes to the investor's assessment of portfolio risk
+and return.
+
+Fully Flexible Probabilities (FFP) allow these probabilities to vary
+across scenarios. Recent observations can receive greater weight,
+particular economic regimes can become more relevant, and investor
+beliefs can be incorporated into an existing distribution.
+
+One way to incorporate such beliefs is through **Entropy Pooling**
+(Meucci, 2008).
+
+Starting from an initial probability distribution, referred to as the
+*prior*, Entropy Pooling finds a new probability distribution that
+satisfies the investor's views while minimizing the relative entropy
+with respect to the prior.
+
+The resulting distribution is referred to as the *full-confidence
+posterior*.
+
+Throughout this process, the scenario values remain unchanged. What
+changes is the probability assigned to each joint state of the world.
+
+This distinction has an important consequence for investment
+applications. An investor can express a view about credit spreads or
+inflation and allow the resulting distribution to determine its
+implications for equity returns, bond returns, and portfolio risk.
+
+In this vignette, we will construct a joint distribution of financial
+and economic scenarios, incorporate two views about credit conditions
+and inflation, and examine their implications for a balanced portfolio.
+
+Along the way, we will explore how probabilities change, how strongly
+the posterior depends on particular scenarios, and how investors can
+incorporate partial confidence in their views.
+
+# A joint distribution of economic scenarios
+
+We begin by constructing 5,000 simulated scenarios describing possible
+economic conditions over a one-year investment horizon.
+
+Each scenario contains four variables.
+
+| Variable | Description | Unit |
+|:---------|:------------|:-----|
+| `stocks` | Equity total return | Decimal return |
+| `bonds` | Government bond total return | Decimal return |
+| `inflation` | Annual inflation rate | Decimal rate |
+| `credit_spread` | Corporate credit spread at the end of the year | Basis points |
+
+The first two variables represent the investable assets in our
+portfolio. The remaining variables describe the economic environment
+in which these assets perform.
+
+We introduce three common sources of uncertainty: economic growth,
+inflation, and credit conditions.
+
+Stronger economic growth tends to support equity returns and compress
+credit spreads. Unexpected inflation puts pressure on both equity and
+government bond prices. Deteriorating credit conditions widen spreads
+and negatively affect equity markets.
+
+Each asset is also exposed to its own source of uncertainty.
+
+```{r scenarios}
 set.seed(123)
 
-n_scenarios <- 1000
+n_scenarios <- 5000L
 
-growth_shock    <- rnorm(n_scenarios)
+growth_shock <- rnorm(n_scenarios)
 inflation_shock <- rnorm(n_scenarios)
-market_shock    <- rnorm(n_scenarios)
+credit_shock <- rnorm(n_scenarios)
 
 scenarios <- tibble::tibble(
-  equity    = 0.006 + 0.030 * growth_shock - 0.010 * inflation_shock + 0.025 * market_shock,
-  bonds     = 0.002 - 0.006 * growth_shock - 0.012 * inflation_shock + 0.008 * market_shock,
-  inflation = 0.025 + 0.006 * growth_shock + 0.008 * inflation_shock
+  stocks = 0.08 + 0.13 * growth_shock - 0.05 * inflation_shock -
+    0.08 * credit_shock + 0.07 * rnorm(n_scenarios),
+  bonds = 0.035 - 0.03 * growth_shock - 0.05 * inflation_shock +
+    0.02 * rnorm(n_scenarios),
+  inflation = 0.025 + 0.004 * growth_shock + 0.013 * inflation_shock,
+  credit_spread = 180 * exp(0.35 * credit_shock - 0.25 * growth_shock)
 )
 
-scenarios
+head(scenarios)
 ```
 
-The dependence can be inspected directly from the sample correlations:
+This deliberately simple simulation provides an economic environment
+in which the relationship between stocks and bonds depends on the
+nature of the shocks affecting financial markets.
 
-```{r correlations}
-stats::cor(scenarios)
-```
+The same framework can be applied to historical observations,
+scenarios generated by a statistical model, or simulations obtained
+from a more sophisticated economic forecasting system.
 
-## Define the scenario support
+## From economic scenarios to portfolio returns
 
-The first step in an `ffp` analysis is to define the scenarios that form the support of the distribution:
+Our investor allocates 60% of the portfolio to equities and the
+remaining 40% to government bonds.
 
-```{r model}
-model <- ffp_model(scenarios)
-model
-```
-
-Entropy Pooling will not generate new values for `equity`, `bonds`, or `inflation`. It works exclusively with the information supplied to `ffp_model()`. Consequently, the scenario set must contain the states of the world that are relevant to the analysis. Reweighting probabilities can make an existing scenario more or less likely, but it cannot create a scenario that is absent in historical records.
-
-## Choose a prior distribution
-
-The choice of a prior distribution is an important modeling decision. Depending on the objective of the analysis, some observations may be considered more relevant than others. For instance, greater weight may be given to recent observations or to periods with similar economic conditions. The prior probabilities reflect these choices and establish the reference distribution for Entropy Pooling.
-
-For simplicity, this example uses a uniform prior:
-
-```{r prior}
-model <- model |>
-  ffp_prior(
-    prior_uniform()
-  )
-model
-```
-
-With 1000 scenarios, every observation initially receives probability:
+For each scenario $j$, the corresponding portfolio return is
 
 $$
-q_t = \frac{1}{1000}
-$$
-
-A uniform distribution is only one possible prior. `ffp` also supports time-decay (`prior_exp_decay()`), rolling-window (`prior_rolling_window()`), conditioning (`prior_crisp()`), custom (`prior_custom()`) and combined prior specifications (`prior_product()`, `prior_mixture_probabilities()`, etc).
-
-We use uniform probabilities because they provide a transparent baseline from which the effects of the views can be isolated.
-
-## Understand the prior
-
-Before changing the distribution, it is useful to understand the starting point. We can summarize the empirical prior directly with `ffp_stats`:
-
-```{r prior-stats}
-prior_stats <- ffp_stats(scenarios)
-prior_stats
-```
-
-For a more focused look at equity returns:
-
-```{r prior-equity}
-summary(prior_stats, variable = "equity")
-```
-
-## First view: expected equity returns
-
-Suppose the prior distribution implies an expected equity return of 0.6%, but we believe the appropriate expectation should instead be 1.5%. We can express this economic statement directly as a view:
-
-```{r first-view}
-model_1 <- model |>
-  ffp_view(
-    view_mean(equity, target = 0.015)
-  )
-model_1
-```
-
-Let $x_{t,e}$ denote the equity return in scenario $t$, let $q=(q_1,\ldots,q_T)$ denote the prior probabilities, and let $p=(p_1,\ldots,p_T)$ denote the posterior probabilities. The view requires:
-
-$$
-\sum_{t=1}^{T} p_t x_{t,e} = 0.015
-$$
-
-We have specified a property of the posterior distribution, but we have not said which scenarios should receive more probability or how large any individual probability adjustment should be. That allocation of probability mass is determined by Entropy Pooling.
-
-## Fit the first posterior
-
-With one view, `ffp_fit()` solves the complete optimization problem:
-
-$$
-\begin{aligned}
-p^{(1)}
+R_{j,\mathrm{portfolio}}
 =
-\arg\min_{p_1,\ldots,p_T}
-&\quad
-\sum_{t=1}^{T}
-p_t
-\log\left(\frac{p_t}{q_t}\right)
-\\[4pt]
-\text{subject to}
-&\quad
-\sum_{t=1}^{T} p_t = 1,
-\\
-&\quad
-p_t \geq 0,
-\qquad t=1,\ldots,T
-\\
-&\quad
-\sum_{t=1}^{T}
-p_t x_{t,e}
-=
-0.015
-\end{aligned}
-$$
-
-The objective is to minimize the relative entropy of the posterior probabilities with respect to the prior. Among all valid probability distributions that satisfy the equity view, Entropy Pooling therefore selects the one that introduces the smallest relative-entropy distortion from $q$.
-
-We solve this problem with:
-
-```{r first-fit}
-fit_1 <- ffp_fit(model_1)
-fit_1
-```
-
-The important distinction is that `ffp_fit()` changes the probability vector, not the scenario matrix. The same 1000 joint realizations remain untouched before and after fitting; only their relative importance changes.
-
-## What changed?
-
-We can inspect the probability adjustments together with the scenarios to which they belong:
-
-```{r first-probabilities}
-ffp_probabilities(fit_1) 
-```
-
-This representation makes the mechanism more explicit. Scenarios that help reconcile the prior distribution with the higher expected equity return tend to receive more probability. Because every row contains an equity return, a bond return, and an inflation realization, the reweighting applies to all three values simultaneously.
-
-We can now summarize the full-posterior distribution:
-
-```{r first-stats}
-stats_1 <- ffp_stats(fit_1)
-stats_1
-```
-
-The equity marginal reflects the view directly:
-
-```{r first-equity}
-summary(stats_1, variable = "equity")
-```
-
-The full-posterior expected equity return is approximately 1.5%, as required by the view. The effect of the probability update, however, is not restricted to `equity`. Because the variables belong to the same joint scenarios, the distributions of `inflation` and `bonds` may change even though neither was directly constrained.
-
-```{r first-inflation}
-summary(stats_1, variable = "inflation")
-```
-
-```{r first-bonds}
-summary(stats_1, variable = "bonds")
-```
-
-To see why this happens, imagine that scenarios with relatively strong equity returns also tend to contain particular inflation or bond realizations. When those rows receive additional posterior probability to satisfy the equity view, all variables observed in those rows receive the same additional probability. Entropy Pooling therefore retains the dependence encoded in the joint scenario matrix rather than modifying each marginal distribution independently.
-
-## Probability concentration
-
-The probability update can also concentrate the posterior distribution on a smaller subset of scenarios. `ffp_stats()` reports the Effective Number of Scenarios (ENS) for both, the prior and posterior, making this concentration visible alongside the changes in the distribution itself.
-
-For probabilities $p_1,\ldots,p_T$, `ffp` defines:
-
-$$
-ENS =
-\exp\left(
-  -\sum_{t=1}^{T} p_t \log p_t
-\right)
-$$
-
-Under a uniform distribution with 1000 realizations, the ENS is 1000 because all scenarios receive the same weight. Once views are introduced, this quantity can fall as the posterior concentrates probability on scenarios that are more consistent with the information being imposed.
-
-A lower posterior ENS should not automatically be interpreted as a problem. It means that, given the information contained in the view, some scenarios have become more relevant than others. A strong view may produce substantial concentration, whereas a view already close to the prior distribution can have little effect.
-
-## Add a different kind of view
-
-Fully Flexible Probabilities are not limited to returns, so we now add a qualitatively different piece of information. Suppose we believe that inflation above 4% should occur with probability of 5%.
-
-The second view is:
-
-$$
-P_p(\text{inflation} > 0.04) = 0.05
-$$
-
-If $x_{t,\pi}$ denotes inflation in scenario $t$, this statement can be written directly in terms of scenario probabilities as:
-
-$$
-\sum_{t=1}^{T}
-p_t
-\mathbb{1}
-\left(
-x_{t,\pi} > 0.04
-\right)
-=
-0.05
-$$
-
-where $\mathbb{1}(\cdot)$ is an indicator that equals one when the condition is true and zero otherwise.
-
-We add this requirement to the model that already contains the equity view:
-
-```{r second-view}
-model_2 <- model_1 |>
-  ffp_view(
-    view_probability(inflation > 0.04, target = 0.05)
-  )
-model_2
-```
-
-## Refit with both views
-
-With both views present, the optimization problem becomes:
-
-$$
-\begin{aligned}
-p^{(2)}
-=
-\arg\min_{p_1,\ldots,p_T}
-&\quad
-\sum_{t=1}^{T}
-p_t
-\log\left(\frac{p_t}{q_t}\right)
-\\[4pt]
-\text{subject to}
-&\quad
-\sum_{t=1}^{T} p_t = 1,
-\\
-&\quad
-p_t \geq 0,
-\qquad t=1,\ldots,T,
-\\
-&\quad
-\sum_{t=1}^{T}
-p_t x_{t,e}
-=
-0.015,
-\\
-&\quad
-\sum_{t=1}^{T}
-p_t
-\mathbb{1}
-\left(
-x_{t,\pi} > 0.04
-\right)
-=
-0.05
-\end{aligned}
-$$
-
-This formulation makes an important feature of the workflow explicit. The second model is not obtained by treating `fit_1$posterior` as a new prior and then imposing the inflation view sequentially. The prior remains $q$, while the set of constraints now contains **both** views. Entropy Pooling finds the single posterior distribution that simultaneously reconciles the original prior with the complete set of information.
-
-We fit this expanded problem exactly as before:
-
-```{r second-fit}
-fit_2 <- ffp_fit(model_2)
-fit_2
-```
-
-Its possible to inspect the resulting distribution with:
-
-```{r second-stats}
-stats_2 <- ffp_stats(fit_2)
-stats_2
-```
-
-Both constraints can be checked directly from the fitted probabilities:
-
-```{r verify-both-views}
-c(
-  equity_mean = stats::weighted.mean(scenarios$equity, fit_2$posterior),
-  high_inflation_probability = sum(fit_2$posterior[scenarios$inflation > 0.04])
-)
-```
-
-This is the sense in which Fully Flexible Probabilities are flexible: a fixed set of scenarios can support increasingly rich information without requiring the underlying observations to be modified or regenerated.
-
-## Tail risk under the posterior
-
-Once the probabilities change, every distributional quantity implied by those probabilities can change as well. This includes tail risk, which can be evaluated directly from the fitted model:
-
-```{r posterior-risk}
-ffp_risk(fit_2, confidence = 0.99)
-```
-
-`ffp_risk()` reports Value at Risk (VaR) and Expected Shortfall (ES) using a loss convention. The important point here is not the choice of a particular risk measure, but the fact that Entropy Pooling produces a complete posterior empirical distribution. Once scenario probabilities are updated, the same posterior can be used to calculate location, dispersion, quantiles, tail risk, and other distributional quantities without constructing a separate model for each statistic.
-
-## Adding confidence to the views
-
-The posterior returned by `ffp_fit()` is a **full-confidence posterior**. In other words, the views are treated as statements that the fitted distribution must satisfy.
-
-In practice, an investor may agree with the direction and magnitude of these views without wanting to assign them 100% confidence. `ffp_opinion_pooling()` provides a separate layer for this purpose.
-
-Let $p_{\mathrm{full}}$ denote the full-confidence posterior returned by `ffp_fit()` and let $c\in[0,1]$ denote the confidence assigned jointly to the views. The partial-confidence posterior is:
-
-$$
-p_c
-=
-(1-c)q
+0.60 R_{j,\mathrm{stocks}}
 +
-c p_{\mathrm{full}}.
+0.40 R_{j,\mathrm{bonds}}.
 $$
 
-Therefore, $c=0$ returns the prior exactly, while $c=1$ returns the full-confidence posterior. Intermediate values move every scenario probability the same fraction of the way from the prior toward the full-confidence posterior.
+```{r portfolio-returns}
+portfolio_return <- 0.60 * scenarios$stocks + 0.40 * scenarios$bonds
+```
 
-Suppose we assign 75% confidence to the two views in `fit_2`:
+Notice that neither inflation nor credit spreads enter the portfolio
+return calculation directly.
 
-```{r opinion-pooling}
-pooled <- ffp_opinion_pooling(fit_2, confidence = 0.75)
+Their importance comes from their relationship with the returns of
+the investable assets. As we will see, changes in our assessment of
+these economic variables can have material implications for portfolio
+risk and return.
+
+## Identifying economic regimes
+
+Suppose the investor considers corporate credit spreads above 300
+basis points to be indicative of financial distress.
+
+We are particularly interested in whether these periods coincide with
+inflation above 4%.
+
+```{r economic-regimes}
+credit_stress <- scenarios$credit_spread > 300
+high_inflation <- scenarios$inflation > 0.04
+```
+
+These two conditions allow us to distinguish three economic regimes.
+
+- **No credit stress.** Corporate credit spreads remain at or below
+  300 basis points.
+- **Credit stress with moderate inflation.** Credit spreads exceed
+  300 basis points while inflation remains at or below 4%.
+- **Credit stress with elevated inflation.** Credit spreads exceed
+  300 basis points and inflation exceeds 4%.
+
+The distinction between the last two regimes is especially relevant
+to our investor.
+
+Government bonds may provide valuable protection when deteriorating
+economic conditions lead to lower interest rates. Elevated inflation,
+however, may limit the scope for monetary easing and weaken that
+protection.
+
+Before incorporating any investment views, we need to establish how
+much probability our initial model assigns to each of these outcomes.
+
+# Establishing the prior
+
+A collection of scenarios becomes a discrete probability distribution
+once we assign a probability to each scenario.
+
+In `ffp`, we begin by defining the scenario model with `ffp_model()`
+and specifying its initial probability distribution with `ffp_prior()`.
+
+Since our scenarios have been generated from the same simulation
+model, a natural starting point is to assign equal probability to
+each realization.
+
+```{r prior-model}
+model <- scenarios |>
+  ffp_model() |>
+  ffp_prior(prior_uniform())
+
+model
+```
+
+For $J$ scenarios, a uniform prior assigns
+
+$$
+p_j = \frac{1}{J},
+\qquad
+j = 1, \ldots, J.
+$$
+
+In our example, each scenario receives a probability of
+
+$$
+\frac{1}{5{,}000} = 0.02\%.
+$$
+
+We can inspect these probabilities using `ffp_probabilities()`.
+
+```{r prior-probabilities}
+ffp_probabilities(model)
+```
+
+The probability table distinguishes the initial distribution
+(`prior`), the distribution obtained after incorporating investment
+views (`full_confidence`), and the distribution obtained after
+accounting for the investor's confidence in those views (`posterior`).
+
+At this stage, only the prior distribution has been established.
+
+```{r extract-prior}
+prior <- ffp_probabilities(model)$prior
+```
+
+A uniform prior is only one possible starting point. When working
+with historical observations, for example, an investor may prefer
+to give greater importance to recent observations through
+`prior_exp_decay()` or to economically similar observations through
+`prior_crisp()`.
+
+The choice of prior determines the distribution from which subsequent
+probability updates will be made.
+
+## Understanding the initial investment outlook
+
+We can now examine how frequently each economic regime occurs and how
+the portfolio performs under different economic conditions.
+
+For any event $A$, its probability is obtained by adding the
+probabilities of the scenarios in which the event occurs.
+
+$$
+P_{\mathbf{p}}(A)
+=
+\sum_{j=1}^{J}
+p_j \mathbb{1}(A_j).
+$$
+
+In R, the prior probability of credit stress is simply
+
+```{r prior-credit-stress}
+sum(prior[credit_stress])
+```
+
+Similarly, we can calculate the probability that credit stress
+coincides with elevated inflation.
+
+```{r prior-joint-stress}
+sum(prior[credit_stress & high_inflation])
+```
+
+The following table summarizes the probability of each regime and the
+expected returns of stocks, bonds, and the portfolio conditional on
+that regime.
+
+```{r prior-regime-summary}
+regime_summary <- scenarios |>
+  dplyr::mutate(
+    regime = dplyr::case_when(
+      !credit_stress ~ "No credit stress",
+      high_inflation ~ "Stress, inflation > 4%",
+      TRUE ~ "Stress, inflation <= 4%"
+    ),
+    portfolio = portfolio_return,
+    probability = prior
+  ) |>
+  dplyr::group_by(regime) |>
+  dplyr::summarise(
+    count = dplyr::n(),
+    mass = sum(probability),
+    dplyr::across(
+      c(stocks, bonds, portfolio),
+      ~ weighted.mean(.x, probability)
+    )
+  )
+
+as_percent <- scales::label_percent(accuracy = 0.01)
+
+regime_summary |>
+  dplyr::mutate(dplyr::across(mass:portfolio, as_percent)) |>
+  knitr::kable()
+```
+
+The `count` column reports the number of scenarios belonging to each
+regime, while `mass` reports their combined probability.
+
+Under a uniform prior, these two quantities are directly proportional.
+Once we begin assigning different probabilities to individual
+scenarios, this relationship will change.
+
+The remaining columns reveal an economically important feature of our
+scenario distribution.
+
+During periods of credit stress accompanied by moderate inflation,
+equities lose approximately 15.6% on average. Government bonds gain
+approximately 7.2%, cushioning the impact on the portfolio.
+
+When credit stress coincides with elevated inflation, the picture
+changes considerably. Both asset classes experience losses, and the
+average portfolio return falls to approximately -15.3%.
+
+The severity of a credit market deterioration therefore depends, in
+part, on the inflation environment in which it occurs.
+
+Our initial distribution already contains both possibilities. The
+question is whether it assigns an appropriate probability to each
+of them.
+
+# A view on credit conditions
+
+Suppose that, after reviewing corporate balance sheets, refinancing
+requirements, and lending conditions, our investor becomes concerned
+that the initial distribution understates the probability of financial
+distress.
+
+The prior assigns an 11.74% probability to corporate credit spreads
+exceeding 300 basis points.
+
+The investor believes that a probability of 25% would better reflect
+the current economic outlook.
+
+We can express this belief as
+
+$$
+P_{\widetilde{\mathbf{p}}}
+\left(
+\mathrm{Credit\ spread} > 300
+\right)
+=
+0.25,
+$$
+
+where $\widetilde{\mathbf{p}}$ denotes the updated probability
+distribution.
+
+In `ffp`, an opinion about the probability of an event is expressed
+through `view_probability()`.
+
+```{r credit-view}
+credit_model <- model |>
+  ffp_view(
+    view_probability(credit_spread > 300, target = 0.25)
+  )
+
+credit_model
+```
+
+The logical expression `credit_spread > 300` identifies the scenarios
+of interest. The `target` argument specifies the total probability
+that these scenarios should receive under the updated distribution.
+
+Notice how closely the specification follows the original investment
+statement.
+
+We have provided no targets for expected equity returns, bond returns,
+volatilities, or correlations. Our only additional information concerns
+the likelihood of credit stress.
+
+## Incorporating the view
+
+We can now update the probability distribution using `ffp_fit()`.
+
+```{r credit-fit}
+credit_fit <- ffp_fit(credit_model)
+
+credit_fit
+```
+
+Entropy Pooling considers the probability distributions that satisfy
+the investor's view and selects the one that minimizes relative
+entropy with respect to the prior.
+
+In practical terms, the scenarios associated with credit stress must
+receive more probability, while the remaining scenarios must collectively
+receive less.
+
+The fitted model contains the resulting full-confidence posterior
+distribution.
+
+```{r credit-probabilities}
+credit_prob <- ffp_probabilities(credit_fit)$full_confidence
+```
+
+We can verify the investor's view directly.
+
+```{r verify-credit-view}
+sum(credit_prob[credit_stress])
+```
+
+The probability of credit stress is now 25%, as requested.
+
+All 5,000 scenarios remain available, and every simulated return,
+inflation rate, and credit spread retains its original value.
+
+What implications does this probability update have for our investor?
+
+## From credit conditions to portfolio expectations
+
+We can evaluate the same portfolio under both probability
+distributions.
+
+To facilitate comparisons throughout this vignette, we define a small
+function that calculates the probability of credit stress, the expected
+returns of the two assets and the portfolio, and the probability of
+experiencing a portfolio loss.
+
+```{r summarise-outlook}
+summarise_outlook <- function(p) {
+  tibble::tibble(
+    stress = sum(p[credit_stress]),
+    stocks = weighted.mean(scenarios$stocks, p),
+    bonds = weighted.mean(scenarios$bonds, p),
+    portfolio = weighted.mean(portfolio_return, p),
+    loss = sum(p[portfolio_return < 0])
+  )
+}
+```
+
+Applying this function to the prior and full-confidence posterior
+allows us to examine the economic implications of the credit view.
+
+```{r credit-outlook}
+outlooks <- dplyr::bind_rows(
+  Prior = summarise_outlook(prior),
+  Credit = summarise_outlook(credit_prob),
+  .id = "outlook"
+)
+
+outlooks |>
+  dplyr::mutate(dplyr::across(stress:loss, as_percent)) |>
+  knitr::kable()
+```
+
+Several features of the updated distribution are worth examining.
+
+First, expected equity returns decline from 7.76% to 4.17%. Scenarios
+associated with deteriorating credit conditions tend to contain weaker
+equity returns, and these scenarios now receive greater probability.
+
+Second, expected government bond returns increase from 3.50% to 3.94%.
+Under our initial scenario distribution, most credit stress observations
+occur in an environment of moderate inflation, where government bonds
+tend to appreciate.
+
+Finally, the expected return of the balanced portfolio declines from
+6.06% to 4.08%, while its probability of experiencing a loss increases
+from 28.84% to 36.87%.
+
+These changes emerge from a single investment view about corporate
+credit spreads.
+
+The investor has expressed an opinion about one economic variable.
+Because each scenario contains a joint realization of all four
+variables, updating its probability simultaneously affects the
+distribution of every quantity observed in that scenario.
+
+This is one of the most useful properties of Fully Flexible
+Probabilities for portfolio management.
+
+# How probabilities change
+
+Our investor wants credit stress to have a probability of 25%. There
+are 587 scenarios in which spreads exceed 300 basis points. How should
+we divide that 25% among them?
+
+Consider two of those scenarios. In one, spreads reach 350 basis points.
+In the other, they reach 600. Both satisfy the definition of credit
+stress.
+
+Does the investor's view give us a reason to favor the more severe
+outcome?
+
+## Reproducing the update by hand
+
+The view specifies how often credit stress occurs. It says nothing about
+its severity.
+
+With this single view, minimizing relative entropy preserves the relative
+probabilities of scenarios within each group.
+
+This particular problem admits an analytical solution, allowing us to
+reproduce the entire probability update by hand.
+
+Let $A$ denote the event of credit stress, $a$ its prior probability,
+and $b$ the investor's desired probability.
+
+In our example,
+
+$$
+a = P_{\mathbf{p}}(A) = 0.1174
+$$
+
+and
+
+$$
+b = P_{\widetilde{\mathbf{p}}}(A) = 0.25.
+$$
+
+To increase the total probability of credit stress from $a$ to $b$,
+we multiply the prior probability of every scenario belonging to $A$
+by the same factor, $b/a$.
+
+The remaining scenarios must collectively receive probability $1-b$.
+Their corresponding adjustment factor is $(1-b)/(1-a)$.
+
+The resulting posterior probabilities are therefore
+
+$$
+\widetilde{p}_j =
+\begin{cases}
+p_j \dfrac{b}{a},
+& \text{if } j \in A, \\[10pt]
+p_j \dfrac{1-b}{1-a},
+& \text{otherwise}.
+\end{cases}
+$$
+
+We can calculate both adjustment factors directly.
+
+```{r credit-multipliers}
+prior_stress <- sum(prior[credit_stress])
+target_stress <- 0.25
+
+stress_multiplier <- target_stress / prior_stress
+other_multiplier <- (1 - target_stress) / (1 - prior_stress)
+
+c(
+  stress = stress_multiplier,
+  no_stress = other_multiplier
+)
+```
+
+Each credit stress scenario receives approximately 2.13 times its
+original probability. Each remaining scenario retains approximately
+85% of its original probability.
+
+Applying these multipliers to the prior probabilities gives us the
+entire posterior distribution.
+
+```{r manual-credit-update}
+manual_prob <- prior * ifelse(
+  credit_stress,
+  stress_multiplier,
+  other_multiplier
+)
+
+c(
+  total_probability = sum(manual_prob),
+  stress_probability = sum(manual_prob[credit_stress]),
+  max_abs_difference = max(abs(manual_prob - credit_prob))
+)
+```
+
+The first two calculations confirm that the probabilities sum to one
+and that the probability of credit stress equals 25%.
+
+The final calculation compares all 5,000 manually constructed
+probabilities with the solution obtained from `ffp_fit()`.
+
+The largest absolute difference is approximately $2 \times 10^{-15}$.
+
+We have reproduced the Entropy Pooling solution using only two
+multipliers.
+
+Why does this work?
+
+Once we assign 25% of the probability to credit stress and 75% to its
+complement, changing the relative probabilities within either group
+would increase relative entropy without helping us satisfy the view.
+
+The original distribution already contains information about the
+relative likelihood of different outcomes within each group. Entropy
+Pooling preserves that information whenever it is compatible with the
+investor's views.
+
+The same reasoning applies to a nonuniform prior, provided both groups
+have positive prior probability. If one credit stress scenario initially
+had twice the probability of another, it would still be twice as likely
+after this update.
+
+More complex combinations of views generally require numerical
+optimization, which `ffp_fit()` handles automatically.
+
+## Visualizing the probability update
+
+We can examine the adjustment applied to each scenario by calculating
+the ratio of its posterior probability to its prior probability.
+
+$$
+w_j =
+\frac{\widetilde{p}_j}{p_j}.
+$$
+
+A ratio greater than one indicates that a scenario has become more
+likely. A ratio below one indicates that its probability has decreased.
+
+Plotting these ratios against the corresponding credit spreads reveals
+how the investor's view affects the scenario distribution.
+
+```{r credit-weight-ratios}
+library(ggplot2)
+
+weight_changes <- tibble::tibble(
+  spread = scenarios$credit_spread,
+  multiplier = credit_prob / prior
+)
+
+ggplot(weight_changes, aes(spread, multiplier)) +
+  geom_hline(
+    yintercept = 1,
+    linetype = "dashed",
+    colour = "grey50"
+  ) +
+  geom_vline(
+    xintercept = 300,
+    linetype = "dotted",
+    colour = "grey50"
+  ) +
+  geom_point(
+    colour = "#16697A",
+    alpha = 0.5,
+    size = 1.3
+  ) +
+  scale_y_continuous(limits = c(0, 2.5)) +
+  labs(
+    title = "How the credit view changes scenario probabilities",
+    x = "Corporate credit spread (basis points)",
+    y = "Fitted probability / prior probability"
+  ) +
+  theme_ffp()
+```
+
+The horizontal dashed line represents an unchanged probability.
+The vertical dotted line identifies the threshold used to define
+credit stress.
+
+The jump at 300 basis points follows directly from the investor's
+view.
+
+Beyond that threshold, the adjustment factor remains constant.
+A scenario in which credit spreads reach 600 basis points receives
+exactly the same proportional increase in probability as a scenario
+in which spreads reach 350 basis points.
+
+The investor has expressed a belief about the likelihood of crossing
+a threshold. Expressing a belief about the severity of the resulting
+credit deterioration would require additional information.
+
+## How concentrated are the probabilities?
+
+Increasing the probability of credit stress makes our portfolio
+assessment more dependent on a relatively small group of scenarios.
+
+How much concentration has this introduced?
+
+The **Effective Number of Scenarios** (ENS) provides a useful measure
+of probability concentration.
+
+For a probability distribution $\mathbf{p}$, the ENS is defined as
+
+$$
+\operatorname{ENS}(\mathbf{p})
+=
+\exp\left(
+-\sum_{j=1}^{J}p_j\log p_j
+\right),
+$$
+
+where $0\log 0$ is interpreted as zero.
+
+The intuition is straightforward. A uniform distribution over 100
+scenarios has an ENS of 100. If all the probability is concentrated
+on a single scenario, the ENS falls to one.
+
+Intermediate values describe distributions with different degrees of
+probability concentration.
+
+We can evaluate this measure directly from our fitted model.
+
+```{r credit-ens}
+ffp_ens(credit_fit)
+```
+
+The uniform prior has an ENS of 5,000. After incorporating the credit
+view, the ENS falls to approximately 4,677.
+
+A uniform distribution over approximately 4,677 outcomes would have
+the same entropy as our updated probability distribution.
+
+All 5,000 scenarios still carry positive probability. The reduction in
+ENS reflects the greater importance assigned to the 587 scenarios
+associated with credit stress.
+
+A lower ENS is not necessarily undesirable. Investors often introduce
+views precisely because they believe certain scenarios deserve greater
+attention.
+
+Nevertheless, a substantial reduction in ENS may warrant a closer
+examination of the scenarios driving the analysis, particularly when
+estimating tail risk or constructing portfolios.
+
+## What remains unchanged?
+
+Recall that government bonds performed poorly when credit stress
+coincided with elevated inflation.
+
+We have increased the probability of credit stress substantially.
+What has happened to the probability of elevated inflation conditional
+on that event?
+
+Let $B$ denote the event that inflation exceeds 4%. The conditional
+probability of interest is
+
+$$
+P(B \mid A)
+=
+\frac{P(A \cap B)}{P(A)}.
+$$
+
+We can evaluate this probability under both distributions.
+
+```{r inflation-given-stress}
+inflation_given_stress <- function(p) {
+  sum(p[credit_stress & high_inflation]) / sum(p[credit_stress])
+}
+
+as_percent(c(
+  prior = inflation_given_stress(prior),
+  credit = inflation_given_stress(credit_prob)
+))
+```
+
+In both distributions, inflation exceeds 4% in approximately 6.81%
+of credit stress cases.
+
+This result follows directly from the probability adjustment we
+constructed earlier.
+
+Every credit stress scenario receives the same multiplier, $b/a$.
+Consequently, the multiplier appears in both the numerator and the
+denominator of the conditional probability.
+
+$$
+\begin{aligned}
+P_{\widetilde{\mathbf{p}}}(B \mid A)
+&=
+\frac{
+  P_{\widetilde{\mathbf{p}}}(A \cap B)
+}{
+  P_{\widetilde{\mathbf{p}}}(A)
+}
+\\[6pt]
+&=
+\frac{
+  \dfrac{b}{a} P_{\mathbf{p}}(A \cap B)
+}{
+  \dfrac{b}{a} P_{\mathbf{p}}(A)
+}
+\\[6pt]
+&=
+P_{\mathbf{p}}(B \mid A).
+\end{aligned}
+$$
+
+The investor has made credit stress more likely while preserving the
+original composition of inflation outcomes within that regime.
+
+This observation also helps explain why expected government bond
+returns increased after incorporating the credit view. Most of the
+additional probability was assigned to credit stress scenarios in
+which inflation remained moderate and government bonds tended to
+appreciate.
+
+But what if the investor also believes that the next credit crisis
+is considerably more likely to coincide with elevated inflation?
+
+We can incorporate that information through a second view.
+
+# A view on inflation during financial distress
+
+Suppose the investor still assigns a 25% probability to credit stress
+but believes that inflation will exceed 4% in **four out of every ten
+credit stress scenarios**.
+
+The motivation for this view might be a combination of supply-side
+disruptions, persistent inflationary pressures, and limited room for
+monetary easing during periods of financial distress.
+
+Under these circumstances, the investor may be concerned that government
+bonds will provide less protection against equity losses than historical
+experience would otherwise suggest.
+
+How can we incorporate this additional information into our model?
+
+## From conditional to joint probabilities
+
+Let $A$ denote the event of credit stress and $B$ the event of inflation
+exceeding 4%.
+
+The investor now holds two views.
+
+$$
+P(A) = 0.25
+\qquad \text{and} \qquad
+P(B \mid A) = 0.40.
+$$
+
+To understand their combined implications, imagine 100 equally likely
+economic outcomes.
+
+We would expect 25 of these outcomes to involve credit stress. Of those
+25, ten would also involve elevated inflation.
+
+The joint probability of experiencing both events is therefore
+
+$$
+\begin{aligned}
+P(A \cap B)
+&= P(A)P(B \mid A) \\
+&= 0.25 \times 0.40 \\
+&= 0.10.
+\end{aligned}
+$$
+
+This leaves 15% of the total probability for credit stress accompanied
+by moderate inflation.
+
+The investor has left the inflation outlook outside credit stress
+unspecified.
+
+## Expressing a conditional view
+
+The `view_probability()` function can express conditional probabilities
+through its `given` argument.
+
+The first argument describes the event of interest, while `given`
+identifies the scenarios within which we want to evaluate its
+probability.
+
+```{r joint-credit-inflation-fit}
+joint_model <- credit_model |>
+  ffp_view(
+    view_probability(
+      inflation > 0.04,
+      given = credit_spread > 300,
+      target = 0.40
+    )
+  )
+
+joint_fit <- ffp_fit(joint_model)
+
+joint_prob <- ffp_probabilities(joint_fit)$full_confidence
+```
+
+Notice that we added the second view to `credit_model`, which already
+contains our original view on credit conditions.
+
+Each call to `ffp_view()` adds information to the model. When we call
+`ffp_fit()`, all attached views are considered simultaneously, and the
+optimization is performed against the original prior distribution.
+
+This distinction is important because the investor wants both beliefs
+to hold under the same probability distribution.
+
+We can verify the two views and their implied joint probability
+directly from the fitted probabilities.
+
+```{r verify-conditional-view}
+inflationary_stress <- credit_stress & high_inflation
+
+as_percent(c(
+  credit_stress = sum(joint_prob[credit_stress]),
+  inflation_given_stress = inflation_given_stress(joint_prob),
+  inflationary_stress = sum(joint_prob[inflationary_stress]),
+  high_inflation = sum(joint_prob[high_inflation])
+))
+```
+
+The first two probabilities reproduce the investor's original views.
+The third confirms that the probability of experiencing credit stress
+and elevated inflation simultaneously is 10%.
+
+The last probability deserves particular attention.
+
+Across *all* scenarios, the probability of inflation exceeding 4% is now
+approximately 20.64%. This is an implication of the two views and the
+original distribution.
+
+The 40% target applies only within the credit stress regime.
+
+This distinction between marginal, conditional, and joint probabilities
+allows investors to express relatively sophisticated economic beliefs
+while leaving other aspects of the distribution to be determined by
+the model.
+
+## Where does the additional probability come from?
+
+Since credit stress still has a probability of 25%, any increase in the
+probability of inflationary stress must come from the other credit
+stress scenarios.
+
+We can examine how probability has been redistributed across the three
+economic regimes introduced earlier.
+
+```{r compare-regime-probabilities}
+regime_mass <- function(p) {
+  c(
+    sum(p[!credit_stress]),
+    sum(p[credit_stress & !high_inflation]),
+    sum(p[inflationary_stress])
+  )
+}
+
+tibble::tibble(
+  regime = c(
+    "No credit stress",
+    "Stress, inflation <= 4%",
+    "Stress, inflation > 4%"
+  ),
+  prior = as_percent(regime_mass(prior)),
+  credit = as_percent(regime_mass(credit_prob)),
+  both = as_percent(regime_mass(joint_prob))
+) |>
+  knitr::kable()
+```
+
+The first view increased the probability of both types of credit
+stress proportionally.
+
+The second view changes the composition of that probability.
+
+Approximately 8.30 percentage points of probability move from credit
+stress with moderate inflation to credit stress with elevated
+inflation.
+
+The total probability assigned to financial distress remains unchanged
+at 25%.
+
+We can now distinguish two economically different investment outlooks
+that agree completely about the likelihood of a credit crisis but
+disagree substantially about the circumstances in which it will occur.
+
+## How much weight do the stress scenarios receive?
+
+Recall that only 40 of our original 5,000 scenarios describe credit
+stress accompanied by elevated inflation.
+
+Under the uniform prior, these scenarios collectively represented just
+0.80% of the probability distribution. They now account for 10%.
+
+We can calculate the corresponding increase in probability directly.
+
+```{r inflationary-stress-weight}
+sum(joint_prob[inflationary_stress]) /
+  sum(prior[inflationary_stress])
+```
+
+Each of these 40 scenarios now receives 12.5 times its original
+probability.
+
+We can also examine how the additional information affects the
+concentration of the overall distribution.
+
+```{r joint-concentration}
+ffp_ens(joint_fit)
+```
+
+The effective number of scenarios has declined from 5,000 under the
+uniform prior to approximately 4,185 after incorporating both views.
+
+At first glance, the updated distribution still appears to rely on a
+large number of scenarios.
+
+However, our assessment of what happens when credit stress coincides
+with elevated inflation continues to depend on just 40 observations.
+
+This illustrates an important consideration in practical applications
+of Fully Flexible Probabilities.
+
+A relatively large effective number of scenarios for the overall
+distribution can coexist with limited representation of a particular
+economic regime.
+
+When analyzing an important source of risk, it is therefore useful to
+examine both the concentration of the probability distribution and the
+underlying scenarios that describe that risk.
+
+If the available scenarios provide insufficient coverage of the
+economic outcomes under consideration, it may be necessary to revisit
+the scenario generation process before updating their probabilities.
+
+## Do government bonds still offer protection?
+
+We can now return to the investment problem that motivated our
+analysis.
+
+How does the additional inflation view affect the ability of government
+bonds to cushion equity losses during periods of financial distress?
+
+To answer this question, we can calculate the expected government bond
+return conditional on credit stress under each of our updated
+distributions.
+
+$$
+\mathbb{E}_{\mathbf{p}}
+\left[
+R_{\mathrm{bonds}} \mid A
+\right]
+=
+\frac{
+  \sum_{j=1}^{J}
+  p_j R_{j,\mathrm{bonds}} \mathbb{1}(A_j)
+}{
+  \sum_{j=1}^{J}
+  p_j \mathbb{1}(A_j)
+}.
+$$
+
+In R, `weighted.mean()` performs the required normalization when
+supplied with the returns and probabilities belonging to the
+conditioning event.
+
+```{r bonds-during-credit-stress}
+bonds_given_stress <- function(p) {
+  weighted.mean(
+    scenarios$bonds[credit_stress],
+    p[credit_stress]
+  )
+}
+
+as_percent(c(
+  credit = bonds_given_stress(credit_prob),
+  both = bonds_given_stress(joint_prob)
+))
+```
+
+With only the credit view, government bonds gain approximately 6.44%
+on average during periods of credit stress.
+
+After incorporating the inflation view, the expected gain falls to
+2.71%.
+
+We can understand this result by returning to the conditional returns
+calculated earlier.
+
+Government bonds gain approximately 7.20% during credit stress with
+moderate inflation and lose approximately 4.04% when credit stress
+coincides with elevated inflation.
+
+Under the investor's revised outlook, these two outcomes receive
+conditional probabilities of 60% and 40%, respectively.
+
+Consequently, the expected government bond return during credit stress
+is approximately
+
+$$
+0.60 \times 7.20\%
++
+0.40 \times (-4.04\%)
+\approx
+2.71\%.
+$$
+
+Government bonds still provide protection on average across credit
+stress scenarios. Their contribution is considerably smaller because
+the investor now assigns more probability to the economic conditions
+under which both asset classes tend to experience losses.
+
+Importantly, the investor never specified a target for the expected
+return of government bonds.
+
+The change in their expected performance follows from the economic
+views and the relationships encoded in the original joint scenarios.
+
+How much does this deterioration in diversification affect the risk
+and return characteristics of the entire portfolio?
+
+# Portfolio implications
+
+Our investor still holds 60% of the portfolio in equities and 40% in
+government bonds.
+
+The portfolio allocation has remained unchanged throughout the analysis.
+What has changed is our assessment of the economic conditions under
+which that portfolio will perform.
+
+We can now investigate how the two investment views affect asset
+diversification, expected portfolio returns, and downside risk.
+
+## Do stocks and bonds still diversify each other?
+
+One of the most common measures of diversification is the correlation
+between asset returns.
+
+When equity and government bond returns are negatively correlated,
+losses in one asset class may be partially offset by gains in the other.
+
+The scenario probability distribution determines the expectations,
+variances, and covariances used to calculate this correlation.
+Consequently, changing scenario probabilities can also change the
+estimated dependence between assets.
+
+For any probability distribution $\mathbf{p}$, the correlation between
+stocks and bonds is
+
+$$
+\rho_{\mathbf{p}} =
+\frac{
+  \operatorname{Cov}_{\mathbf{p}}
+  (R_{\mathrm{stocks}}, R_{\mathrm{bonds}})
+}{
+  \sigma_{\mathrm{stocks},\mathbf{p}}
+  \sigma_{\mathrm{bonds},\mathbf{p}}
+}.
+$$
+
+We can use `ffp_moments()` to estimate the covariance matrix of the
+investable assets and convert it to a correlation matrix using
+`stats::cov2cor()`.
+
+We will also examine a complementary measure of diversification: the
+probability that both asset classes experience losses in the same year.
+
+```{r portfolio-dependence}
+assets <- dplyr::select(scenarios, stocks, bonds)
+
+both_down <- assets$stocks < 0 & assets$bonds < 0
+
+dependence <- function(p) {
+  sigma <- ffp_moments(assets, p = p)$sigma
+
+  tibble::tibble(
+    correlation = stats::cov2cor(sigma)[1, 2],
+    joint_loss = sum(p[both_down])
+  )
+}
+```
+
+To facilitate comparisons, we collect the three probability
+distributions obtained so far.
+
+```{r portfolio-weights}
+weights <- list(
+  Prior = prior,
+  Credit = credit_prob,
+  Both = joint_prob
+)
+```
+
+The investor is particularly interested in whether government bonds
+provide diversification during periods of financial distress.
+
+We can investigate this question by calculating the same statistics
+conditional on credit stress.
+
+For a conditioning event $A$ with positive probability, the conditional
+scenario probabilities are
+
+$$
+p_{j \mid A}
+=
+\frac{
+  p_j \mathbb{1}(A_j)
+}{
+  \sum_{i=1}^{J}p_i\mathbb{1}(A_i)
+}.
+$$
+
+Scenarios outside the conditioning event receive zero probability.
+The probabilities of the remaining scenarios are rescaled to sum to one.
+
+```{r conditional-dependence}
+compare_dependence <- function(p) {
+  stress_weights <- p * credit_stress
+  stress_weights <- stress_weights / sum(stress_weights)
+
+  dplyr::bind_rows(
+    All = dependence(p),
+    Stress = dependence(stress_weights),
+    .id = "sample"
+  )
+}
+
+purrr::map(weights, compare_dependence) |>
+  dplyr::bind_rows(.id = "outlook") |>
+  dplyr::mutate(
+    correlation = round(correlation, 3),
+    joint_loss = as_percent(joint_loss)
+  ) |>
+  knitr::kable()
+```
+
+Several interesting results emerge.
+
+Under the prior distribution, the correlation between stocks and
+government bonds is approximately -0.116.
+
+After incorporating the credit view, the correlation becomes more
+negative, reaching approximately -0.162.
+
+This is consistent with the economic relationships embedded in our
+scenarios. Credit stress tends to be associated with weaker equity
+returns and stronger government bond returns when inflation remains
+moderate.
+
+Notice, however, that the correlation conditional on credit stress
+remains unchanged at approximately 0.055.
+
+This follows from the probability adjustment examined earlier.
+The first view preserves the relative probabilities of all scenarios
+within the credit stress regime.
+
+The second view changes this relationship considerably.
+
+After incorporating the conditional inflation view, the overall
+correlation rises to approximately 0.033, while the correlation during
+credit stress increases to approximately 0.224.
+
+The probability of simultaneous losses provides another perspective.
+
+Under the original credit view, both asset classes experience losses
+in approximately 13.12% of credit stress cases. After incorporating the
+inflation view, this probability increases to approximately 39.61%.
+
+An investor examining only the unconditional correlation might conclude
+that the two assets exhibit relatively little linear association.
+
+The conditional analysis reveals a more substantial deterioration in
+diversification precisely when the investor is most concerned about
+portfolio protection.
+
+## Expected portfolio returns and volatility
+
+We can now evaluate the implications of these changes for the entire
+portfolio.
+
+For a fixed vector of portfolio weights $\mathbf{w}$, expected return
+and variance are given by
+
+$$
+\mu_{\mathrm{portfolio}}
+=
+\mathbf{w}^{\mathsf{T}}\boldsymbol{\mu}
+$$
+
+and
+
+$$
+\sigma_{\mathrm{portfolio}}^2
+=
+\mathbf{w}^{\mathsf{T}}
+\boldsymbol{\Sigma}
+\mathbf{w},
+$$
+
+where $\boldsymbol{\mu}$ and $\boldsymbol{\Sigma}$ denote the expected
+return vector and covariance matrix under the probability distribution
+being considered.
+
+In our example, we have already calculated the portfolio return in
+every scenario.
+
+We can therefore apply the alternative probability distributions
+directly to the portfolio returns and evaluate their statistical
+properties using `ffp_stats()`.
+
+```{r portfolio-statistics}
+ffp_stats(
+  portfolio_return,
+  p = joint_prob
+)
+```
+
+In addition to the expected return and standard deviation, `ffp_stats()`
+reports skewness and excess kurtosis.
+
+These higher moments provide information about the shape of the
+portfolio return distribution that is not captured by its first two
+moments alone.
+
+## Downside risk
+
+For many investment decisions, the magnitude of potential losses is
+at least as important as the variability of returns.
+
+Two widely used measures of downside risk are Value at Risk (VaR)
+and Expected Shortfall (ES).
+
+At a tail probability of 5%, Value at Risk identifies the loss threshold
+associated with the worst 5% of portfolio outcomes. Expected Shortfall
+measures the average loss over that probability mass.
+
+Both quantities can be calculated with `ffp_risk()`.
+
+```{r portfolio-tail-risk}
+ffp_risk(
+  portfolio_return,
+  p = joint_prob,
+  tail_prob = 0.05
+)
+```
+
+The argument `tail_prob = 0.05` specifies the probability mass in the
+lower tail of the return distribution. It corresponds to the commonly
+used 95% VaR convention.
+
+Both risk measures follow a loss convention, so positive values
+represent losses.
+
+We can combine these statistics into a single comparison of the three
+investment outlooks.
+
+```{r portfolio-risk-comparison}
+portfolio_summary <- function(p) {
+  moments <- ffp_stats(portfolio_return, p = p)
+
+  risk <- ffp_risk(
+    portfolio_return,
+    p = p,
+    tail_prob = 0.05
+  )
+
+  tibble::tibble(
+    expected_return = moments$mean,
+    volatility = moments$sd,
+    loss = sum(p[portfolio_return < 0]),
+    var_05 = risk$value_at_risk,
+    es_05 = risk$expected_shortfall
+  )
+}
+
+purrr::map(weights, portfolio_summary) |>
+  dplyr::bind_rows(.id = "outlook") |>
+  dplyr::mutate(
+    dplyr::across(expected_return:es_05, as_percent)
+  ) |>
+  knitr::kable()
+```
+
+Under the prior distribution, the portfolio has an expected return
+of approximately 6.06% and an annual volatility of 10.50%.
+
+After incorporating both views, expected return declines to 3.35%
+and volatility increases to 12.07%.
+
+The deterioration in downside risk is particularly pronounced.
+
+The 5% Value at Risk increases from approximately 10.88% to 18.51%,
+while Expected Shortfall increases from 15.31% to 21.78%.
+
+An interesting comparison emerges when we examine the incremental
+effect of the inflation view.
+
+The probability of experiencing a portfolio loss increases from
+36.87% to 38.00%. Over the same transition, Value at Risk increases
+from 13.94% to 18.51%.
+
+The additional inflation view has a relatively modest effect on the
+frequency of losses but a substantial effect on their potential
+severity.
+
+## How likely are large portfolio losses?
+
+Value at Risk and Expected Shortfall summarize particular features
+of the lower tail.
+
+Since we have access to the entire portfolio return distribution, we
+can also investigate the probability of experiencing losses of
+different magnitudes.
+
+Suppose the investor is particularly concerned about annual losses
+of 15% or more.
+
+We can calculate this probability under each investment outlook.
+
+```{r large-portfolio-losses}
+purrr::map_dbl(
+  weights,
+  ~ sum(.x[portfolio_return <= -0.15])
+) |>
+  as_percent()
+```
+
+The probability of losing at least 15% increases from approximately
+2.14% under the prior to 3.99% under the credit view and 7.60% after
+incorporating both views.
+
+Relative to the initial assessment, this represents more than a
+threefold increase in the probability of a substantial portfolio loss.
+
+We can generalize this calculation to any loss threshold.
+
+Let $L_j=-R_{j,\mathrm{portfolio}}$ denote the portfolio loss in
+scenario $j$. The probability of experiencing a loss of at least
+$\ell$ is
+
+$$
+P_{\mathbf{p}}(L \geq \ell)
+=
+\sum_{j=1}^{J}
+p_j\mathbb{1}(L_j \geq \ell).
+$$
+
+Evaluating this expression across the observed portfolio losses gives
+us a loss exceedance curve.
+
+```{r portfolio-loss-curve}
+loss_curve <- function(p) {
+  tibble::tibble(
+    loss = -portfolio_return,
+    probability = p
+  ) |>
+    dplyr::arrange(dplyr::desc(loss)) |>
+    dplyr::mutate(
+      exceedance = cumsum(probability)
+    )
+}
+
+curves <- purrr::map(weights, loss_curve) |>
+  dplyr::bind_rows(.id = "outlook")
+
+ggplot(curves, aes(loss, exceedance, colour = outlook)) +
+  geom_step(
+    direction = "vh",
+    linewidth = 0.8
+  ) +
+  geom_hline(
+    yintercept = 0.05,
+    linetype = "dashed",
+    colour = "grey50"
+  ) +
+  coord_cartesian(
+    xlim = c(0, 0.30),
+    ylim = c(0, 0.40),
+    expand = FALSE
+  ) +
+  scale_x_continuous(labels = scales::label_percent()) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  scale_colour_manual(
+    values = c(
+      Prior = "#64748B",
+      Credit = "#16697A",
+      Both = "#B45309"
+    ),
+    breaks = names(weights)
+  ) +
+  labs(
+    x = "Portfolio loss",
+    y = "Probability of losing at least this much",
+    colour = NULL
+  ) +
+  theme_ffp()
+```
+
+Each curve describes the probability of experiencing a portfolio loss
+at least as large as the value indicated on the horizontal axis.
+
+For any given loss threshold, a higher curve indicates a greater
+probability of experiencing a loss of that magnitude or worse.
+
+The dashed horizontal line identifies a tail probability of 5%.
+Its intersection with each curve provides a visual representation
+of the corresponding Value at Risk.
+
+The separation between the curves illustrates how the investor's
+economic views affect different regions of the portfolio loss
+distribution.
+
+## What have we learned about the portfolio?
+
+Our investor began with two beliefs about the economic environment.
+
+- Corporate credit spreads were more likely to exceed 300 basis points.
+- Elevated inflation was more likely to accompany financial distress.
+
+From these two statements, we obtained a revised assessment of
+expected returns, volatility, asset correlations, diversification
+during periods of stress, and the probability and severity of
+portfolio losses.
+
+Throughout the analysis, the portfolio weights and the underlying
+economic scenarios have remained unchanged.
+
+All these results follow from updating the probabilities associated
+with the joint scenarios.
+
+There is, however, an important assumption behind our analysis.
+
+So far, we have required the updated distribution to satisfy both
+investment views in full.
+
+How should the investor proceed if these views represent a plausible
+economic outlook but remain subject to considerable uncertainty?
+
+# Incorporating partial confidence
+
+Our investor has expressed two views about the economic environment.
+
+The first concerns the probability of financial distress. The second
+concerns the likelihood of elevated inflation during periods of
+financial distress.
+
+Both views have been incorporated into the scenario distribution in
+full.
+
+In practice, however, investors rarely have complete confidence in
+their economic assessments.
+
+An investor may believe that credit risk is underestimated while
+recognizing that the original distribution still contains valuable
+information. Similarly, the investor may have considerable uncertainty
+about the inflation environment that would accompany a future credit
+crisis.
+
+How can we incorporate this uncertainty into the analysis?
+
+## From investment views to investment confidence
+
+Entropy Pooling allows us to separate two related investment decisions.
+
+- What should the probability distribution look like if our views
+  hold in full?
+- How much confidence should we place in that distribution?
+
+We have already answered the first question through `ffp_fit()`.
+
+The second question can be addressed through `ffp_opinion_pooling()`.
+
+Suppose the investor assigns 75% confidence to the two views taken
+together.
+
+We can retain 25% of the prior distribution and assign a weight of
+75% to the full-confidence posterior distribution.
+
+More generally, let $c \in [0,1]$ denote the investor's confidence.
+
+The confidence-weighted posterior probabilities are
+
+$$
+\mathbf{p}_c
+=
+(1-c)\mathbf{p}
++
+c\widetilde{\mathbf{p}},
+$$
+
+where $\mathbf{p}$ denotes the prior probabilities and
+$\widetilde{\mathbf{p}}$ denotes the full-confidence posterior
+probabilities.
+
+At the individual scenario level, this expression becomes
+
+$$
+p_{c,j}
+=
+(1-c)p_j
++
+c\widetilde{p}_j.
+$$
+
+The two extreme cases have straightforward interpretations.
+
+- When $c=0$, we recover the original prior distribution.
+- When $c=1$, we recover the distribution that satisfies both
+  investment views in full.
+
+Intermediate values allow us to incorporate information from both
+distributions.
+
+```{r partial-confidence}
+pooled <- ffp_opinion_pooling(
+  joint_fit,
+  confidence = 0.75
+)
+
 pooled
 ```
 
-These quantities will generally lie between their prior values and their full-confidence targets. They are not expected to satisfy the original views exactly because partial confidence is intentionally relaxing our commitment to the full-confidence posterior through opinion pooling.
+The opinion pooling step uses the distributions we have already
+constructed. We can therefore explore different confidence levels
+without solving the Entropy Pooling optimization problem again.
 
-It's also possible to type:
+## Inspecting the three probability distributions
 
-```{r}
-summary(pooled)
+We can now revisit the probability table introduced earlier.
+
+```{r pooled-probabilities}
+probabilities <- ffp_probabilities(pooled)
+
+head(probabilities)
 ```
 
-In the remainder of the example, we will use the 75%-confidence posterior. This allows the portfolio inputs to reflect both the information in the views and our uncertainty about imposing those views completely.
+All three probability columns are now available.
 
-## From posterior probabilities to conditional moments
+| Column | Interpretation |
+|:-------|:---------------|
+| `prior` | Original scenario probabilities |
+| `full_confidence` | Probabilities satisfying both investment views |
+| `posterior` | Probabilities incorporating the investor's confidence |
 
-For asset allocation, a particularly useful representation of the final probability distribution is its expected return vector and covariance matrix.
+We can verify the opinion pooling calculation directly.
 
-For simplicity, assume that investors can also invest in an inflation-linked instrument whose nominal return matches the realized inflation over the investment horizon. This allows us to treat all three variables in our scenario matrix as investable returns.[^2]
+```{r verify-opinion-pooling}
+manual_pool <- 0.25 * probabilities$prior +
+  0.75 * probabilities$full_confidence
 
-[^2]: If inflation is instead treated as a non-tradable economic variable, the portfolio inputs can be obtained by selecting only the investable returns:
-
-    ```{r non-tradable-inflation}
-    asset_returns <- scenarios |>
-      dplyr::select(equity, bonds)
-
-    ffp_moments(asset_returns, p = pooled$posterior)
-    ```
-
-    The posterior probabilities and the moments of the selected assets will be the identical.
-
-The corresponding moments can be obtained directly from the `opinion-pool` object:
-
-```{r posterior-moments}
-moments <- ffp_moments(pooled)
-moments
+max(abs(manual_pool - probabilities$posterior))
 ```
 
-A conventional efficient frontier built from historical data would typically use moments estimated under equal scenario probabilities.
+The difference is negligible relative to numerical precision.
 
-Passing `moments$mu` and `moments$sigma` to a mean-variance optimization routine therefore produces an efficient frontier that is *conditional* on the information encoded by the `ffp` model. The scenarios themselves have never changed; what has changed is the probability with which each joint state contributes to the portfolio inputs.
+We will use the confidence-weighted posterior probabilities for the
+remainder of our investment analysis.
 
-In applications where the prior and views represent investor beliefs, this provides a natural connection between Fully Flexible Probabilities and Bayesian-style asset allocation. `ffp` does not need to solve the portfolio problem itself for this connection to be useful: it describes the *view-conditioned distribution*, while an optimization package can take the resulting moments and solve the decision problem.
+```{r extract-pooled-probabilities}
+pooled_prob <- probabilities$posterior
+```
 
-## The complete workflow
+## What happens to the original views?
 
-We introduced each component separately because they represent distinct modeling decisions. Once those roles are understood, the specification of the model itself can be written compactly:
+Our investor initially required the probability of credit stress to
+equal 25%.
+
+After incorporating partial confidence, the probability of this event
+becomes
+
+$$
+\begin{aligned}
+P_c(A)
+&=
+(1-c)P_{\mathbf{p}}(A)
++
+cP_{\widetilde{\mathbf{p}}}(A)
+\\[6pt]
+&=
+0.25 \times 0.1174
++
+0.75 \times 0.25
+\\[6pt]
+&=
+0.21685.
+\end{aligned}
+$$
+
+The probability of credit stress is now approximately 21.69%.
+
+We can examine the implications for both investment views using the
+same event definitions introduced earlier.
+
+```{r pooled-event-probabilities}
+event_summary <- function(p) {
+  tibble::tibble(
+    stress = sum(p[credit_stress]),
+    inflationary_stress = sum(p[inflationary_stress]),
+    inflation_given_stress = inflation_given_stress(p)
+  )
+}
+
+outlook_probs <- list(
+  Prior = prior,
+  Pooled = pooled_prob,
+  Full = joint_prob
+)
+
+purrr::map(outlook_probs, event_summary) |>
+  dplyr::bind_rows(.id = "outlook") |>
+  dplyr::mutate(
+    dplyr::across(stress:inflation_given_stress, as_percent)
+  ) |>
+  knitr::kable()
+```
+
+The probability of experiencing credit stress and elevated inflation
+simultaneously has increased from 0.80% under the prior to 7.70% under
+the confidence-weighted posterior.
+
+Both of these event probabilities follow directly from the linear
+combination of the original distributions.
+
+The conditional probability of elevated inflation during credit stress
+requires a little more attention.
+
+## Why conditional probabilities behave differently
+
+Recall that the prior probability of elevated inflation conditional
+on credit stress was approximately 6.81%, while the investor's
+full-confidence target was 40%.
+
+One might expect that assigning 75% confidence to the investment
+views would produce
+
+$$
+0.25 \times 6.81\%
++
+0.75 \times 40\%
+\approx
+31.70\%.
+$$
+
+The probability table, however, reports approximately 35.51%.
+
+To understand why, recall the definition of conditional probability.
+
+$$
+P_c(B \mid A)
+=
+\frac{P_c(A \cap B)}{P_c(A)}.
+$$
+
+Opinion pooling changes both the numerator and the denominator of
+this expression.
+
+The joint probability becomes
+
+$$
+\begin{aligned}
+P_c(A \cap B)
+&=
+0.25 \times 0.008
++
+0.75 \times 0.10
+\\[4pt]
+&=
+0.077.
+\end{aligned}
+$$
+
+Dividing by the confidence-weighted probability of credit stress gives
+
+$$
+P_c(B \mid A)
+=
+\frac{0.077}{0.21685}
+\approx
+35.51\%.
+$$
+
+We can reproduce this calculation directly in R.
+
+```{r pooled-conditional-probability}
+sum(pooled_prob[inflationary_stress]) /
+  sum(pooled_prob[credit_stress])
+```
+
+The full-confidence distribution assigns substantially more probability
+to credit stress than the prior distribution. Consequently, it has
+greater relative influence when we restrict our attention to credit
+stress scenarios.
+
+This example illustrates a general property of opinion pooling.
+
+Scenario probabilities, event probabilities, and expected values of
+fixed quantities are linear in the probability weights. Conditional
+probabilities, volatilities, correlations, and quantiles generally
+behave differently.
+
+To evaluate these quantities, we should calculate them directly from
+the confidence-weighted distribution.
+
+## Confidence and probability concentration
+
+Our decision to retain some influence from the prior distribution also
+affects the concentration of scenario probabilities.
+
+```{r pooled-ens}
+ffp_ens(pooled)
+```
+
+In this example, assigning partial confidence increases the effective
+number of scenarios relative to the full-confidence posterior.
+
+This follows naturally from our choice of a uniform prior. Moving
+toward that distribution reduces the concentration introduced by the
+investment views.
+
+The effective number of scenarios provides a complementary perspective
+on the strength of the probability adjustment associated with each
+investment outlook.
+
+## What does partial confidence mean for the portfolio?
+
+We can now revisit the portfolio risk measures calculated in the
+previous section.
+
+```{r pooled-portfolio-risk}
+purrr::map(outlook_probs, portfolio_summary) |>
+  dplyr::bind_rows(.id = "outlook") |>
+  dplyr::mutate(
+    dplyr::across(expected_return:es_05, as_percent)
+  ) |>
+  knitr::kable()
+```
+
+Under the confidence-weighted posterior, the portfolio has an expected
+return of approximately 4.03% and an annual volatility of 11.75%.
+
+The probability of experiencing a loss is approximately 35.71%, while
+the 5% Value at Risk and Expected Shortfall are approximately 16.86%
+and 20.94%, respectively.
+
+The expected portfolio return provides a particularly simple
+illustration of the linearity of expectations.
+
+$$
+\begin{aligned}
+\mathbb{E}_{\mathbf{p}_c}[R]
+&=
+(1-c)\mathbb{E}_{\mathbf{p}}[R]
++
+c\mathbb{E}_{\widetilde{\mathbf{p}}}[R]
+\\[6pt]
+&\approx
+0.25 \times 6.06\%
++
+0.75 \times 3.35\%
+\\[6pt]
+&\approx
+4.03\%.
+\end{aligned}
+$$
+
+Downside risk measures behave differently.
+
+For example, the weighted average of the prior and full-confidence
+Expected Shortfalls is approximately 20.16%. The Expected Shortfall
+calculated from the confidence-weighted distribution is approximately
+20.94%.
+
+The composition of the worst 5% of portfolio outcomes changes as
+scenario probabilities change.
+
+For this reason, it is important to construct the confidence-weighted
+probability distribution before evaluating portfolio risk.
+
+## Confidence and tail probability
+
+Throughout this analysis, we have encountered two parameters that
+serve different purposes.
+
+```{r confidence-and-tail-probability}
+pooled <- ffp_opinion_pooling(
+  joint_fit,
+  confidence = 0.75
+)
+
+ffp_risk(
+  portfolio_return,
+  p = ffp_probabilities(pooled)$posterior,
+  tail_prob = 0.05
+)
+```
+
+The `confidence` argument determines how much weight the investor
+assigns to the distribution implied by the investment views.
+
+The `tail_prob` argument determines which portion of the return
+distribution is used to evaluate downside risk.
+
+An investor can assign 75% confidence to an economic outlook while
+evaluating the worst 5% of portfolio outcomes under that outlook.
+
+These are separate investment decisions.
+
+We now have a complete probability distribution that reflects both
+the investor's economic views and the uncertainty associated with
+those views.
+
+So far, we have used this distribution to evaluate an existing
+portfolio allocation.
+
+Could we also use it to construct a different portfolio?
+
+# From probabilities to portfolio construction
+
+So far, we have used Fully Flexible Probabilities to evaluate an
+existing portfolio allocation.
+
+We can take the analysis one step further and investigate how our
+investment views affect the set of portfolios available to the
+investor.
+
+Consider a simple portfolio construction problem involving our two
+investable assets, stocks and government bonds.
+
+The investor is free to allocate capital between these assets, subject
+to two requirements.
+
+- The portfolio must be fully invested.
+- Short positions are not permitted.
+
+How does the relationship between expected return and risk change as
+we incorporate our economic views?
+
+## From scenario probabilities to portfolio inputs
+
+Mean-variance portfolio construction requires two fundamental inputs:
+a vector of expected returns and a covariance matrix.
+
+Both quantities can be obtained directly from a probability-weighted
+distribution of asset returns.
+
+Let $\mathbf{R}_j$ denote the vector of asset returns in scenario $j$.
+For a probability distribution $\mathbf{p}$, the expected return vector
+is
+
+$$
+\boldsymbol{\mu}_{\mathbf{p}}
+=
+\sum_{j=1}^{J}p_j\mathbf{R}_j
+$$
+
+and the covariance matrix is
+
+$$
+\boldsymbol{\Sigma}_{\mathbf{p}}
+=
+\sum_{j=1}^{J}
+p_j
+\left(
+\mathbf{R}_j-\boldsymbol{\mu}_{\mathbf{p}}
+\right)
+\left(
+\mathbf{R}_j-\boldsymbol{\mu}_{\mathbf{p}}
+\right)^{\mathsf{T}}.
+$$
+
+In `ffp`, both quantities are available through `ffp_moments()`.
+
+For example, we can obtain the portfolio inputs associated with our
+75% confidence level using
+
+```{r investment-inputs}
+portfolio_inputs <- ffp_moments(
+  assets,
+  p = pooled_prob
+)
+
+portfolio_inputs$mu
+portfolio_inputs$sigma
+```
+
+Recall that `assets` contains only the returns of stocks and government
+bonds.
+
+Although inflation and credit spreads played a central role in
+determining the scenario probabilities, neither variable needs to be
+included among the investable assets.
+
+This separation is particularly useful in portfolio construction.
+Investors can express views about economic variables and subsequently
+extract the implications of those views for the assets they are able
+to trade.
+
+The resulting expected returns and covariance matrix can be supplied
+directly to a mean-variance optimization routine.
+
+With only two assets, however, we can construct the efficient frontier
+analytically and examine the entire investment opportunity set.
+
+## The investment opportunity set
+
+Let $w$ denote the proportion of the portfolio allocated to stocks.
+The remaining proportion, $1-w$, is invested in government bonds.
+
+The expected portfolio return is
+
+$$
+\mu_{\mathrm{portfolio}}(w)
+=
+w\mu_s+(1-w)\mu_b,
+$$
+
+where $\mu_s$ and $\mu_b$ denote the expected returns of stocks and
+bonds, respectively.
+
+The corresponding portfolio variance is
+
+$$
+\sigma_{\mathrm{portfolio}}^2(w)
+=
+w^2\sigma_s^2
++
+(1-w)^2\sigma_b^2
++
+2w(1-w)\sigma_{sb},
+$$
+
+where $\sigma_{sb}$ denotes the covariance between the two assets.
+
+By varying $w$ between zero and one, we can evaluate every fully
+invested, long-only allocation available to our investor.
+
+Among these allocations, one portfolio has the lowest attainable
+variance.
+
+The proportion invested in stocks in the unconstrained global minimum
+variance portfolio is
+
+$$
+w_{\mathrm{GMV}}
+=
+\frac{
+  \sigma_b^2-\sigma_{sb}
+}{
+  \sigma_s^2+\sigma_b^2-2\sigma_{sb}
+}.
+$$
+
+To accommodate our long-only requirement, we restrict this weight to
+the interval $[0,1]$.
+
+The minimum variance portfolio provides a natural starting point for
+constructing the efficient frontier.
+
+## Constructing the efficient frontiers
+
+An efficient portfolio offers the highest attainable expected return
+for its level of risk.
+
+In our example, stocks have a higher expected return than government
+bonds under all three probability distributions.
+
+Consequently, we can trace each efficient frontier by gradually
+increasing the allocation to stocks from the minimum variance
+portfolio to a fully invested equity portfolio.
+
+The following function performs this calculation for any of the three
+probability distributions considered in our analysis.
+
+```{r two-asset-frontiers}
+build_frontier <- function(p) {
+  moments <- ffp_moments(assets, p = p)
+
+  mu <- moments$mu
+  sigma <- moments$sigma
+
+  stock_var <- sigma["stocks", "stocks"]
+  bond_var <- sigma["bonds", "bonds"]
+  covariance <- sigma["stocks", "bonds"]
+
+  min_weight <- (bond_var - covariance) /
+    (stock_var + bond_var - 2 * covariance)
+
+  min_weight <- max(0, min(1, min_weight))
+
+  stopifnot(
+    mu["stocks"] > mu["bonds"],
+    min_weight < 0.60
+  )
+
+  w <- sort(unique(c(
+    seq(min_weight, 1, length.out = 201),
+    0.60
+  )))
+
+  tibble::tibble(
+    stocks = w,
+    bonds = 1 - w,
+    expected_return = w * mu["stocks"] + (1 - w) * mu["bonds"],
+    volatility = sqrt(
+      w^2 * stock_var +
+        (1 - w)^2 * bond_var +
+        2 * w * (1 - w) * covariance
+    ),
+    portfolio = dplyr::case_when(
+      w == min_weight ~ "Minimum variance",
+      w == 0.60 ~ "60/40"
+    )
+  )
+}
+```
+
+We explicitly include our original 60/40 allocation so that we can
+identify its position on each frontier.
+
+The two checks inside the function verify the assumptions used to
+construct the efficient portion of the opportunity set and locate
+the 60/40 portfolio on it.
+
+We can now apply the same procedure to the prior, the confidence-weighted
+posterior, and the full-confidence posterior.
+
+```{r investment-frontiers}
+frontiers <- purrr::map(outlook_probs, build_frontier) |>
+  dplyr::bind_rows(.id = "outlook")
+```
+
+Before visualizing the complete frontiers, let us examine two
+portfolios of particular interest: the global minimum variance
+portfolio and our original 60/40 allocation.
+
+```{r frontier-highlights}
+highlights <- frontiers |>
+  dplyr::filter(!is.na(portfolio))
+
+highlights |>
+  dplyr::select(
+    outlook,
+    portfolio,
+    stocks,
+    bonds,
+    expected_return,
+    volatility
+  ) |>
+  dplyr::mutate(
+    dplyr::across(stocks:volatility, as_percent)
+  ) |>
+  knitr::kable()
+```
+
+Under the prior distribution, the minimum variance portfolio allocates
+approximately 13.63% to stocks and 86.37% to government bonds.
+
+After incorporating both investment views at full confidence, the
+minimum variance allocation to stocks falls to approximately 8.88%.
+
+Despite the lower equity allocation, the minimum attainable volatility
+increases from approximately 5.57% to 6.13%.
+
+The economic outlook has affected both the allocation that minimizes
+portfolio risk and the minimum level of risk available to the investor.
+
+## Visualizing the impact of investment views
+
+We can now compare the three efficient frontiers.
+
+```{r plot-frontiers, fig.width=7, fig.height=5}
+ggplot(
+  frontiers,
+  aes(volatility, expected_return, colour = outlook)
+) +
+  geom_path(linewidth = 1) +
+  geom_point(
+    data = highlights,
+    aes(shape = portfolio),
+    size = 3
+  ) +
+  scale_colour_manual(
+    values = c(
+      Prior = "#64748B",
+      Pooled = "#007A78",
+      Full = "#B45309"
+    ),
+    breaks = names(outlook_probs),
+    labels = c(
+      "Prior",
+      "75% confidence",
+      "Full confidence"
+    )
+  ) +
+  scale_shape_manual(
+    values = c(
+      "Minimum variance" = 17,
+      "60/40" = 16
+    )
+  ) +
+  scale_x_continuous(
+    labels = scales::label_percent(accuracy = 1)
+  ) +
+  scale_y_continuous(
+    labels = scales::label_percent(accuracy = 1)
+  ) +
+  labs(
+    x = "Annual volatility",
+    y = "Expected annual return",
+    colour = NULL,
+    shape = NULL
+  ) +
+  theme_ffp() +
+  theme(
+    legend.position = "bottom",
+    legend.box = "vertical"
+  )
+```
+
+Each curve represents the efficient combinations of expected return
+and volatility available under a particular probability distribution.
+
+The triangles identify the global minimum variance portfolios.
+The circles identify the original 60/40 allocation.
+
+Several features of the figure are worth examining.
+
+### The investment opportunity set deteriorates
+
+Under the prior distribution, accepting additional equity risk is
+associated with a substantial increase in expected portfolio return.
+
+As we incorporate the investor's concerns about credit conditions
+and inflation, the efficient frontier becomes considerably flatter.
+
+To understand why, we can compare the expected returns of the two
+investable assets under each distribution.
+
+```{r expected-return-spreads}
+expected_returns <- function(p) {
+  mu <- ffp_moments(assets, p = p)$mu
+
+  tibble::tibble(
+    stocks = mu["stocks"],
+    bonds = mu["bonds"],
+    spread = mu["stocks"] - mu["bonds"]
+  )
+}
+
+purrr::map(outlook_probs, expected_returns) |>
+  dplyr::bind_rows(.id = "outlook") |>
+  dplyr::mutate(
+    dplyr::across(stocks:spread, as_percent)
+  ) |>
+  knitr::kable()
+```
+
+Under the prior distribution, equities offer approximately 4.26
+percentage points of additional expected return relative to government
+bonds.
+
+Under the full-confidence posterior, this difference falls to
+approximately 0.57 percentage points.
+
+The additional expected return associated with increasing equity
+exposure has declined substantially, while the risks associated with
+that exposure remain considerable.
+
+### The same allocation carries different risks
+
+The three circles represent exactly the same 60/40 portfolio.
+
+Under the prior distribution, this allocation offers an expected
+return of approximately 6.06% with a volatility of 10.50%.
+
+Under the full-confidence posterior, its expected return falls to
+3.35%, while volatility increases to 12.07%.
+
+The investor has made no trades. The change in the assessed risk and
+return of the portfolio follows entirely from the revised probability
+distribution.
+
+### Confidence affects the entire frontier
+
+The frontier associated with 75% confidence lies between the prior
+and full-confidence frontiers in this example.
+
+Each point on this frontier is calculated using the expected returns
+and covariance matrix implied by the confidence-weighted scenario
+probabilities.
+
+This distinction matters because the covariance matrix and the
+minimum variance portfolio generally depend nonlinearly on the
+underlying probability distribution.
+
+Averaging the optimal portfolio weights obtained under different
+investment outlooks would generally produce a different allocation.
+
+## From economic beliefs to investment decisions
+
+We began with a traditional balanced portfolio and two concerns about
+the economic environment.
+
+The investor believed that corporate credit spreads were more likely
+to widen substantially and that financial distress was more likely
+to coincide with elevated inflation.
+
+These beliefs were sufficient to produce a revised assessment of
+the entire investment opportunity set.
+
+At no point did the investor need to specify new expected returns,
+volatilities, or correlations for the investable assets directly.
+
+The economic relationships contained in the joint scenarios allowed
+those quantities to emerge from the updated probability distribution.
+
+This provides a natural connection between Fully Flexible Probabilities
+and portfolio construction.
+
+The same approach can be extended to investment universes containing
+many assets, additional economic variables, nonlinear instruments,
+and alternative measures of portfolio risk.
+
+Once the scenario probabilities have been established, they can be
+used throughout the investment process, from risk measurement and
+stress testing to portfolio optimization and asset allocation.
+
+# The complete workflow
+
+Throughout this vignette, we have examined the individual steps
+involved in constructing, updating, interpreting, and applying a
+probability distribution.
+
+In practice, the entire modeling workflow can be expressed using a
+small number of functions.
+
+Starting from our original scenario data, we can define the prior,
+express both investment views, and obtain the full-confidence
+posterior distribution in a single pipeline.
 
 ```{r complete-workflow}
-moments <- scenarios |>
+fit <- scenarios |>
   ffp_model() |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
+  ffp_prior(prior_uniform()) |>
   ffp_view(
-    view_mean(equity, target = 0.015),
-    view_probability(inflation > 0.04, target = 0.05)
+    view_probability(
+      credit_spread > 300,
+      target = 0.25
+    ),
+    view_probability(
+      inflation > 0.04,
+      given = credit_spread > 300,
+      target = 0.40
+    )
   ) |>
-  ffp_fit() |>
-  ffp_opinion_pooling(confidence = 0.75) |>
-  ffp_moments()
-
-moments
+  ffp_fit()
 ```
 
-## Where to go next
+We can inspect the numerical satisfaction of the investment views
+before proceeding with the analysis.
 
-This vignette started from a uniform prior and used two relatively simple but different views: one on an expected value and another on an event probability. The same workflow extends naturally to richer problems. Different `prior_*()` specifications can place more initial probability on recent or economically similar scenarios, while other `view_*()` functions can describe quantiles, volatility, covariance, correlation, ranking, and other properties of the posterior distribution.
+```{r complete-diagnostics}
+ffp_diagnostics(fit)
+```
 
-The next layers of the package address two related questions. First, `ffp_diagnostics()` helps determine whether the full-confidence Entropy Pooling problem has been solved satisfactorily and how its constraints behave. Second, `ffp_opinion_pooling()` allows the economic strength of the views to be treated separately from those numerical considerations. Together with `ffp_stats()`, `ffp_risk()`, and `ffp_moments()`, these tools turn the posterior scenario probabilities into a distribution that can be inspected, interpreted, and used directly in downstream decisions.
+Once we are satisfied with the fitted model, we can incorporate the
+investor's confidence in the economic outlook.
 
-## References
+```{r complete-opinion-pooling}
+outlook <- ffp_opinion_pooling(
+  fit,
+  confidence = 0.75
+)
+```
 
-Meucci, A. (2008). *Fully Flexible Views: Theory and Practice*. Risk Magazine, 21(10), 97-102. <https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1213325>
+Keeping the fitted model separate from the opinion pooling step allows
+us to explore different confidence levels without solving the
+optimization problem again.
 
-Meucci, A. (2010). *Historical Scenarios with Fully Flexible Probabilities*. GARP Risk Professional, 47-51. <https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1696802>
+## Exploring the resulting distribution
 
-Meucci, A., Ardia, D., & Colasante, M. (2014). *Portfolio Construction and Systematic Trading with Factor Entropy Pooling*. Risk Magazine, 27(5), 56-61. <https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1742559>
+The resulting objects provide access to several complementary
+perspectives on the investment problem.
+
+| Function | Question |
+|:---------|:---------|
+| `ffp_probabilities()` | How have individual scenario probabilities changed? |
+| `ffp_ens()` | How concentrated are the probabilities? |
+| `ffp_diagnostics()` | Have the original investment views been satisfied? |
+| `ffp_stats()` | How have the distributional characteristics changed? |
+| `ffp_risk()` | What are the implications for downside risk? |
+| `ffp_moments()` | What inputs should be used for portfolio construction? |
+| `ffp_plot_probabilities()` | Which scenarios have gained or lost importance? |
+| `ffp_plot_distribution()` | How has the distribution of a variable changed? |
+
+Numerical diagnostics refer to the full-confidence Entropy Pooling
+solution and are obtained from `fit`.
+
+Distributional analysis can be performed on either `fit` or `outlook`,
+depending on whether we wish to examine the implications of the
+investment views before or after incorporating confidence.
+
+## Applying the probabilities
+
+Once the final probability distribution has been established, it can
+be applied to any quantity evaluated over the same scenarios.
+
+For our balanced portfolio, we can recover the investable returns,
+calculate the portfolio inputs, and evaluate its statistical and risk
+characteristics.
+
+```{r complete-portfolio}
+p <- ffp_probabilities(outlook)$posterior
+
+returns <- dplyr::select(scenarios, stocks, bonds)
+
+balanced <- 0.60 * returns$stocks + 0.40 * returns$bonds
+
+inputs <- ffp_moments(returns, p = p)
+
+ffp_stats(balanced, p = p)
+
+ffp_risk(
+  balanced,
+  p = p,
+  tail_prob = 0.05
+)
+```
+
+For the existing 60/40 portfolio, the revised investment outlook
+implies an expected annual return of approximately 4.03% and an
+average loss of 20.94% in the worst 5% of outcomes.
+
+To evaluate alternative portfolio allocations, we can use
+`inputs$mu` and `inputs$sigma` obtained from the same probability
+distribution.
+
+The scenario ordering must remain consistent throughout these
+calculations. Each probability belongs to a particular joint
+realization of the economic and financial variables.
+
+## The broader perspective
+
+We began with a relatively simple investment question.
+
+How should an investor assess a balanced portfolio when financial
+distress becomes more likely and government bonds may provide less
+protection against equity losses?
+
+Answering this question required us to consider the relationship
+between credit conditions, inflation, asset returns, and portfolio
+risk.
+
+Fully Flexible Probabilities allowed us to incorporate the investor's
+economic beliefs into a common probability distribution and examine
+their consequences across the entire investment problem.
+
+The same framework can accommodate views on expected returns, event
+probabilities, quantiles, volatility, correlations, relative
+performance, and more complex distributional characteristics.
+
+The resulting probability distribution can subsequently be used to
+evaluate existing investments, conduct stress tests, measure risk,
+or construct portfolios.
+
+The scenarios themselves have remained unchanged throughout our
+analysis. By changing their probabilities, we have changed how much
+each possible state of the world contributes to the investment
+decision.
+
+# Where to go next
+
+This vignette introduced the main workflow of `ffp` through a
+portfolio management application.
+
+Depending on your interests, the following articles explore different
+aspects of the framework in greater detail.
+
+## Understanding Entropy Pooling
+
+[How does Entropy Pooling work?](how-does-Entropy-Pooling-work.html)
+develops the mathematical foundations of the method.
+
+It explains how investment views become constraints on probability
+distributions, how relative entropy determines the probability update,
+and how the optimization problem can be solved through its dual
+representation.
+
+## Expressing investment views
+
+[Working with Views](Working-with-Views.html) explores the different
+types of investment views supported by `ffp`.
+
+It covers expectations, rankings, event probabilities, quantiles,
+dispersion, dependence, and distributional views, together with their
+mathematical representations and practical applications.
+
+## Evaluating fitted models
+
+[Diagnosing Entropy Pooling Fits](diagnosing-entropy-pooling-fits.html)
+examines how to assess the numerical properties of an Entropy Pooling
+solution.
+
+It explains constraint satisfaction, numerical tolerances, binding
+inequalities, boundary solutions, and situations in which the available
+scenarios cannot accommodate the investor's views.
+
+# References
+
+Meucci, A. (2008).
+[Fully Flexible Views: Theory and Practice](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1213325).
+*Risk*, 21(10), 97-102.
+
+Meucci, A. (2010).
+[Historical Scenarios with Fully Flexible Probabilities](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1696802).
+*GARP Risk Professional*, 47-51.
+
+Meucci, A., Ardia, D., and Colasante, M. (2014).
+[Portfolio Construction and Systematic Trading with Factor Entropy Pooling](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1742559).
+*Risk*, 27(5), 56-61.

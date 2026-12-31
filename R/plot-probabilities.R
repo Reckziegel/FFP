@@ -1,29 +1,60 @@
 #' Plot Scenario Probabilities
 #'
-#' Visualize how views change the probability assigned to each scenario.
+#' Visualize the probability assigned to each scenario and compare how
+#' scenario weights change across probability distributions.
 #'
-#' @param object An [ffp_model()] object with an assigned prior,
-#'   an [ffp_fit()] object, or an [ffp_opinion_pooling()] object.
+#' @param object An [ffp_model()] object with an assigned prior, an
+#'   [ffp_fit()] object or an [ffp_opinion_pooling()] object.
 #' @param distributions An optional character vector selecting the
 #'   distributions to display. Available values are `"prior"`,
-#'   `"full_confidence"`, and `"posterior"`. When `NULL`, all available
-#'   distributions are displayed.
+#'   `"full_confidence"` and `"posterior"`. When `NULL`, all available
+#'   distributions are displayed. The order of the supplied values
+#'   determines the order of the panels.
 #' @param facet A logical value indicating whether to display distributions
-#'   in separate panels. Defaults to `TRUE`.
+#'   in separate panels (`TRUE`) or overlay them in a single panel
+#'   (`FALSE`). Defaults to `TRUE`.
 #' @param show_info A logical value indicating whether to display the
-#'   number of scenarios, the effective number of scenarios (ENS), and
-#'   summary statistics of the scenario probabilities. Defaults to `TRUE`.
+#'   number of scenarios, the effective number of scenarios (ENS) and
+#'   summary statistics of the individual scenario probabilities.
+#'   Defaults to `TRUE`.
 #' @param ... Additional arguments. Currently unused.
 #'
-#' @details
-#' Each point along a line represents the probability assigned to an
-#' individual scenario.
+#' @section Scenario probabilities:
+#'
+#' Consider a set of \eqn{N} scenarios with associated probabilities:
+#'
+#' \deqn{
+#'   \boldsymbol{p} = (p_1, \ldots, p_N)^\top
+#' }
+#'
+#' Each probability distribution satisfies:
+#'
+#' \deqn{
+#'   p_i \geq 0
+#'   \qquad
+#'   \sum_{i=1}^{N} p_i = 1
+#' }
+#'
+#' Incorporating views changes the probabilities assigned to the
+#' scenarios while preserving their observed values. Scenarios that
+#' receive greater probability become more influential in subsequent
+#' calculations, including expected returns, risk measures and portfolio
+#' allocations.
+#'
+#' `ffp_plot_probabilities()` displays the individual probabilities
+#' \eqn{p_i}, allowing users to identify which scenarios gain or lose
+#' probability and assess how concentrated a distribution becomes
+#' after incorporating views.
 #'
 #' When a complete, unique temporal index is available, probabilities
 #' are plotted against their corresponding dates. Otherwise, the
-#' horizontal axis represents scenario positions.
+#' horizontal axis represents scenario positions. Lines connect
+#' consecutive observations to facilitate visual comparisons without
+#' implying interpolation between scenarios.
 #'
-#' The available distributions depend on the modeling stage.
+#' @section Comparing distributions:
+#'
+#' The available probability distributions depend on the modeling stage.
 #'
 #' * An `ffp_model` displays the prior probabilities.
 #' * An `ffp_fit` also includes the probabilities implied by the views
@@ -31,33 +62,83 @@
 #' * An `ffp_opinion_pool` additionally includes the confidence-weighted
 #'   posterior probabilities.
 #'
-#' Separate panels share the same probability scale to facilitate
-#' comparisons across distributions.
+#' For a single set of views, partial confidence produces a posterior
+#' distribution whose individual probabilities lie between their prior
+#' and full-confidence counterparts. Increasing confidence places
+#' greater weight on the probabilities implied by the views.
 #'
-#' When `show_info = TRUE`, the mean, median, and standard deviation
-#' describe the scenario probabilities. These statistics summarize
-#' how probability is distributed across scenarios.
+#' Separate panels share a common probability scale, facilitating
+#' comparisons of the shape and concentration of each distribution.
+#' Overlaying distributions with `facet = FALSE` makes it easier to
+#' identify the scenarios most affected by the views.
 #'
-#' Use [theme_ffp()] and [scale_colour_ffp()] to customize the appearance
-#' of the plot.
+#' Use [ffp_plot_distribution()] to examine how these changes in
+#' scenario probabilities affect the distribution of a particular
+#' variable or portfolio return.
 #'
-#' @return A `ggplot` object.
+#' @section Summary information:
+#'
+#' When `show_info = TRUE`, the plot reports the number of scenarios
+#' and the following statistics for each selected distribution:
+#'
+#' * **ENS**: the effective number of scenarios, which measures the
+#'   degree of diversification of the probability distribution.
+#' * **Mean**: the arithmetic mean of the scenario probabilities.
+#' * **Median**: the median of the scenario probabilities.
+#' * **SD**: the sample standard deviation of the scenario probabilities.
+#'
+#' Since scenario probabilities sum to one, their arithmetic mean is
+#' identical across distributions defined over the same set of scenarios:
+#'
+#' \deqn{
+#'   \bar{p}
+#'   = \frac{1}{N}\sum_{i=1}^{N} p_i
+#'   = \frac{1}{N}
+#' }
+#'
+#' This value corresponds to the probability assigned to each scenario
+#' under a uniform distribution and provides a natural reference for
+#' identifying scenarios with relatively high or low probabilities.
+#'
+#' Changes in the median, standard deviation and ENS provide additional
+#' information about how probability is distributed across scenarios.
+#' In particular, a lower ENS indicates that probability is concentrated
+#' among fewer effective scenarios.
+#'
+#' These statistics describe the scenario probabilities themselves.
+#' Use [ffp_stats()] to examine the corresponding statistics of the
+#' underlying scenario variables.
+#'
+#' @return A `ggplot` object that can be customized using standard
+#'   ggplot2 layers, scales, labels and themes.
 #'
 #' @seealso
-#' [ffp_probabilities()] for the underlying scenario probabilities.
+#' [ffp_probabilities()] for extracting individual scenario probabilities.
+#'
+#' [ffp_probability()] for computing the probability of an event.
 #'
 #' [ffp_ens()] for the effective number of scenarios.
 #'
-#' [ffp_plot_distribution()] for the distribution of a scenario
-#' variable under flexible probabilities.
+#' [ffp_opinion_pooling()] for incorporating partial confidence in views.
+#'
+#' [ffp_plot_distribution()] for weighted histograms and density plots.
+#'
+#' [theme_ffp()] and [scale_colour_ffp()] for customizing the appearance
+#' of the plot.
 #'
 #' @export
 #'
 #' @examples
 #' library(ggplot2)
 #'
-#' # Hypothetical weekly withdrawals from natural gas storage,
-#' # measured in billion cubic feet (Bcf)
+#' # Natural gas storage withdrawals --------------------------------------
+#'
+#' # An energy analyst is assessing the risk of unusually large
+#' # withdrawals from natural gas storage during the winter.
+#' #
+#' # Consider 24 hypothetical weekly withdrawals, measured in
+#' # billion cubic feet (Bcf).
+#'
 #' scenarios <- data.frame(
 #'   date = seq(
 #'     from = as.Date("2025-11-07"),
@@ -72,34 +153,53 @@
 #'   )
 #' )
 #'
-#' # Give greater weight to recent observations
+#' # Give greater weight to recent observations using an exponential
+#' # decay prior with a half-life of 12 weeks.
+#'
 #' model <- ffp_model(scenarios) |>
 #'   ffp_prior(prior_exp_decay(half_life = 12))
 #'
-#' ffp_plot_probabilities(model)
+#' ffp_plot_probabilities(model) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
 #'
-#' # Suppose an energy analyst expects colder weather and assigns
-#' # a 30% probability to weekly withdrawals exceeding 150 Bcf
+#' # Incorporating a colder winter outlook -------------------------------
+#'
+#' # The analyst expects colder weather to increase heating demand
+#' # and assigns a 30% probability to weekly withdrawals exceeding
+#' # 150 Bcf.
+#'
 #' fit <- model |>
 #'   ffp_view(
 #'     view_probability(withdrawal > 150, target = 0.30)
 #'   ) |>
 #'   ffp_fit()
 #'
-#' # Identify the weeks that receive greater probability
+#' # Only three historical scenarios exhibit withdrawals above 150 Bcf.
+#' # These scenarios receive greater probability under full confidence,
+#' # producing three distinct peaks in the probability distribution.
+#'
 #' ffp_plot_probabilities(fit) +
 #'   theme_ffp() +
 #'   scale_colour_ffp()
 #'
-#' # Assign 50% confidence to the analyst's assessment
+#' # Accounting for uncertainty in the forecast -------------------------
+#'
+#' # Assign 50% confidence to the analyst's assessment.
+#'
 #' pooled <- ffp_opinion_pooling(fit, confidence = 0.50)
 #'
-#' # Compare the three distributions on a common probability scale
+#' # Compare the three distributions on a common probability scale.
+#' # Partial confidence moderates the increase in probability assigned
+#' # to scenarios with unusually large withdrawals.
+#'
 #' ffp_plot_probabilities(pooled) +
 #'   theme_ffp() +
 #'   scale_colour_ffp()
 #'
-#' # Overlay the prior and the confidence-weighted posterior
+#' # Overlay the prior and posterior to identify the weeks most
+#' # affected by the revised outlook.
+#'
 #' ffp_plot_probabilities(
 #'   pooled,
 #'   distributions = c("prior", "posterior"),
@@ -108,31 +208,52 @@
 #'   theme_ffp() +
 #'   scale_colour_ffp(palette = "institutional")
 #'
-#' # Estimate the probability of a large withdrawal under
-#' # each distribution
-#' large_withdrawal <- scenarios$withdrawal > 150
+#' # Quantifying the change in withdrawal risk --------------------------
 #'
-#' probabilities <- ffp_probabilities(pooled)
+#' # Aggregate the probabilities of all scenarios in which weekly
+#' # withdrawals exceed 150 Bcf.
 #'
-#' c(
-#'   prior = sum(probabilities$prior[large_withdrawal]),
-#'   full_confidence = sum(probabilities$full_confidence[large_withdrawal]),
-#'   posterior = sum(probabilities$posterior[large_withdrawal])
+#' ffp_probability(
+#'   pooled,
+#'   large_withdrawal = withdrawal > 150
 #' )
 #'
-#' # Customize the plot for a research report
+#' # The probability of a large withdrawal increases from approximately
+#' # 9.1% under the prior to 30.0% under full confidence.
+#' # With 50% confidence, the posterior probability is approximately
+#' # 19.6%.
+#'
+#' # Customizing the plot for a research report -------------------------
+#'
 #' ffp_plot_probabilities(
 #'   pooled,
 #'   facet = FALSE,
 #'   show_info = FALSE
 #' ) +
+#'   aes(linetype = distribution) +
+#'   scale_colour_ffp() +
+#'   scale_linetype_manual(
+#'     name = NULL,
+#'     values = c(
+#'       prior = "dotted",
+#'       full_confidence = "dashed",
+#'       posterior = "solid"
+#'     ),
+#'     labels = c(
+#'       prior = "Prior",
+#'       full_confidence = "Full confidence",
+#'       posterior = "Posterior"
+#'     )
+#'   ) +
 #'   labs(
-#'     title = "Natural gas storage risk",
-#'     subtitle = "Scenario probabilities under a colder winter outlook",
+#'     title = "Natural gas storage withdrawals",
+#'     subtitle = paste(
+#'       "The probability of withdrawals above 150 Bcf",
+#'       "increases from 9.1% to 19.6%"
+#'     ),
 #'     caption = "Source: Hypothetical weekly withdrawals"
 #'   ) +
-#'   theme_classic() +
-#'   scale_colour_brewer(palette = "Dark2")
+#'   theme_ffp()
 ffp_plot_probabilities <- function(
     object,
     distributions = NULL,

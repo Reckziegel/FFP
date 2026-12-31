@@ -22,43 +22,87 @@ as_ffp(x)
 \method{as_ffp}{ffp}(x)
 }
 \arguments{
-\item{x}{\itemize{
-\item For \code{ffp()}: A numeric vector representing a probability
-distribution. Values must be non-negative and sum to 1
-(with tolerance 0.001).
-\item For \code{is_ffp()}: An object to be tested.
-\item For \code{as_ffp()}: An object to convert to \code{ffp}.
-}}
+\item{x}{For \code{ffp()}, a numeric vector representing a probability
+distribution. For \code{as_ffp()}, an object to convert to an \code{ffp}
+vector. For \code{is_ffp()}, an object whose class should be tested.}
 
-\item{...}{Additional attributes passed to \code{new_ffp()}.}
+\item{...}{Additional attributes passed to the internal constructor.}
 }
 \value{
 \itemize{
 \item \code{ffp()} and \code{as_ffp()} return an S3 vector of class \code{ffp}.
-\item \code{is_ffp()} returns a logical value.
+\item \code{is_ffp()} returns a single logical value.
 }
 }
 \description{
-Helpers and constructors for flexible probabilities.
+Create, validate and inspect flexible probability vectors.
 }
 \details{
-An \code{ffp} object represents a complete probability distribution. Values must
-be non-negative and sum to one.
+An \code{ffp} object represents a complete probability distribution.
+Its elements must be non-negative and sum to one.
 
-Operations that cannot guarantee preservation of the probability invariant
-either return a plain \code{double} or are explicitly rejected.
+Operations that cannot guarantee preservation of these properties
+either return a plain \code{double} vector or are explicitly rejected.
 
-Validation levels:
+The constructors use different numerical tolerances when validating
+the sum of the supplied probabilities:
 \itemize{
-\item \code{ffp()}: practical validation with tolerance \code{0.001}.
-\item \code{as_ffp()}: strict validation using approximately machine precision.
+\item \code{ffp()} uses a tolerance of \code{0.001}.
+\item \code{as_ffp()} uses a tolerance of \code{sqrt(.Machine$double.eps)} when
+converting numeric vectors.
 }
+
+After successful validation, the supplied numeric probabilities
+are normalized to sum to one.
+
+\code{is_ffp()} checks whether an object inherits from the \code{ffp} class
+without performing additional numerical validation.
 }
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+The vector-based workflow is retained for backward compatibility.
+For new applications, use \code{\link[=ffp_model]{ffp_model()}} together with \code{\link[=ffp_prior]{ffp_prior()}}
+and \code{\link[=prior_custom]{prior_custom()}} to associate user-supplied probabilities with
+scenario data.
+
+Use \code{\link[=ffp_probabilities]{ffp_probabilities()}} to extract the resulting scenario
+probabilities.
+}
+
 \examples{
-set.seed(123)
-p <- runif(5)
-p <- p / sum(p)
+# Consider three scenarios representing a decline, an unchanged
+# market and an increase in equity prices.
+
+p <- c(0.20, 0.30, 0.50)
+
+# Legacy API ----------------------------------------------------------
+
+probabilities <- ffp(p)
+
+probabilities
 
 is_ffp(p)
+is_ffp(probabilities)
+
+# Convert a numeric vector using stricter numerical validation.
 as_ffp(p)
+
+# Modern API ----------------------------------------------------------
+
+scenarios <- data.frame(
+  equity = c(-0.05, 0.00, 0.04)
+)
+
+# Associate the same probabilities with the underlying scenarios.
+model <- ffp_model(scenarios) |>
+  ffp_prior(prior_custom(p))
+
+ffp_probabilities(model)
+}
+\seealso{
+\code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=prior_custom]{prior_custom()}} and
+\code{\link[=ffp_probabilities]{ffp_probabilities()}}.
 }

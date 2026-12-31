@@ -128,7 +128,7 @@ fit <- ffp_model(scenarios) |>
   ) |>
   ffp_fit()
 
-autoplot(fit) +
+ffp_plot_probabilities(fit) +
   theme_ffp() +
   scale_colour_ffp()
 }

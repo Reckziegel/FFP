@@ -526,9 +526,9 @@ construct_view_on_correlation <- function(x, cor) {
 #' E_{\tilde p}[X_k]^2,
 #' }
 #'
-#' the conventional posterior volatility equals the supplied target exactly
-#' only when the posterior mean coincides with the reference mean used in the
-#' second-moment constraint.
+#' the conventional posterior volatility equals the supplied target
+#' when the squared posterior mean equals the squared reference mean
+#' used in the second-moment constraint.
 #'
 #' @section Lifecycle:
 #'
@@ -1446,10 +1446,9 @@ construct_view_on_joint_distribution <- function(x, simul, p) {
 #'   ffp_fit()
 #' ```
 #'
-#' The constraint matrices are compiled internally by [ffp_fit()]. When the
-#' mathematical representation itself needs to be inspected,
-#' [ffp_diagnostics()] exposes both view-level and constraint-level
-#' diagnostics.
+#' The constraint matrices are compiled internally by [ffp_fit()].
+#' Use [ffp_diagnostics()] to evaluate individual constraints and
+#' identify their originating views.
 #'
 #' @param ... Objects of class `ffp_views` created by the legacy
 #'   `view_on_*()` functions.

@@ -4,7 +4,6 @@
 #' arithmetic or weighted averaging.
 #'
 #' `average_ffp()` assigns equal weight to each supplied distribution.
-#'
 #' `combine_ffp()` assigns user-supplied non-negative weights that sum to one.
 #'
 #' @param ... Objects of class `ffp` with the same number of scenarios.
@@ -13,14 +12,55 @@
 #'
 #' @return An object of class `ffp`.
 #'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`
+#'
+#' These functions are retained for backward compatibility.
+#' For new applications, use [prior_mixture()] together with
+#' [ffp_model()] and [ffp_prior()] to construct an arithmetic mixture
+#' of prior distributions.
+#'
 #' @export
 #'
 #' @examples
+#' # Legacy API
 #' p1 <- as_ffp(c(0.2, 0.3, 0.5))
 #' p2 <- as_ffp(c(0.1, 0.4, 0.5))
 #'
 #' average_ffp(p1, p2)
+#'
 #' combine_ffp(p1, p2, weights = c(0.7, 0.3))
+#'
+#' # Modern API
+#' scenarios <- data.frame(
+#'   equity = c(-0.05, 0.00, 0.04)
+#' )
+#'
+#' model <- ffp_model(scenarios)
+#'
+#' prior_1 <- prior_custom(c(0.2, 0.3, 0.5))
+#' prior_2 <- prior_custom(c(0.1, 0.4, 0.5))
+#'
+#' model |>
+#'   ffp_prior(
+#'     prior_mixture(
+#'       prior_1,
+#'       prior_2,
+#'       weights = c(0.5, 0.5)
+#'     )
+#'   ) |>
+#'   ffp_probabilities()
+#'
+#' model |>
+#'   ffp_prior(
+#'     prior_mixture(
+#'       prior_1,
+#'       prior_2,
+#'       weights = c(0.7, 0.3)
+#'     )
+#'   ) |>
+#'   ffp_probabilities()
 average_ffp <- function(...) {
   probabilities   <- collect_ffp_distributions(...)
   n_distributions <- length(probabilities)

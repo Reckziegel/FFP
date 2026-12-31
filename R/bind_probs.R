@@ -13,6 +13,14 @@
 #' but cannot verify that the underlying observations are aligned.
 #' Each distribution keeps its original weights, including zeros.
 #'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`
+#'
+#' This function is retained for backward compatibility.
+#' For new applications, use [ffp_model()] together with [ffp_prior()]
+#' to associate probabilities with scenario data.
+#'
 #' @return A tibble with one row per scenario and distribution:
 #'
 #' - `scenario`: one-based position in the original scenario data.
@@ -24,34 +32,34 @@
 #' @export
 #'
 #' @examples
-#' # Compare two assessments of the same three scenarios
+# # Legacy API
 #' base_case <- as_ffp(c(0.20, 0.60, 0.20))
 #' stress <- as_ffp(c(0.50, 0.40, 0.10))
 #'
-#' bind_probs(base_case = base_case, stress = stress)
-#'
-#' # A Brazilian importer pays for oil in US dollars.
-#' # How likely is a cost increase of more than 10% in local currency?
-#' # Hypothetical monthly changes, ordered from oldest to newest
-#' oil_usd <- c(-0.06, 0.04, -0.03, 0.08, -0.02, 0.12)
-#' usd_brl <- c(0.02, -0.01, 0.05, 0.04, 0.01, -0.01)
-#' cost_brl <- (1 + oil_usd) * (1 + usd_brl) - 1
-#'
-#' weights <- bind_probs(
-#'   uniform = as_ffp(rep(1 / 6, 6)),
-#'   recent = exp_decay(cost_brl, lambda = log(2) / 2),
-#'   oil_up = crisp(cost_brl, oil_usd > 0)
+#' bind_probs(
+#'    base_case = base_case,
+#'    stress = stress
 #' )
 #'
-#' # Compare equal weights, a two-month half-life, and rising oil prices
-#' weights |>
-#'   dplyr::group_by(distribution) |>
-#'   dplyr::summarise(
-#'     prob_cost_spike = sum(probability[cost_brl[scenario] > 0.10])
-#'   )
+#' # Modern API
+#' scenarios <- data.frame(
+#'    equity = c(-0.05, 0.00, 0.04)
+#' )
 #'
-#' # Under uniform weights, two of six scenarios exceed the threshold.
-#' # Conditional on rising oil prices, 2/3 do.
+#' model <- ffp_model(scenarios)
+#'
+#' base_model <- model |>
+#'   ffp_prior(prior_custom(c(0.20, 0.60, 0.20)))
+#'
+#' stress_model <- model |>
+#'   ffp_prior(prior_custom(c(0.50, 0.40, 0.10)))
+#'
+#' dplyr::bind_rows(
+#'   base_case = ffp_probabilities(base_model),
+#'   stress = ffp_probabilities(stress_model),
+#'   .id = "distribution"
+#'   ) |>
+#'   dplyr::select(scenario, distribution, probability = prior)
 bind_probs <- function(...) {
     dots <- rlang::list2(...)
 

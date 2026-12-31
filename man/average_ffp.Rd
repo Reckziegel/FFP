@@ -24,13 +24,55 @@ arithmetic or weighted averaging.
 }
 \details{
 \code{average_ffp()} assigns equal weight to each supplied distribution.
-
 \code{combine_ffp()} assigns user-supplied non-negative weights that sum to one.
 }
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+These functions are retained for backward compatibility.
+For new applications, use \code{\link[=prior_mixture]{prior_mixture()}} together with
+\code{\link[=ffp_model]{ffp_model()}} and \code{\link[=ffp_prior]{ffp_prior()}} to construct an arithmetic mixture
+of prior distributions.
+}
+
 \examples{
+# Legacy API
 p1 <- as_ffp(c(0.2, 0.3, 0.5))
 p2 <- as_ffp(c(0.1, 0.4, 0.5))
 
 average_ffp(p1, p2)
+
 combine_ffp(p1, p2, weights = c(0.7, 0.3))
+
+# Modern API
+scenarios <- data.frame(
+  equity = c(-0.05, 0.00, 0.04)
+)
+
+model <- ffp_model(scenarios)
+
+prior_1 <- prior_custom(c(0.2, 0.3, 0.5))
+prior_2 <- prior_custom(c(0.1, 0.4, 0.5))
+
+model |>
+  ffp_prior(
+    prior_mixture(
+      prior_1,
+      prior_2,
+      weights = c(0.5, 0.5)
+    )
+  ) |>
+  ffp_probabilities()
+
+model |>
+  ffp_prior(
+    prior_mixture(
+      prior_1,
+      prior_2,
+      weights = c(0.7, 0.3)
+    )
+  ) |>
+  ffp_probabilities()
 }

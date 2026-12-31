@@ -9,7 +9,7 @@
 \alias{kernel_entropy.xts}
 \alias{kernel_entropy.tbl_df}
 \alias{kernel_entropy.data.frame}
-\title{Partial Information Kernel-Damping}
+\title{Partial Information by Entropy-Based Moment Matching}
 \usage{
 kernel_entropy(x, mean, sigma = NULL)
 
@@ -28,33 +28,118 @@ kernel_entropy(x, mean, sigma = NULL)
 \method{kernel_entropy}{data.frame}(x, mean, sigma = NULL)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{A numeric vector, matrix, time series or data frame containing
+scenario observations.}
 
-\item{mean}{A numeric vector in which the kernel should be centered.}
+\item{mean}{A numeric scalar specifying the target posterior mean
+for univariate data or a numeric vector containing one target
+mean per variable for multivariate data.}
 
-\item{sigma}{The uncertainty (volatility) around the mean. When \code{NULL}, only the mean is constrained.}
+\item{sigma}{A non-negative numeric scalar specifying the target
+posterior variance for univariate data or a covariance matrix
+for multivariate data. When \code{NULL}, only the mean is constrained.}
 }
 \value{
-A numerical vector of class \code{ffp} with the new
-probabilities distribution.
+An object of class \code{ffp} containing the scenario probabilities.
 }
 \description{
-Find the probability distribution that can
-constrain the first two moments while imposing the minimal structure in the data.
+Compute scenario probabilities that minimize relative entropy with
+respect to a uniform prior while satisfying specified constraints on
+the mean and, optionally, the covariance matrix.
 }
+\details{
+Entropy-based moment matching assigns probabilities to the original
+scenarios while introducing the minimum distortion relative to a
+uniform prior.
+
+For a univariate variable with realizations
+\eqn{x_1, \ldots, x_N}, the target mean \eqn{\mu} is imposed through:
+
+\deqn{
+  \sum_{i=1}^{N} \tilde{p}_i x_i = \mu
+}
+
+When a target variance \eqn{v} is supplied through \code{sigma}, an
+additional constraint is imposed on the second raw moment:
+
+\deqn{
+  \sum_{i=1}^{N} \tilde{p}_i x_i^2 = v + \mu^2
+}
+
+For multivariate data, these constraints are generalized to the
+target mean vector and covariance matrix.
+
+The specified moments must be jointly feasible given the
+available scenarios.
+
+Unlike \code{\link[=kernel_normal]{kernel_normal()}}, which assigns probabilities according
+to the proximity of scenarios to a kernel center,
+\code{kernel_entropy()} imposes the supplied moments as explicit
+constraints on the posterior distribution.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+This function is retained for backward compatibility.
+For new applications, use \code{\link[=ffp_model]{ffp_model()}} and \code{\link[=ffp_prior]{ffp_prior()}} to
+specify a reference distribution, \code{\link[=ffp_view]{ffp_view()}} to incorporate
+moment constraints and \code{\link[=ffp_fit]{ffp_fit()}} to compute the resulting
+probabilities.
+
+See \code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}} and \code{\link[=view_covariance]{view_covariance()}}
+for the corresponding moment specifications and their
+mathematical definitions.
+}
+
 \examples{
 library(ggplot2)
 
-ret <- diff(log(EuStockMarkets[ , 1]))
-mean <- -0.01 # scenarios around -1\%
-sigma <- var(diff(ret))
+# Consider daily log returns on the German equity market.
+returns <- as.numeric(diff(log(EuStockMarkets[, "DAX"])))
 
-ke <- kernel_entropy(ret, mean, sigma)
-ke
+# A risk manager expects negative equity returns and elevated
+# volatility under adverse market conditions.
+target_mean <- -0.01
+target_variance <- 0.015^2
 
-autoplot(ke) +
-  scale_color_viridis_c()
+# Constrain both the mean and variance of the distribution.
+p <- kernel_entropy(
+  x = returns,
+  mean = target_mean,
+  sigma = target_variance
+)
+
+autoplot(p) +
+  labs(
+    title = "Entropy-based moment matching",
+    subtitle = "Target mean of -1\% and volatility of 1.5\%"
+  ) +
+  theme_ffp() +
+  scale_colour_ffp_gradient()
+
+# Verify the realized mean and volatility.
+empirical_stats(returns, p)
+
+# Alternatively, constrain only the mean and leave the
+# remaining moments unspecified.
+p_mean <- kernel_entropy(
+  x = returns,
+  mean = target_mean
+)
+
+empirical_stats(returns, p_mean)
 }
 \seealso{
-\code{\link{double_decay}}
+\code{\link[=ffp_model]{ffp_model()}}, \code{\link[=ffp_prior]{ffp_prior()}}, \code{\link[=ffp_view]{ffp_view()}} and \code{\link[=ffp_fit]{ffp_fit()}} for the
+model-based workflow.
+
+\code{\link[=view_mean]{view_mean()}}, \code{\link[=view_variance]{view_variance()}} and \code{\link[=view_covariance]{view_covariance()}} for
+specifying moment constraints.
+
+\code{\link[=kernel_normal]{kernel_normal()}} for Gaussian kernel conditioning.
+
+\code{\link[=double_decay]{double_decay()}} for moment matching using different exponential
+decay rates.
 }

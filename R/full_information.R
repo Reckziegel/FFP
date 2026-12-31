@@ -1,30 +1,97 @@
 # Crisp Conditioning ------------------------------------------------------
 
-#' Full Information by Market Conditioning
+#' Full Information by Crisp Conditioning
 #'
-#' Give full weight to occurrences that satisfies a logical condition.
+#' Assign equal probabilities to scenarios satisfying a logical condition
+#' and zero probability to all remaining scenarios.
 #'
-#' @param x An univariate or a multivariate distribution.
-#' @param lgl A \code{logical} vector with TRUE's and FALSE's indicating which scenarios should considered.
+#' @param x A numeric vector, matrix, time series or data frame containing
+#'   scenario observations.
+#' @param lgl A logical vector with one element per scenario. Scenarios
+#'   associated with `TRUE` receive equal positive probabilities, while
+#'   those associated with `FALSE` receive zero probability.
 #'
-#' @return A numerical vector of class \code{ffp} with the new
-#' probabilities distribution.
+#' @details
+#' Crisp conditioning restricts the probability distribution to a subset
+#' of scenarios satisfying a specified condition.
+#'
+#' Let \eqn{A} denote the set of selected scenarios. The probability
+#' assigned to scenario \eqn{i} is:
+#'
+#' \deqn{
+#'   p_i =
+#'   \frac{\mathbf{1}_{\{i \in A\}}}{|A|}
+#' }
+#'
+#' where \eqn{|A|} is the number of scenarios satisfying the condition.
+#'
+#' The conditioning vector must contain no missing values and at least
+#' one scenario must satisfy the condition.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`
+#'
+#' This function is retained for backward compatibility.
+#' For new applications, use [prior_crisp()] together with [ffp_model()]
+#' and [ffp_prior()] to specify conditioning rules directly in terms
+#' of the scenario variables.
+#'
+#' @return An object of class `ffp` containing the scenario probabilities.
+#'
+#' @seealso
+#' [prior_crisp()] for the corresponding prior specification.
+#'
+#' [exp_decay()] and [kernel_normal()] for alternative probability
+#' specifications.
+#'
+#' [ffp_probabilities()] for extracting individual scenario probabilities.
 #'
 #' @export
 #'
-#' @seealso \code{\link{exp_decay}} \code{\link{kernel_normal}}
-#'
 #' @examples
 #' library(ggplot2)
-#' # invariance (stationarity)
-#' ret <- diff(log(EuStockMarkets))
 #'
-#' # full weight on scenarios where CAC returns were above 2%
-#' market_condition <- crisp(x = ret, ret[ , 3] > 0.02)
+#' # Consider daily log returns on four European equity indices.
+#'
+#' scenarios <- EuStockMarkets |>
+#'   log() |>
+#'   diff() |>
+#'   as.matrix() |>
+#'   as.data.frame()
+#'
+#' # Focus on scenarios in which the French equity market
+#' # experienced a daily log return above 2%.
+#'
+#' # Legacy API ----------------------------------------------------------
+#'
+#' market_condition <- crisp(
+#'   x = scenarios,
+#'   lgl = scenarios$CAC > 0.02
+#' )
+#'
 #' market_condition
 #'
+#' # Each selected scenario receives the same probability.
+#' # All remaining scenarios receive zero probability.
+#'
 #' autoplot(market_condition) +
-#'   scale_color_viridis_c()
+#'   theme_ffp() +
+#'   scale_colour_ffp_gradient()
+#'
+#' # Modern API ----------------------------------------------------------
+#'
+#' model <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_crisp(CAC > 0.02))
+#'
+#' ffp_probabilities(model)
+#'
+#' ffp_plot_probabilities(model) +
+#'   theme_ffp()
+#'
+#' # The conditioning rule selects 68 out of 1,859 scenarios.
+#' # Each selected scenario receives approximately 1.47% probability.
+#' ffp_ens(model)
 crisp <- function(x, lgl) {
   UseMethod("crisp", x)
 }
@@ -112,40 +179,150 @@ crisp.tbl_df <- function(x, lgl) {
 
 #' Full Information by Exponential Decay
 #'
-#' Exponential smoothing twists probabilities by giving relatively more weight
-#' to recent observations at an exponential rate.
+#' Assign exponentially decreasing probabilities to historical scenarios,
+#' giving greater importance to recent observations.
 #'
-#' The half-life is linked with the lambda parameter as follows:
+#' @param x A numeric vector, matrix, time series or data frame containing
+#'   scenario observations ordered from oldest to newest.
+#' @param lambda A positive numeric scalar controlling the rate of
+#'   exponential decay. Larger values assign relatively greater
+#'   probability to recent observations.
 #'
-#' * \code{HL = log(2) / lambda}.
+#' @details
+#' Consider \eqn{N} scenarios ordered from oldest to newest. The
+#' probability assigned to scenario \eqn{i} is:
 #'
-#' For example: log(2) / 0.0166 is approximately 42. So, a parameter `lambda` of 0.0166
-#' can be associated with a half-life of two-months (21 * 2).
+#' \deqn{
+#'   p_i =
+#'   \frac{
+#'     \exp\left[-\lambda(N-i)\right]
+#'   }{
+#'     \sum_{j=1}^{N}
+#'     \exp\left[-\lambda(N-j)\right]
+#'   }
+#' }
 #'
-#' @param x An univariate or a multivariate distribution.
-#' @param lambda A \code{double} for the decay parameter.
+#' The decay parameter \eqn{\lambda} determines how quickly the
+#' importance of historical observations decreases with age.
 #'
-#' @return A numerical vector of class \code{ffp} with the new
-#' probabilities distribution.
+#' The half-life \eqn{h} represents the number of observations required
+#' for the relative weight of a scenario to decrease by half:
 #'
-#' @seealso \code{\link{crisp}} \code{\link{kernel_normal}} \code{\link{half_life}}
+#' \deqn{
+#'   h = \frac{\log 2}{\lambda}
+#' }
+#'
+#' Equivalently, a desired half-life can be converted into a decay
+#' parameter using:
+#'
+#' \deqn{
+#'   \lambda = \frac{\log 2}{h}
+#' }
+#'
+#' For example, with daily financial observations, a half-life of
+#' 42 observations corresponds to approximately two trading months,
+#' while a half-life of 252 observations corresponds to approximately
+#' one trading year.
+#'
+#' Shorter half-lives concentrate probability on recent scenarios.
+#' Longer half-lives distribute probability more evenly across the
+#' available history.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`
+#'
+#' This function is retained for backward compatibility.
+#' For new applications, use [prior_exp_decay()] together with
+#' [ffp_model()] and [ffp_prior()].
+#'
+#' The modern API accepts the half-life directly, eliminating the
+#' need to convert the desired weighting horizon into a decay parameter.
+#'
+#' @return An object of class `ffp` containing the scenario probabilities.
+#'
+#' @seealso
+#' [prior_exp_decay()] for the corresponding prior specification.
+#'
+#' [half_life()] for working with exponential decay parameters.
+#'
+#' [crisp()] and [kernel_normal()] for alternative probability
+#' specifications.
+#'
+#' [ffp_ens()] for assessing the concentration of scenario probabilities.
 #'
 #' @export
 #'
 #' @examples
 #' library(ggplot2)
 #'
-#' # long half_life
-#' long_hl <- exp_decay(EuStockMarkets, 0.001)
-#' long_hl
-#' autoplot(long_hl) +
-#'   scale_color_viridis_c()
+#' # Consider daily log returns on four European equity indices,
+#' # ordered from oldest to newest.
 #'
-#' # short half_life
-#' short_hl <- exp_decay(EuStockMarkets, 0.015)
-#' short_hl
-#' autoplot(short_hl) +
-#'   scale_color_viridis_c()
+#' scenarios <- EuStockMarkets |>
+#'   log() |>
+#'   diff() |>
+#'   as.matrix() |>
+#'   as.data.frame()
+#'
+#' # Compare two weighting horizons commonly used in financial
+#' # applications: two trading months and one trading year.
+#'
+#' # Legacy API ----------------------------------------------------------
+#'
+#' # A short half-life emphasizes recent market conditions.
+#' short_decay <- exp_decay(
+#'   x = scenarios,
+#'   lambda = log(2) / 42
+#' )
+#'
+#' autoplot(short_decay) +
+#'   labs(
+#'     title = "Exponential decay",
+#'     subtitle = "Half-life of 42 trading days"
+#'   ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp_gradient()
+#'
+#' # A longer half-life preserves more information from older scenarios.
+#' long_decay <- exp_decay(
+#'   x = scenarios,
+#'   lambda = log(2) / 252
+#' )
+#'
+#' autoplot(long_decay) +
+#'   labs(
+#'     title = "Exponential decay",
+#'     subtitle = "Half-life of 252 trading days"
+#'   ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp_gradient()
+#'
+#' # Modern API ----------------------------------------------------------
+#'
+#' model <- ffp_model(scenarios)
+#'
+#' # Specify the weighting horizons directly in observations.
+#' short_model <- model |>
+#'   ffp_prior(prior_exp_decay(half_life = 42))
+#'
+#' long_model <- model |>
+#'   ffp_prior(prior_exp_decay(half_life = 252))
+#'
+#' ffp_probabilities(short_model)
+#'
+#' ffp_plot_probabilities(short_model) +
+#'   theme_ffp()
+#'
+#' ffp_probabilities(long_model)
+#'
+#' ffp_plot_probabilities(long_model) +
+#'   theme_ffp()
+#'
+#' # Examine how the weighting horizon affects the effective
+#' # number of scenarios.
+#' ffp_ens(short_model)
+#' ffp_ens(long_model)
 exp_decay <- function(x, lambda) {
   UseMethod("exp_decay", x)
 }
@@ -220,41 +397,172 @@ exp_decay.tbl <- function(x, lambda) {
 
 # Normal Kernel -----------------------------------------------------------
 
-#' Full Information by Kernel-Damping
+#' Full Information by Gaussian Kernel Conditioning
 #'
-#' Historical realizations receive a weight proportional to
-#' their distance from a target mean.
+#' Assign scenario probabilities using a Gaussian kernel centered on
+#' a specified target. Scenarios closer to the target receive greater
+#' probability.
 #'
-#' @param x An univariate or a multivariate distribution.
-#' @param mean A numeric vector in which the kernel should be centered.
-#' @param sigma The uncertainty (volatility) around the mean.
+#' @param x A numeric vector, matrix, time series or data frame containing
+#'   scenario observations.
+#' @param mean A numeric scalar specifying the center of the Gaussian
+#'   kernel for univariate data or a numeric vector containing one
+#'   target per variable for multivariate data.
+#' @param sigma A positive numeric scalar specifying the kernel variance
+#'   for univariate data or a positive-definite covariance matrix for
+#'   multivariate data.
 #'
-#' @return A numerical vector of class \code{ffp} with the new
-#' probabilities distribution.
+#' @details
+#' Gaussian kernel conditioning assigns probabilities according to the
+#' proximity of each scenario to a specified target.
+#'
+#' For a univariate variable with realizations
+#' \eqn{x_1, \ldots, x_N}, kernel center \eqn{\mu} and kernel variance
+#' \eqn{v}, the probability assigned to scenario \eqn{i} is:
+#'
+#' \deqn{
+#'   p_i =
+#'   \frac{
+#'     \exp\left(
+#'       -\frac{(x_i-\mu)^2}{2v}
+#'     \right)
+#'   }{
+#'     \sum_{j=1}^{N}
+#'     \exp\left(
+#'       -\frac{(x_j-\mu)^2}{2v}
+#'     \right)
+#'   }
+#' }
+#'
+#' The corresponding kernel bandwidth is the square root of the
+#' variance supplied through `sigma`:
+#'
+#' \deqn{
+#'   h = \sqrt{v}
+#' }
+#'
+#' A smaller bandwidth concentrates probability on scenarios close
+#' to the target. A larger bandwidth increases the relative importance
+#' of more distant scenarios.
+#'
+#' The kernel center determines which scenarios receive greater
+#' probability. The resulting weighted mean is not necessarily equal
+#' to the kernel center.
+#'
+#' For multivariate data, probabilities are proportional to the
+#' multivariate Gaussian density evaluated at each scenario, using
+#' the supplied mean vector and covariance matrix.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`
+#'
+#' This function is retained for backward compatibility.
+#' For new applications involving a single conditioning variable,
+#' use [prior_kernel()] together with [ffp_model()] and [ffp_prior()].
+#'
+#' The modern API uses `target` for the kernel center and `bandwidth`
+#' for the kernel standard deviation. To reproduce a univariate
+#' specification from `kernel_normal()`, supply `target = mean` and
+#' `bandwidth = sqrt(sigma)`.
+#'
+#' @return An object of class `ffp` containing the scenario probabilities.
+#'
+#' @seealso
+#' [prior_kernel()] for the corresponding univariate prior specification.
+#'
+#' [crisp()] and [exp_decay()] for alternative probability specifications.
+#'
+#' [view_mean()] for specifying a target posterior mean.
+#'
+#' [ffp_ens()] for assessing the concentration of scenario probabilities.
 #'
 #' @export
-#'
-#' @seealso \code{\link{crisp}} \code{\link{exp_decay}}
 #'
 #' @examples
 #' library(ggplot2)
 #'
-#' ret <- diff(log(EuStockMarkets[ , 1]))
-#' mean <- -0.01 # scenarios around -1%
-#' sigma <- var(diff(ret))
+#' # Consider daily log returns on four European equity indices.
+#' scenarios <- EuStockMarkets |>
+#'   log() |>
+#'   diff() |>
+#'   as.matrix() |>
+#'   as.data.frame()
 #'
-#' kn <- kernel_normal(ret, mean, sigma)
-#' kn
+#' # A risk manager wants to emphasize historical scenarios in which
+#' # the German equity market experienced a daily log return close
+#' # to -1%.
+#' target_return <- -0.01
 #'
-#' autoplot(kn) +
-#'   scale_color_viridis_c()
+#' # Legacy API ----------------------------------------------------------
 #'
-#' # A larger sigma spreads out the distribution
-#' sigma <- var(diff(ret)) / 0.05
-#' kn <- kernel_normal(ret, mean, sigma)
+#' # A narrow kernel concentrates probability around the target return.
+#' # The kernel variance is the square of the desired bandwidth.
+#' narrow_kernel <- kernel_normal(
+#'   x = scenarios$DAX,
+#'   mean = target_return,
+#'   sigma = 0.005^2
+#' )
 #'
-#' autoplot(kn) +
-#'   scale_color_viridis_c()
+#' autoplot(narrow_kernel) +
+#'   labs(
+#'     title = "Gaussian kernel conditioning",
+#'     subtitle = "Target return of -1% and bandwidth of 0.5%"
+#'   ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp_gradient()
+#'
+#' # A wider kernel gives greater importance to scenarios farther
+#' # from the target return.
+#' wide_kernel <- kernel_normal(
+#'   x = scenarios$DAX,
+#'   mean = target_return,
+#'   sigma = 0.010^2
+#' )
+#'
+#' autoplot(wide_kernel) +
+#'   labs(
+#'     title = "Gaussian kernel conditioning",
+#'     subtitle = "Target return of -1% and bandwidth of 1.0%"
+#'   ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp_gradient()
+#'
+#' # Modern API ----------------------------------------------------------
+#'
+#' model <- ffp_model(scenarios)
+#'
+#' # Specify the kernel bandwidth directly.
+#' narrow_model <- model |>
+#'   ffp_prior(
+#'     prior_kernel(
+#'       DAX,
+#'       target = target_return,
+#'       bandwidth = 0.005
+#'     )
+#'   )
+#'
+#' ffp_plot_probabilities(narrow_model) +
+#'   theme_ffp()
+#'
+#' wide_model <- model |>
+#'   ffp_prior(
+#'     prior_kernel(
+#'       DAX,
+#'       target = target_return,
+#'       bandwidth = 0.010
+#'     )
+#'   )
+#'
+#' ffp_plot_probabilities(wide_model) +
+#'   theme_ffp()
+#'
+#' ffp_probabilities(narrow_model)
+#' ffp_probabilities(wide_model)
+#'
+#' # Examine how the bandwidth affects probability concentration.
+#' ffp_ens(narrow_model)
+#' ffp_ens(wide_model)
 kernel_normal <- function(x, mean, sigma) {
   UseMethod("kernel_normal", x)
 }

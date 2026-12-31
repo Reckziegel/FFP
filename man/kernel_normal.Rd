@@ -9,7 +9,7 @@
 \alias{kernel_normal.xts}
 \alias{kernel_normal.tbl_df}
 \alias{kernel_normal.data.frame}
-\title{Full Information by Kernel-Damping}
+\title{Full Information by Gaussian Kernel Conditioning}
 \usage{
 kernel_normal(x, mean, sigma)
 
@@ -28,40 +28,172 @@ kernel_normal(x, mean, sigma)
 \method{kernel_normal}{data.frame}(x, mean, sigma)
 }
 \arguments{
-\item{x}{An univariate or a multivariate distribution.}
+\item{x}{A numeric vector, matrix, time series or data frame containing
+scenario observations.}
 
-\item{mean}{A numeric vector in which the kernel should be centered.}
+\item{mean}{A numeric scalar specifying the center of the Gaussian
+kernel for univariate data or a numeric vector containing one
+target per variable for multivariate data.}
 
-\item{sigma}{The uncertainty (volatility) around the mean.}
+\item{sigma}{A positive numeric scalar specifying the kernel variance
+for univariate data or a positive-definite covariance matrix for
+multivariate data.}
 }
 \value{
-A numerical vector of class \code{ffp} with the new
-probabilities distribution.
+An object of class \code{ffp} containing the scenario probabilities.
 }
 \description{
-Historical realizations receive a weight proportional to
-their distance from a target mean.
+Assign scenario probabilities using a Gaussian kernel centered on
+a specified target. Scenarios closer to the target receive greater
+probability.
 }
+\details{
+Gaussian kernel conditioning assigns probabilities according to the
+proximity of each scenario to a specified target.
+
+For a univariate variable with realizations
+\eqn{x_1, \ldots, x_N}, kernel center \eqn{\mu} and kernel variance
+\eqn{v}, the probability assigned to scenario \eqn{i} is:
+
+\deqn{
+  p_i =
+  \frac{
+    \exp\left(
+      -\frac{(x_i-\mu)^2}{2v}
+    \right)
+  }{
+    \sum_{j=1}^{N}
+    \exp\left(
+      -\frac{(x_j-\mu)^2}{2v}
+    \right)
+  }
+}
+
+The corresponding kernel bandwidth is the square root of the
+variance supplied through \code{sigma}:
+
+\deqn{
+  h = \sqrt{v}
+}
+
+A smaller bandwidth concentrates probability on scenarios close
+to the target. A larger bandwidth increases the relative importance
+of more distant scenarios.
+
+The kernel center determines which scenarios receive greater
+probability. The resulting weighted mean is not necessarily equal
+to the kernel center.
+
+For multivariate data, probabilities are proportional to the
+multivariate Gaussian density evaluated at each scenario, using
+the supplied mean vector and covariance matrix.
+}
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+This function is retained for backward compatibility.
+For new applications involving a single conditioning variable,
+use \code{\link[=prior_kernel]{prior_kernel()}} together with \code{\link[=ffp_model]{ffp_model()}} and \code{\link[=ffp_prior]{ffp_prior()}}.
+
+The modern API uses \code{target} for the kernel center and \code{bandwidth}
+for the kernel standard deviation. To reproduce a univariate
+specification from \code{kernel_normal()}, supply \code{target = mean} and
+\code{bandwidth = sqrt(sigma)}.
+}
+
 \examples{
 library(ggplot2)
 
-ret <- diff(log(EuStockMarkets[ , 1]))
-mean <- -0.01 # scenarios around -1\%
-sigma <- var(diff(ret))
+# Consider daily log returns on four European equity indices.
+scenarios <- EuStockMarkets |>
+  log() |>
+  diff() |>
+  as.matrix() |>
+  as.data.frame()
 
-kn <- kernel_normal(ret, mean, sigma)
-kn
+# A risk manager wants to emphasize historical scenarios in which
+# the German equity market experienced a daily log return close
+# to -1\%.
+target_return <- -0.01
 
-autoplot(kn) +
-  scale_color_viridis_c()
+# Legacy API ----------------------------------------------------------
 
-# A larger sigma spreads out the distribution
-sigma <- var(diff(ret)) / 0.05
-kn <- kernel_normal(ret, mean, sigma)
+# A narrow kernel concentrates probability around the target return.
+# The kernel variance is the square of the desired bandwidth.
+narrow_kernel <- kernel_normal(
+  x = scenarios$DAX,
+  mean = target_return,
+  sigma = 0.005^2
+)
 
-autoplot(kn) +
-  scale_color_viridis_c()
+autoplot(narrow_kernel) +
+  labs(
+    title = "Gaussian kernel conditioning",
+    subtitle = "Target return of -1\% and bandwidth of 0.5\%"
+  ) +
+  theme_ffp() +
+  scale_colour_ffp_gradient()
+
+# A wider kernel gives greater importance to scenarios farther
+# from the target return.
+wide_kernel <- kernel_normal(
+  x = scenarios$DAX,
+  mean = target_return,
+  sigma = 0.010^2
+)
+
+autoplot(wide_kernel) +
+  labs(
+    title = "Gaussian kernel conditioning",
+    subtitle = "Target return of -1\% and bandwidth of 1.0\%"
+  ) +
+  theme_ffp() +
+  scale_colour_ffp_gradient()
+
+# Modern API ----------------------------------------------------------
+
+model <- ffp_model(scenarios)
+
+# Specify the kernel bandwidth directly.
+narrow_model <- model |>
+  ffp_prior(
+    prior_kernel(
+      DAX,
+      target = target_return,
+      bandwidth = 0.005
+    )
+  )
+
+ffp_plot_probabilities(narrow_model) +
+  theme_ffp()
+
+wide_model <- model |>
+  ffp_prior(
+    prior_kernel(
+      DAX,
+      target = target_return,
+      bandwidth = 0.010
+    )
+  )
+
+ffp_plot_probabilities(wide_model) +
+  theme_ffp()
+
+ffp_probabilities(narrow_model)
+ffp_probabilities(wide_model)
+
+# Examine how the bandwidth affects probability concentration.
+ffp_ens(narrow_model)
+ffp_ens(wide_model)
 }
 \seealso{
-\code{\link{crisp}} \code{\link{exp_decay}}
+\code{\link[=prior_kernel]{prior_kernel()}} for the corresponding univariate prior specification.
+
+\code{\link[=crisp]{crisp()}} and \code{\link[=exp_decay]{exp_decay()}} for alternative probability specifications.
+
+\code{\link[=view_mean]{view_mean()}} for specifying a target posterior mean.
+
+\code{\link[=ffp_ens]{ffp_ens()}} for assessing the concentration of scenario probabilities.
 }

@@ -19,57 +19,79 @@ ffp_plot_distribution(
 )
 }
 \arguments{
-\item{object}{An \code{\link[=ffp_model]{ffp_model()}} object with an assigned prior,
-an \code{\link[=ffp_fit]{ffp_fit()}} object, or an \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} object.}
+\item{object}{An \code{\link[=ffp_model]{ffp_model()}} object with an assigned prior, an
+\code{\link[=ffp_fit]{ffp_fit()}} object or an \code{\link[=ffp_opinion_pooling]{ffp_opinion_pooling()}} object.}
 
 \item{feature}{A single character string identifying the numeric
-scenario variable to plot.}
+variable in the scenario data whose distribution should be plotted.}
 
 \item{distributions}{An optional character vector selecting the
 distributions to display. Available values are \code{"prior"},
-\code{"full_confidence"}, and \code{"posterior"}. When \code{NULL}, all available
+\code{"full_confidence"} and \code{"posterior"}. When \code{NULL}, all available
 distributions are displayed.}
 
 \item{type}{The graphical representation. Either \code{"histogram"} for
-a weighted empirical histogram or \code{"density"} for a weighted
-Gaussian kernel density estimate.}
+a weighted empirical histogram displaying the probability mass
+of each interval or \code{"density"} for a weighted Gaussian kernel
+density estimate. Defaults to \code{"histogram"}.}
 
 \item{facet}{A logical value indicating whether to display distributions
-in separate panels. Defaults to \code{FALSE}.}
+in separate panels (\code{TRUE}) or overlay them in a single panel
+(\code{FALSE}). Defaults to \code{FALSE}.}
 
 \item{bins}{An optional positive integer specifying the number of
 equally spaced histogram intervals. When \code{NULL}, the number of
-intervals is determined from the number of scenarios.
-Available only for histograms.}
+intervals is determined from the number of scenarios. Larger values
+reveal finer details of the empirical distribution but may produce
+a more irregular histogram. Available only for histograms.}
 
 \item{adjust}{A positive number multiplying the common kernel
-bandwidth. Larger values produce smoother density estimates.
-Defaults to \code{1}. Applies only to density plots.}
+bandwidth. Values below \code{1} reduce smoothing, while values above
+\code{1} produce smoother density estimates. Defaults to \code{1}.
+Applies only to density plots.}
 
 \item{statistics}{An optional character vector specifying which
 statistics to highlight with vertical segments. Supported values
 are \code{"mean"} and \code{"median"}. Defaults to \code{NULL}.}
 
-\item{quantiles}{An optional numeric vector of unique probabilities
+\item{quantiles}{An optional numeric vector of unique quantile levels
 strictly between zero and one. For example, \code{c(0.05, 0.95)}
 highlights the 5th and 95th percentiles. Defaults to \code{NULL}.}
 
 \item{show_info}{A logical value indicating whether to display the
 number of scenarios and the weighted mean, standard deviation,
-skewness, and excess kurtosis of each distribution.
-Defaults to \code{TRUE}.}
+skewness and excess kurtosis of the scenario variable under each
+probability distribution. Defaults to \code{TRUE}.}
 
 \item{...}{Additional arguments. Currently unused.}
 }
 \value{
-A \code{ggplot} object.
+A \code{ggplot} object that can be customized using standard
+ggplot2 layers, scales, labels and themes.
 }
 \description{
-Visualize how views reshape the distribution of a scenario variable.
+Visualize the distribution of a scenario variable under flexible
+probabilities using weighted histograms or kernel density estimates.
 }
-\details{
-Flexible probabilities change the contribution of each scenario
-to the distribution while preserving its original realization.
+\section{Probability-weighted distributions}{
+
+
+Consider a variable \eqn{X} with realizations
+\eqn{x_1, \ldots, x_N} and corresponding scenario probabilities
+\eqn{p_1, \ldots, p_N}. Its weighted empirical cumulative distribution
+function is:
+
+\deqn{
+  F_{\boldsymbol{p}}(x)
+  =
+  \sum_{i=1}^{N}
+  p_i \mathbf{1}_{\{x_i \leq x\}}
+}
+
+Incorporating views changes the probabilities assigned to the
+scenarios while preserving their original realizations. This
+redistribution of probability can affect the location, dispersion,
+asymmetry and tail behavior of the variable under consideration.
 
 The available distributions depend on the modeling stage.
 \itemize{
@@ -79,74 +101,151 @@ under full confidence.
 \item An \code{ffp_opinion_pool} additionally includes the confidence-weighted
 posterior distribution.
 }
-\subsection{Weighted histograms}{
 
-Let \eqn{X_j} denote the realization of a variable in scenario
-\eqn{j}, with probability \eqn{p_j}.
+Overlaying distributions facilitates direct comparisons of their
+shapes. Separate panels can improve readability when distributions
+overlap substantially or several statistical markers are displayed.
 
-The height of each histogram interval \eqn{B_k} represents its
-probability mass.
-
-\deqn{
-m_k =
-\sum_{j=1}^{J}
-p_j \mathbf{1}_{\{X_j \in B_k\}}.
+Use \code{\link[=ffp_plot_probabilities]{ffp_plot_probabilities()}} to identify the individual scenarios
+responsible for changes in the distribution.
 }
 
-Each scenario belongs to exactly one interval, ensuring that
+\section{Weighted histograms}{
+
+
+A weighted histogram partitions the range of observed values into
+\eqn{K} intervals. The height of each interval \eqn{B_k} represents
+its probability mass:
 
 \deqn{
-\sum_{k=1}^{K} m_k = 1.
+  m_k
+  =
+  \sum_{i=1}^{N}
+  p_i \mathbf{1}_{\{x_i \in B_k\}}
 }
 
-The default number of intervals is
+Each scenario belongs to exactly one interval. Consequently, the
+sum of the interval heights is equal to one:
 
 \deqn{
-K = \max\left(1,
-\operatorname{round}(10\log J)\right).
+  \sum_{k=1}^{K} m_k = 1
 }
 
-A constant variable is represented by a single interval.
-All distributions share the same interval boundaries.
-}
+For example, a histogram interval with a height of 0.04 contains
+scenarios whose combined probability is 4\%.
 
-\subsection{Weighted densities}{
-
-The weighted Gaussian kernel density estimate is
+When \code{bins = NULL}, the number of intervals is determined by:
 
 \deqn{
-\widehat{f}(x) =
-\frac{1}{h}
-\sum_{j=1}^{J}
-p_j
-\phi\left(\frac{x-X_j}{h}\right),
+  K =
+  \max\left(
+    1,
+    \operatorname{round}(10 \log N)
+  \right)
+}
+
+All distributions share the same interval boundaries, allowing
+changes in probability mass to be compared directly across
+corresponding intervals. A constant variable is represented by
+a single interval.
+}
+
+\section{Weighted densities}{
+
+
+A weighted kernel density estimate provides a smooth representation
+of the empirical distribution. Using a Gaussian kernel, the estimated
+density is:
+
+\deqn{
+  \widehat{f}_{\boldsymbol{p}}(x)
+  =
+  \frac{1}{h}
+  \sum_{i=1}^{N}
+  p_i
+  \phi\left(
+    \frac{x-x_i}{h}
+  \right)
 }
 
 where \eqn{\phi} is the standard normal density and \eqn{h}
 is the kernel bandwidth.
 
-All distributions share the same bandwidth and evaluation grid.
-The bandwidth is computed from the scenario values using
-\code{\link[stats:bw.nrd0]{stats::bw.nrd0()}} and multiplied by \code{adjust}.
+The bandwidth is computed from the original scenario values using
+\code{\link[stats:bw.nrd0]{stats::bw.nrd0()}} and multiplied by \code{adjust}. All distributions
+share the same bandwidth and evaluation grid, ensuring that
+differences between the curves reflect changes in scenario
+probabilities.
+
+Smaller bandwidths reveal more local features of the distribution.
+Larger bandwidths produce smoother curves but may obscure relevant
+characteristics, such as multiple modes.
+
+The vertical axis represents probability density. The estimated
+probability of an interval \eqn{[a,b]} corresponds to the area
+under the density curve over that interval:
+
+\deqn{
+  \widehat{\mathbb{P}}(a \leq X \leq b)
+  =
+  \int_a^b
+  \widehat{f}_{\boldsymbol{p}}(x)\,dx
 }
 
-\subsection{Statistics and quantiles}{
+Density values can therefore exceed one, particularly when the
+distribution is concentrated over a narrow range of values.
 
-Summary statistics and quantiles are computed directly from the
-scenario values and their respective probabilities. Their values
-are independent of the histogram intervals and kernel bandwidth.
+Gaussian kernels may assign density outside the range of observed
+values. Smoothing can also shift probability mass across event
+thresholds, so probabilities obtained by integrating the estimated
+density may differ from the corresponding empirical probabilities.
+
+Use \code{\link[=ffp_probability]{ffp_probability()}} to evaluate event probabilities directly
+from the weighted scenarios, particularly when verifying views
+specified with \code{\link[=view_probability]{view_probability()}}.
+
+Kernel density estimation requires variation in the scenario values.
+Use a histogram to visualize a constant variable.
+}
+
+\section{Statistics and quantiles}{
+
+
+When \code{show_info = TRUE}, the plot reports the number of scenarios
+and the weighted descriptive statistics of the variable under each
+selected probability distribution. These statistics correspond to
+those computed by \code{\link[=ffp_stats]{ffp_stats()}}.
+
+The \code{statistics} and \code{quantiles} arguments add vertical segments
+identifying selected characteristics of each distribution.
+\itemize{
+\item \code{"mean"} identifies the weighted arithmetic mean.
+\item \code{"median"} identifies the weighted quantile at level 0.50.
+\item \code{quantiles} identifies the weighted quantiles at the supplied levels.
+}
+
+Quantiles follow the discrete empirical definition used by
+\code{\link[=ffp_quantile]{ffp_quantile()}}, without interpolation between scenario values.
+
+All statistics and quantiles are computed directly from the scenario
+values and their associated probabilities. Their horizontal positions
+are therefore independent of the number of histogram intervals,
+the kernel bandwidth and the selected graphical representation.
 
 Vertical segments extend from zero to the corresponding histogram
-mass or kernel density estimate.
+mass or estimated kernel density.
+}
 
-Use \code{\link[=theme_ffp]{theme_ffp()}} and \code{\link[=scale_colour_ffp]{scale_colour_ffp()}} to customize the appearance
-of the plot.
-}
-}
 \examples{
 library(ggplot2)
 
-# Suppose an economist considers three possible inflation regimes
+# Inflation persistence risk ------------------------------------------
+
+# An economist is assessing the risk that inflation remains elevated
+# over the next twelve months.
+#
+# Consider three possible macroeconomic regimes, each associated
+# with a different level of expected inflation and uncertainty.
 set.seed(123)
 
 n <- 5000
@@ -178,43 +277,89 @@ scenarios <- data.frame(
   )
 )
 
-# Inspect the prior distribution of twelve-month inflation
+# Inspecting the prior distribution ----------------------------------
+
+# Assign equal probability to each simulated scenario.
+
 model <- ffp_model(scenarios) |>
   ffp_prior(prior_uniform())
 
-ffp_plot_distribution(
-  model,
-  feature = "inflation"
+# Express inflation rates as percentages throughout the analysis.
+
+inflation_axis <- scale_x_continuous(
+  name = "Twelve-month inflation",
+  labels = scales::label_percent(accuracy = 0.1)
 )
 
-# Suppose the economist assigns a 40\% probability to
-# twelve-month inflation exceeding 5.5\%
+# The prior distribution reflects the three underlying regimes,
+# with most probability concentrated around the baseline outlook.
+
+ffp_plot_distribution(
+  model,
+  feature = "inflation",
+  show_info = FALSE
+) +
+  inflation_axis +
+  labs(
+    title = "Prior distribution of inflation"
+  ) +
+  theme_ffp() +
+  scale_colour_ffp()
+
+# Incorporating a view on inflation persistence -----------------------
+
+# The economist believes that persistent inflationary pressures
+# are more likely than suggested by the prior distribution and
+# assigns a 40\% probability to twelve-month inflation exceeding 5.5\%.
+
 fit <- model |>
   ffp_view(
     view_probability(inflation > 0.055, target = 0.40)
   ) |>
   ffp_fit()
 
-# Examine how probability shifts toward higher inflation outcomes
+# Mark the inflation threshold associated with the view.
+
+inflation_threshold <- geom_vline(
+  xintercept = 0.055,
+  linetype = "dashed",
+  colour = "grey40"
+)
+
+# Under full confidence, scenarios above the threshold receive
+# greater probability at the expense of lower inflation outcomes.
+
 ffp_plot_distribution(
   fit,
   feature = "inflation"
 ) +
+  inflation_axis +
+  inflation_threshold +
   theme_ffp() +
   scale_colour_ffp()
 
-# Assign 60\% confidence to the economist's assessment
+# Accounting for uncertainty in the inflation outlook -----------------
+
+# Assign 60\% confidence to the economist's assessment.
+
 pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
 
-# Compare the three inflation distributions
-ffp_plot_distribution(
-  pooled,
-  feature = "inflation"
-) +
-  theme_ffp() +
-  scale_colour_ffp()
+# Evaluate the probability of inflation exceeding 5.5\% directly
+# from the weighted scenarios.
 
-# Compare the prior and confidence-weighted posterior
+ffp_probability(
+  pooled,
+  high_inflation = inflation > 0.055
+)
+
+# The probability of inflation exceeding 5.5\% increases from
+# approximately 13.4\% under the prior to 40.0\% under full confidence.
+# With partial confidence, the posterior probability is 29.4\%.
+
+# Examining expected inflation and the upper tail ---------------------
+
+# Compare the prior and posterior distributions using 50 common
+# intervals. Highlight expected inflation and the 95th percentile.
 ffp_plot_distribution(
   pooled,
   feature = "inflation",
@@ -223,60 +368,116 @@ ffp_plot_distribution(
   statistics = "mean",
   quantiles = 0.95
 ) +
-  scale_x_continuous(
-    labels = scales::label_percent(accuracy = 0.1)
-  ) +
+  inflation_axis +
   labs(
-    title = "Inflation persistence risk",
-    x = "Twelve-month inflation"
+    title = "Inflation persistence risk"
   ) +
   theme_ffp() +
   scale_colour_ffp()
 
-# Compare smoothed distributions
+# Quantify the changes highlighted by the vertical segments.
+
+ffp_mean(
+  pooled,
+  inflation
+)
+
+ffp_quantile(
+  pooled,
+  inflation,
+  level = 0.95
+)
+
+# Expected inflation increases from approximately 4.06\% to 4.54\%,
+# while the 95th percentile increases from 6.90\% to 7.36\%.
+#
+# A single view on the probability of elevated inflation affects
+# both the central tendency and the upper tail of the distribution.
+
+# Comparing weighted kernel densities ---------------------------------
+
+# Examine how the relative importance of the inflation regimes
+# changes across the three probability distributions.
+#
+# All curves use the same bandwidth and evaluation grid.
 ffp_plot_distribution(
   pooled,
   feature = "inflation",
   type = "density"
 ) +
+  inflation_axis +
   theme_ffp() +
   scale_colour_ffp(palette = "institutional")
 
-# Examine how expected inflation and the upper tail change
+# Display each distribution in a separate panel to examine the
+# movement of the mean and the 95th percentile more closely.
+#
+# The statistical markers retain their original values when
+# switching from histograms to kernel density estimates.
 ffp_plot_distribution(
   pooled,
   feature = "inflation",
   type = "density",
   statistics = "mean",
   quantiles = 0.95,
-  facet = TRUE
+  facet = TRUE,
+  show_info = FALSE
 ) +
-  scale_x_continuous(
-    labels = scales::label_percent(accuracy = 0.1)
-  ) +
+  inflation_axis +
   labs(
-    title = "Inflation persistence risk",
-    subtitle = "Expected inflation and the 95th percentile",
-    x = "Twelve-month inflation",
-    caption = "Source: Simulated inflation scenarios"
+    title = "Inflation persistence risk"
   ) +
   theme_ffp() +
   scale_colour_ffp()
 
-# Display only the distribution curves
+# Customizing the plot for a macroeconomic research report ------------
+
+# Highlight the change in inflation persistence risk using the
+# empirical event probabilities computed above.
 ffp_plot_distribution(
   pooled,
   feature = "inflation",
+  distributions = c("prior", "posterior"),
   type = "density",
   show_info = FALSE
 ) +
-  theme_classic() +
-  scale_colour_brewer(palette = "Dark2")
+  aes(linetype = distribution) +
+  scale_linetype_manual(
+    name = NULL,
+    values = c(
+      prior = "dotted",
+      posterior = "solid"
+    ),
+    labels = c(
+      prior = "Prior",
+      posterior = "Posterior"
+    )
+  ) +
+  inflation_axis +
+  inflation_threshold +
+  labs(
+    title = "Inflation persistence risk",
+    subtitle = paste(
+      "Probability of inflation above 5.5\%:",
+      "13.4\% under the prior and 29.4\% under the posterior."
+    ),
+    caption = "Source: Simulated inflation scenarios"
+  ) +
+  theme_ffp() +
+  scale_colour_ffp()
 }
 \seealso{
 \code{\link[=ffp_plot_probabilities]{ffp_plot_probabilities()}} for individual scenario probabilities.
 
+\code{\link[=ffp_probability]{ffp_probability()}} for computing the probability of an event.
+
+\code{\link[=ffp_mean]{ffp_mean()}}, \code{\link[=ffp_median]{ffp_median()}} and \code{\link[=ffp_quantile]{ffp_quantile()}} for evaluating
+the statistics highlighted in the plot.
+
 \code{\link[=ffp_stats]{ffp_stats()}} for weighted descriptive statistics.
 
 \code{\link[=ffp_risk]{ffp_risk()}} for tail risk measures.
+
+\code{\link[=theme_ffp]{theme_ffp()}} and \code{\link[=scale_colour_ffp]{scale_colour_ffp()}} for customizing the appearance
+of the plot.
 }

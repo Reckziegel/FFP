@@ -161,7 +161,6 @@ reference:
   - contents:
       - ffp_plot_probabilities
       - ffp_plot_distribution
-      - autoplot.ffp_model
       - autoplot.ffp
 
   - subtitle: Graphical components

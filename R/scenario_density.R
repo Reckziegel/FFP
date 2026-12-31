@@ -1,104 +1,159 @@
-#' Plot Scenarios
+#' Plot Scenario Distributions
 #'
-#' This functions are designed to make it easier to visualize the impact of a
-#' _View_ in the P&L distribution.
+#' Compare the distribution of a scenario variable under uniform and
+#' flexible probabilities using bootstrap resampling.
 #'
-#' To generate a scenario-distribution the margins are bootstrapped using
-#' \code{\link{bootstrap_scenarios}}. The number of resamples can be controlled
-#' with the `n` argument (default is `n = 10000`).
+#' @param x A numeric vector of scenario values.
+#' @param p An `ffp` probability vector with one probability per scenario.
+#' @param n A positive integer specifying the number of bootstrap draws
+#'   per distribution. Defaults to `10000`.
 #'
-#' @param x An univariate marginal distribution.
-#' @param p A probability from the `ffp` class.
-#' @param n An \code{integer} scalar with the number of scenarios to be generated.
+#' @details
+#' Both functions use [bootstrap_scenarios()] to resample observations
+#' with replacement under uniform probabilities and the flexible
+#' probabilities supplied in `p`.
 #'
-#' @return A \code{ggplot2} object.
+#' `scenario_density()` displays kernel density estimates, while
+#' `scenario_histogram()` displays histograms of the resampled values.
+#'
+#' Dashed vertical lines indicate sample means. In density plots,
+#' points indicate sample medians and horizontal intervals represent
+#' the central 95% of each bootstrap sample. Results may vary across
+#' calls due to random resampling. Increasing `n` reduces Monte Carlo
+#' variability. Use [set.seed()] for reproducibility.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`
+#'
+#' These functions are retained for backward compatibility.
+#' For new applications, use [ffp_plot_distribution()] to visualize
+#' distributions directly from scenario values and their associated
+#' probabilities without bootstrap resampling.
+#'
+#' @return A `ggplot` object.
+#'
+#' @seealso
+#' [bootstrap_scenarios()] for resampling scenarios under flexible
+#' probabilities.
+#'
+#' [ffp_plot_distribution()] for weighted histograms and kernel
+#' density estimates.
+#'
 #' @export
 #'
 #' @examples
+#' # Daily log returns on the German stock market.
 #' x <- diff(log(EuStockMarkets))[, 1]
+#'
+#' # Legacy API ----------------------------------------------------------
+#'
+#' # Assign greater probability to recent observations.
 #' p <- exp_decay(x, 0.005)
 #'
-#' scenario_density(x, p, 500)
+#' set.seed(123)
 #'
-#' scenario_histogram(x, p, 500)
+#' scenario_density(x, p)
+#' scenario_histogram(x, p)
+#'
+#' # Modern API ----------------------------------------------------------
+#'
+#' # Associate the same flexible probabilities with the original returns.
+#' model <- ffp_model(data.frame(dax = as.numeric(x))) |>
+#'   ffp_prior(prior_custom(as.numeric(p)))
+#'
+#' # Estimate the weighted density without bootstrap resampling.
+#' ffp_plot_distribution(
+#'   model,
+#'   feature = "dax",
+#'   type = "density"
+#' ) +
+#'   theme_ffp() +
+#'   scale_colour_ffp()
 scenario_density <- function(x, p, n = 10000) {
+  if (!is_ffp(p)) {
+    cli::cli_abort("{.arg p} must be an {.cls ffp} object.")
+  }
 
-  if (!inherits(p, "ffp")) cli::cli_abort("Argument {.arg p} must be of class {.cls ffp}")
-  vctrs::vec_assert(n, double(), 1)
+  assert_is_positive_integer(n)
   assert_is_equal_size(x, p)
-  .size <- vctrs::vec_size(x)
-  ew <- as_ffp(rep(1 / .size, .size))
 
-  scenarios_conditional   <- bootstrap_scenarios(x, p, n)[[1]]
-  scenarios_unconditional <- bootstrap_scenarios(x, ew, n)[[1]]
+  size <- vctrs::vec_size(x)
+  uniform <- as_ffp(rep(1 / size, size))
 
-  cond_data <- vctrs::vec_data(scenarios_conditional)
-  uncon_data <- vctrs::vec_data(scenarios_unconditional)
+  flexible_draws <- bootstrap_scenarios(x, p, n)[[1L]]
+  uniform_draws <- bootstrap_scenarios(x, uniform, n)[[1L]]
 
-  # Calculate statistics for annotations
-  cond_mean <- mean(cond_data)
-  uncon_mean <- mean(uncon_data)
+  draws <- tibble::tibble(
+    value = c(as.numeric(uniform_draws), as.numeric(flexible_draws)),
+    distribution = factor(
+      rep(c("Uniform", "Flexible"), each = n),
+      levels = c("Uniform", "Flexible")
+    )
+  )
 
-  tib_cond  <- tibble::tibble(.pnl = cond_data, scenario = as.factor("Conditional"))
-  tib_uncon <- tibble::tibble(.pnl = uncon_data, scenario = as.factor("Unconditional"))
+  means <- dplyr::summarise(
+    draws,
+    average = mean(.data$value),
+    .by = "distribution"
+  )
 
-  # Create base plot with improved aesthetics
-  plot_data <- dplyr::bind_rows(tib_uncon, tib_cond)
-  xlim_range <- stats::quantile(uncon_data, c(0.001, 0.999))
+  palette <- ffp_colour_palette("classic")
 
-  plot_data |>
-    ggplot2::ggplot(ggplot2::aes(fill = .data$scenario, color = .data$scenario, x = .data$.pnl)) +
-    # Add semi-transparent density ribbons
-    ggdist::stat_slab(alpha = 0.65, scale = 0.9) +
-    # Add point intervals for mean and credible interval
+  colours <- c(
+    Uniform = palette[["prior"]],
+    Flexible = palette[["posterior"]]
+  )
+
+  ggplot2::ggplot(
+    draws,
+    ggplot2::aes(
+      x = .data$value,
+      fill = .data$distribution,
+      colour = .data$distribution
+    )
+  ) +
+    ggdist::stat_slab(
+      alpha = 0.55,
+      scale = 0.9
+    ) +
     ggdist::stat_pointinterval(
+      point_interval = ggdist::median_qi,
       .width = 0.95,
-      position = ggplot2::position_dodge(width = .4, preserve = "single"),
+      position = ggplot2::position_dodge(
+        width = 0.4,
+        preserve = "single"
+      ),
       show.legend = FALSE
     ) +
-    # Add subtle mean lines
     ggplot2::geom_vline(
-      ggplot2::aes(xintercept = cond_mean, color = "Conditional"),
+      data = means,
+      ggplot2::aes(
+        xintercept = .data$average,
+        colour = .data$distribution
+      ),
       linetype = "dashed",
-      linewidth = 0.8,
-      alpha = 0.6,
-      key_glyph = "blank"
+      linewidth = 0.6,
+      show.legend = FALSE
     ) +
-    ggplot2::geom_vline(
-      ggplot2::aes(xintercept = uncon_mean, color = "Unconditional"),
-      linetype = "dashed",
-      linewidth = 0.8,
-      alpha = 0.6,
-      key_glyph = "blank"
-    ) +
-    ggplot2::coord_cartesian(xlim = xlim_range) +
-    ggplot2::scale_color_manual(
-      values = c("Conditional" = "#2E86AB", "Unconditional" = "#A23B72"),
-      guide = ggplot2::guide_legend(reverse = TRUE)
+    ggplot2::scale_colour_manual(
+      values = colours
     ) +
     ggplot2::scale_fill_manual(
-      values = c("Conditional" = "#2E86AB", "Unconditional" = "#A23B72"),
-      guide = ggplot2::guide_legend(reverse = TRUE)
+      values = colours
     ) +
     ggplot2::labs(
-      title = "Impact of Forward-Looking Probabilities on P&L Distribution",
-      x = "Return",
+      title = "Scenario distributions under flexible probabilities",
+      x = "Value",
       y = NULL,
-      fill = "Scenario",
-      color = "Scenario",
-      caption = "Dashed lines indicate mean returns"
+      fill = NULL,
+      colour = NULL,
+      caption = "Dashed lines indicate sample means."
     ) +
-    ggplot2::theme_minimal() +
+    theme_ffp() +
     ggplot2::theme(
-      plot.title = ggplot2::element_text(size = 13, face = "bold", margin = ggplot2::margin(b = 10)),
-      plot.caption = ggplot2::element_text(size = 9, color = "grey50", margin = ggplot2::margin(t = 10)),
       axis.text.y = ggplot2::element_blank(),
       axis.ticks.y = ggplot2::element_blank(),
-      legend.position = "top",
-      legend.title = ggplot2::element_blank(),
-      panel.grid.major.y = ggplot2::element_blank(),
-      panel.grid.minor = ggplot2::element_blank(),
-      plot.background = ggplot2::element_rect(fill = "white", color = NA)
+      panel.grid.major.y = ggplot2::element_blank()
     )
-
 }

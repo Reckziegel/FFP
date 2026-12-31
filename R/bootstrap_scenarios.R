@@ -1,14 +1,59 @@
 #' Bootstrap Scenarios with Flexible Probabilities
 #'
-#' Resamples joint scenarios according to flexible probabilities.
+#' Resample joint scenarios with replacement according to flexible
+#' probabilities.
 #'
-#' @param x Scenario data, an `ffp_fit` object, or an
+#' @param x Scenario data, an `ffp_fit` object or an
 #'   `ffp_opinion_pool` object.
 #' @param ... Arguments passed to methods.
 #'
-#' @return A tibble containing the resampled joint scenarios.
+#' @details
+#' Scenarios are sampled jointly, preserving the original realizations
+#' of all variables within each selected scenario.
+#'
+#' When `x` contains scenario data, supply the corresponding
+#' probabilities through `p`. For an `ffp_fit` or `ffp_opinion_pool`
+#' object, probabilities are obtained directly from the object and
+#' `p` must be omitted.
+#'
+#' The resampled scenarios approximate the probability distribution
+#' represented by the original scenarios and their associated
+#' probabilities. Use [set.seed()] for reproducibility.
+#'
+#' @return A tibble containing `n` resampled joint scenarios.
+#'
+#' @seealso [ffp_probabilities()], [ffp_moments()], [ffp_stats()]
 #'
 #' @export
+#'
+#' @examples
+#' # Equity and bond return scenarios.
+#' scenarios <- data.frame(
+#'   equity = c(-0.08, -0.03, 0.01, 0.04, 0.07),
+#'   bonds = c(0.03, 0.02, 0.01, -0.01, -0.02)
+#' )
+#'
+#' # Incorporate a negative outlook for equity returns.
+#' fit <- ffp_model(scenarios) |>
+#'   ffp_prior(prior_uniform()) |>
+#'   ffp_view(
+#'     view_mean(equity, target = -0.02)
+#'   ) |>
+#'   ffp_fit()
+#'
+#' pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
+#'
+#' # Resample scenarios under confidence-weighted probabilities.
+#' set.seed(123)
+#'
+#' draws <- bootstrap_scenarios(pooled, n = 1000)
+#'
+#' head(draws)
+#'
+#' # Compare the resampled means with the weighted means.
+#' colMeans(draws)
+#'
+#' ffp_mean(pooled, equity, bonds)
 bootstrap_scenarios <- function(x, ...) {
   UseMethod("bootstrap_scenarios")
 }

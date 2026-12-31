@@ -161,7 +161,6 @@ reference:
   - contents:
       - ffp_plot_probabilities
       - ffp_plot_distribution
-      - autoplot.ffp
 
   - subtitle: Graphical components
     desc: >
@@ -169,7 +168,6 @@ reference:
       consistent graphical styles with ggplot2.
 
   - contents:
-      - scenario_density
       - scale_colour_ffp
       - theme_ffp
 
@@ -242,6 +240,8 @@ reference:
       - bind_probs
       - average_ffp
       - ens
+      - autoplot.ffp
+      - scenario_density
 
   - subtitle: Full information
     desc: >

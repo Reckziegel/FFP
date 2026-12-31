@@ -31,7 +31,7 @@ bootstrap_scenarios(x, ...)
 \method{bootstrap_scenarios}{ffp_opinion_pool}(x, n, p = NULL, ...)
 }
 \arguments{
-\item{x}{Scenario data, an \code{ffp_fit} object, or an
+\item{x}{Scenario data, an \code{ffp_fit} object or an
 \code{ffp_opinion_pool} object.}
 
 \item{...}{Arguments passed to methods.}
@@ -41,8 +41,54 @@ bootstrap_scenarios(x, ...)
 \item{n}{A positive integer giving the number of bootstrap draws.}
 }
 \value{
-A tibble containing the resampled joint scenarios.
+A tibble containing \code{n} resampled joint scenarios.
 }
 \description{
-Resamples joint scenarios according to flexible probabilities.
+Resample joint scenarios with replacement according to flexible
+probabilities.
+}
+\details{
+Scenarios are sampled jointly, preserving the original realizations
+of all variables within each selected scenario.
+
+When \code{x} contains scenario data, supply the corresponding
+probabilities through \code{p}. For an \code{ffp_fit} or \code{ffp_opinion_pool}
+object, probabilities are obtained directly from the object and
+\code{p} must be omitted.
+
+The resampled scenarios approximate the probability distribution
+represented by the original scenarios and their associated
+probabilities. Use \code{\link[=set.seed]{set.seed()}} for reproducibility.
+}
+\examples{
+# Equity and bond return scenarios.
+scenarios <- data.frame(
+  equity = c(-0.08, -0.03, 0.01, 0.04, 0.07),
+  bonds = c(0.03, 0.02, 0.01, -0.01, -0.02)
+)
+
+# Incorporate a negative outlook for equity returns.
+fit <- ffp_model(scenarios) |>
+  ffp_prior(prior_uniform()) |>
+  ffp_view(
+    view_mean(equity, target = -0.02)
+  ) |>
+  ffp_fit()
+
+pooled <- ffp_opinion_pooling(fit, confidence = 0.60)
+
+# Resample scenarios under confidence-weighted probabilities.
+set.seed(123)
+
+draws <- bootstrap_scenarios(pooled, n = 1000)
+
+head(draws)
+
+# Compare the resampled means with the weighted means.
+colMeans(draws)
+
+ffp_mean(pooled, equity, bonds)
+}
+\seealso{
+\code{\link[=ffp_probabilities]{ffp_probabilities()}}, \code{\link[=ffp_moments]{ffp_moments()}}, \code{\link[=ffp_stats]{ffp_stats()}}
 }

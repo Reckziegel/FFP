@@ -159,7 +159,9 @@ model
 #>   Variables: 3
 #> 
 #> Prior
-#>   Specified
+#>   Method:     uniform
+#>   Support:    500 of 500
+#>   ENS:        500
 #> 
 #> Views
 #>   None
@@ -186,10 +188,12 @@ model
 #>   Variables: 3
 #> 
 #> Prior
-#>   Specified
+#>   Method:     uniform
+#>   Support:    500 of 500
+#>   ENS:        500
 #> 
 #> Views
-#>   1 view(s)
+#>   1 view
 #> 
 #> Confidence
 #>   Full
@@ -240,55 +244,53 @@ Distributional changes can be inspected directly:
 ``` r
 stats <- ffp_stats(fit)
 stats
-#> <<ffp_stats>>
-#> Prior -> Posterior Full Confidence Distribution
-#> 
-#> Scenarios: 500
-#> Variables: 3
-#> Tail probability: 1.0%
-#> 
-#> Effective scenarios
-#> Prior ENS: 500.0 (100.0%)
-#> Posterior ENS: 498.9 (99.8%)
-#> ENS retained: 99.8%
+#> # A tibble: 9 × 6
+#>   variable  distribution        mean       sd skewness excess_kurtosis
+#>   <chr>     <chr>              <dbl>    <dbl>    <dbl>           <dbl>
+#> 1 equity    prior            0.00738  0.0389    0.0861         -0.0464
+#> 2 bonds     prior            0.00197  0.0121    0.0508         -0.108 
+#> 3 inflation prior            0.0252   0.00694   0.0368          0.0664
+#> 4 equity    full_confidence  0.0100   0.0390    0.0818         -0.0609
+#> 5 bonds     full_confidence  0.00193  0.0122    0.0571         -0.101 
+#> 6 inflation full_confidence  0.0252   0.00694   0.0333          0.0734
+#> 7 equity    posterior       NA       NA        NA              NA     
+#> 8 bonds     posterior       NA       NA        NA              NA     
+#> 9 inflation posterior       NA       NA        NA              NA
 ```
 
 To understand what happened to a particular variable:
 
 ``` r
 summary(stats, variable = "equity")
-#> <summary_ffp_stats>
-#> Variable: "equity"
+#> <<summary_ffp_stats>>
+#> Variable: equity
 #> 
-#> # A tibble: 6 × 4
-#>   statistic             prior posterior    change
-#>   <chr>                 <dbl>     <dbl>     <dbl>
-#> 1 mean                0.00738    0.0100  0.00262 
-#> 2 sd                  0.0389     0.0390  0.000110
-#> 3 skewness            0.0861     0.0818 -0.00430 
-#> 4 kurtosis            2.95       2.94   -0.0145  
-#> 5 quantile           -0.0830    -0.0803  0.00269 
-#> 6 expected_shortfall -0.0924    -0.0904  0.00201
+#> # A tibble: 4 × 6
+#>   statistic          prior full_confidence posterior full_confidence_change
+#>   <chr>              <dbl>           <dbl>     <dbl>                  <dbl>
+#> 1 mean             0.00738          0.0100        NA               0.00262 
+#> 2 sd               0.0389           0.0390        NA               0.000110
+#> 3 skewness         0.0861           0.0818        NA              -0.00430 
+#> 4 excess_kurtosis -0.0464          -0.0609        NA              -0.0145  
+#> # ℹ 1 more variable: posterior_change <dbl>
 ```
 
 Tail risk can be inspected using the usual loss convention:
 
 ``` r
-ffp_risk(fit, confidence = 0.99)
-#> <ffp_risk>
-#> Prior -> posterior tail risk at 99.0% confidence
-#> 
-#> # A tibble: 3 × 5
-#>   variable  value_at_risk_prior expected_shortfall_prior value_at_risk_posterior
-#>   <chr>                   <dbl>                    <dbl>                   <dbl>
-#> 1 equity                0.0803                   0.0924                  0.0803 
-#> 2 bonds                 0.0233                   0.0277                  0.0245 
-#> 3 inflation            -0.00978                 -0.00801                -0.00978
-#> # ℹ 1 more variable: expected_shortfall_posterior <dbl>
-#> 
-#> Prior ENS: 500.0
-#> Posterior ENS: 498.9
-#> ENS retained: 99.8%
+ffp_risk(fit, tail_prob = 0.99)
+#> # A tibble: 9 × 4
+#>   variable  distribution    value_at_risk expected_shortfall
+#>   <chr>     <chr>                   <dbl>              <dbl>
+#> 1 equity    prior                 -0.0940           -0.00635
+#> 2 bonds     prior                 -0.0315           -0.00166
+#> 3 inflation prior                 -0.0419           -0.0250 
+#> 4 equity    full_confidence       -0.0977           -0.00897
+#> 5 bonds     full_confidence       -0.0319           -0.00161
+#> 6 inflation full_confidence       -0.0419           -0.0250 
+#> 7 equity    posterior             NA                NA      
+#> 8 bonds     posterior             NA                NA      
+#> 9 inflation posterior             NA                NA
 ```
 
 The same posterior probabilities can therefore be used to study changes

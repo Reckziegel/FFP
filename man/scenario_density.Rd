@@ -3,36 +3,85 @@
 \name{scenario_density}
 \alias{scenario_density}
 \alias{scenario_histogram}
-\title{Plot Scenarios}
+\title{Plot Scenario Distributions}
 \usage{
 scenario_density(x, p, n = 10000)
 
 scenario_histogram(x, p, n = 10000)
 }
 \arguments{
-\item{x}{An univariate marginal distribution.}
+\item{x}{A numeric vector of scenario values.}
 
-\item{p}{A probability from the \code{ffp} class.}
+\item{p}{An \code{ffp} probability vector with one probability per scenario.}
 
-\item{n}{An \code{integer} scalar with the number of scenarios to be generated.}
+\item{n}{A positive integer specifying the number of bootstrap draws
+per distribution. Defaults to \code{10000}.}
 }
 \value{
-A \code{ggplot2} object.
+A \code{ggplot} object.
 }
 \description{
-This functions are designed to make it easier to visualize the impact of a
-\emph{View} in the P&L distribution.
+Compare the distribution of a scenario variable under uniform and
+flexible probabilities using bootstrap resampling.
 }
 \details{
-To generate a scenario-distribution the margins are bootstrapped using
-\code{\link{bootstrap_scenarios}}. The number of resamples can be controlled
-with the \code{n} argument (default is \code{n = 10000}).
+Both functions use \code{\link[=bootstrap_scenarios]{bootstrap_scenarios()}} to resample observations
+with replacement under uniform probabilities and the flexible
+probabilities supplied in \code{p}.
+
+\code{scenario_density()} displays kernel density estimates, while
+\code{scenario_histogram()} displays histograms of the resampled values.
+
+Dashed vertical lines indicate sample means. In density plots,
+points indicate sample medians and horizontal intervals represent
+the central 95\% of each bootstrap sample. Results may vary across
+calls due to random resampling. Increasing \code{n} reduces Monte Carlo
+variability. Use \code{\link[=set.seed]{set.seed()}} for reproducibility.
 }
+\section{Lifecycle}{
+
+
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+These functions are retained for backward compatibility.
+For new applications, use \code{\link[=ffp_plot_distribution]{ffp_plot_distribution()}} to visualize
+distributions directly from scenario values and their associated
+probabilities without bootstrap resampling.
+}
+
 \examples{
+# Daily log returns on the German stock market.
 x <- diff(log(EuStockMarkets))[, 1]
+
+# Legacy API ----------------------------------------------------------
+
+# Assign greater probability to recent observations.
 p <- exp_decay(x, 0.005)
 
-scenario_density(x, p, 500)
+set.seed(123)
 
-scenario_histogram(x, p, 500)
+scenario_density(x, p)
+scenario_histogram(x, p)
+
+# Modern API ----------------------------------------------------------
+
+# Associate the same flexible probabilities with the original returns.
+model <- ffp_model(data.frame(dax = as.numeric(x))) |>
+  ffp_prior(prior_custom(as.numeric(p)))
+
+# Estimate the weighted density without bootstrap resampling.
+ffp_plot_distribution(
+  model,
+  feature = "dax",
+  type = "density"
+) +
+  theme_ffp() +
+  scale_colour_ffp()
+}
+\seealso{
+\code{\link[=bootstrap_scenarios]{bootstrap_scenarios()}} for resampling scenarios under flexible
+probabilities.
+
+\code{\link[=ffp_plot_distribution]{ffp_plot_distribution()}} for weighted histograms and kernel
+density estimates.
 }

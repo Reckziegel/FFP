@@ -9,43 +9,69 @@
 #'   should be mapped to a continuous colour scale. Defaults to `TRUE`.
 #'   Applies only when `prior = NULL`.
 #' @param prior An optional `ffp` object or numeric probability vector
-#'   representing the prior distribution. Must have the same length
-#'   and scenario ordering as `object`.
+#'   representing the prior distribution. Must contain non-negative
+#'   probabilities summing to one and have the same length and scenario
+#'   ordering as `object`.
 #' @param facet A logical value indicating whether to display the prior
-#'   and posterior probabilities in separate panels. Defaults to `FALSE`.
+#'   and posterior probabilities in separate panels (`TRUE`) or overlay
+#'   them in a single panel (`FALSE`). Defaults to `FALSE`.
+#'   Applies only when `prior` is supplied.
 #' @param show_info A logical value indicating whether to display the
-#'   number of scenarios, the effective number of scenarios (ENS), and
-#'   summary statistics of the scenario probabilities. Defaults to `TRUE`.
-#' @param ... Additional arguments passed to `autoplot()` by `plot()`.
-#'   Currently unused by `autoplot.ffp()`.
+#'   number of scenarios, the effective number of scenarios (ENS) and
+#'   summary statistics of the individual scenario probabilities.
+#'   Defaults to `TRUE`.
+#' @param ... For `plot()`, arguments passed to `autoplot()`.
+#'   For `autoplot()`, additional arguments are not supported.
 #'
-#' @details
-#' Each observation represents the probability assigned to an individual
-#' scenario.
+#' @section Summary information:
 #'
-#' When `prior` is supplied, the probabilities in `object` are interpreted
-#' as posterior probabilities. Both distributions are displayed on a
-#' common probability scale.
+#' When `show_info = TRUE`, the plot reports the number of scenarios
+#' and the following statistics for each distribution:
 #'
-#' The effective number of scenarios is computed using [ens()].
+#' * **ENS**: the effective number of scenarios, computed using [ens()].
+#' * **Mean**: the arithmetic mean of the scenario probabilities.
+#' * **Median**: the median of the scenario probabilities.
+#' * **SD**: the sample standard deviation of the scenario probabilities.
 #'
-#' Use [theme_ffp()] to customize the appearance of the plot.
-#' For individual probability vectors, use [scale_colour_ffp_gradient()].
-#' For comparisons, use [scale_colour_ffp()].
+#' Since scenario probabilities sum to one, their arithmetic mean is
+#' identical across distributions defined over the same set of
+#' \eqn{N} scenarios:
 #'
-#' When working with an `ffp_model`, `ffp_fit`, or `ffp_opinion_pool`
-#' object, [ffp_plot_probabilities()] automatically retrieves the
-#' available probability distributions.
+#' \deqn{
+#'   \bar{p}
+#'   = \frac{1}{N}\sum_{i=1}^{N} p_i
+#'   = \frac{1}{N}
+#' }
 #'
-#' @return `autoplot()` returns a `ggplot` object.
+#' Changes in the median, standard deviation and ENS provide additional
+#' information about how probability is distributed across scenarios.
+#' In particular, a lower ENS indicates greater probability concentration.
+#'
+#' These statistics describe the scenario probabilities themselves
+#' rather than the underlying scenario variables.
+#'
+#' @section Lifecycle:
+#'
+#' `r lifecycle::badge("superseded")`
+#'
+#' These methods are retained for backward compatibility with the
+#' vector-based workflow. For new applications, use
+#' [ffp_plot_probabilities()] to visualize scenario probabilities
+#' directly from a flexible probability model, fitted result or
+#' opinion pool.
+#'
+#' @return `autoplot()` returns a `ggplot` object that can be customized
+#'   using standard ggplot2 layers, scales, labels and themes.
 #'   `plot()` displays the graph and returns it invisibly.
 #'
 #' @seealso
 #' [ffp_plot_probabilities()] for model-based probability plots.
 #'
-#' [ffp_plot_distribution()] for the distribution of a scenario variable.
+#' [ffp_plot_distribution()] for weighted histograms and density plots.
 #'
-#' [ens()] for the effective number of scenarios.
+#' [ens()] and [ffp_ens()] for the effective number of scenarios.
+#'
+#' [theme_ffp()] and [scale_colour_ffp()] for graphical customization.
 #'
 #' @importFrom ggplot2 autoplot
 #' @importFrom rlang .data
@@ -55,7 +81,10 @@
 #' @examples
 #' library(ggplot2)
 #'
-#' # Hypothetical monthly returns on a commodity portfolio
+#' # Commodity portfolio -------------------------------------------------
+#'
+#' # Consider 12 hypothetical monthly returns on a commodity portfolio,
+#' # ordered from the lowest to the highest return.
 #' returns <- c(
 #'   -0.12, -0.08, -0.05, -0.03, -0.01,
 #'   0.00, 0.01, 0.02, 0.04, 0.06,
@@ -64,10 +93,10 @@
 #'
 #' n <- length(returns)
 #'
-#' # Assign equal probability to all scenarios
+#' # Assign equal probability to all scenarios.
 #' prior <- as_ffp(rep(1 / n, n))
 #'
-#' # Suppose an analyst expects a monthly return of -2%
+#' # Suppose an analyst expects a monthly return of -2%.
 #' posterior <- entropy_pooling(
 #'   p = prior,
 #'   Aeq = rbind(
@@ -77,26 +106,39 @@
 #'   beq = c(1, -0.02)
 #' )
 #'
-#' # Inspect the updated scenario probabilities
+#' # Visualizing individual probabilities --------------------------------
+#'
+#' # Inspect the updated scenario probabilities.
 #' autoplot(posterior)
 #'
-#' # Use darker shades for scenarios with higher probabilities
+#' # Use darker shades for scenarios with higher probabilities.
 #' autoplot(posterior) +
 #'   theme_ffp() +
 #'   scale_colour_ffp_gradient(
+#'     breaks = c(0.05, 0.10, 0.15),
 #'     labels = scales::label_percent()
 #'   )
 #'
-#' # Display a monochromatic probability line
+#' # Display a monochromatic probability line.
 #' autoplot(posterior, color = FALSE) +
 #'   theme_ffp()
 #'
-#' # Compare prior and posterior probabilities
+#' # Display the plot directly without summary information.
+#' plot(
+#'   posterior,
+#'   color = FALSE,
+#'   show_info = FALSE
+#' )
+#'
+#' # Comparing prior and posterior probabilities -------------------------
+#'
+#' # The negative return expectation increases the probabilities
+#' # assigned to scenarios with lower returns.
 #' autoplot(posterior, prior = prior) +
 #'   theme_ffp() +
 #'   scale_colour_ffp()
 #'
-#' # Display the distributions in separate panels
+#' # Display the distributions in separate panels.
 #' autoplot(
 #'   posterior,
 #'   prior = prior,
@@ -105,7 +147,9 @@
 #'   theme_ffp() +
 #'   scale_colour_ffp(palette = "institutional")
 #'
-#' # Express the same view using the model-based workflow
+#' # Modern API ----------------------------------------------------------
+#'
+#' # Express the same view using the model-based workflow.
 #' scenarios <- data.frame(commodity = returns)
 #'
 #' fit <- ffp_model(scenarios) |>
@@ -115,6 +159,8 @@
 #'   ) |>
 #'   ffp_fit()
 #'
+#' # The full-confidence distribution corresponds to the posterior
+#' # probabilities obtained directly from entropy_pooling().
 #' ffp_plot_probabilities(fit) +
 #'   theme_ffp() +
 #'   scale_colour_ffp()

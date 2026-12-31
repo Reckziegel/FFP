@@ -174,7 +174,7 @@ summary(stats, variable = "equity")
 Tail risk can be inspected using the usual loss convention:
 
 ```{r}
-ffp_risk(fit, confidence = 0.99)
+ffp_risk(fit, tail_prob = 0.99)
 ```
 
 The same posterior probabilities can therefore be used to study changes in location, dispersion, shape, tail risk and the effective number of scenarios.

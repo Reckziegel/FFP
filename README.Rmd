@@ -4,12 +4,11 @@ output: github_document
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
-```{r, include = FALSE}
+```{r setup, include = FALSE}
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
-  fig.path = "man/figures/README-",
-  out.width = "100%"
+  fig.path = "man/figures/README-"
 )
 ```
 
@@ -24,43 +23,21 @@ knitr::opts_chunk$set(
 
 <!-- badges: start -->
 
-[![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental) [![R-CMD-check](https://github.com/Reckziegel/FFP/workflows/R-CMD-check/badge.svg)](https://github.com/Reckziegel/FFP/actions) [![Codecov test coverage](https://codecov.io/gh/Reckziegel/FFP/branch/main/graph/badge.svg)](https://app.codecov.io/gh/Reckziegel/FFP?branch=main) [![CRAN status](https://www.r-pkg.org/badges/version/ffp)](https://CRAN.R-project.org/package=ffp) [![CRAN RStudio mirror downloads](https://cranlogs.r-pkg.org/badges/last-month/ffp?color=blue)](https://r-pkg.org/pkg/ffp) [![CRAN RStudio mirror downloads](https://cranlogs.r-pkg.org/badges/grand-total/ffp?color=blue)](https://r-pkg.org/pkg/ffp)
+[![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental) 
+[![R-CMD-check](https://github.com/Reckziegel/FFP/workflows/R-CMD-check/badge.svg)](https://github.com/Reckziegel/FFP/actions) 
+[![Codecov test coverage](https://codecov.io/gh/Reckziegel/FFP/branch/main/graph/badge.svg)](https://app.codecov.io/gh/Reckziegel/FFP?branch=main) [![CRAN status](https://www.r-pkg.org/badges/version/ffp)](https://CRAN.R-project.org/package=ffp) 
+[![CRAN RStudio mirror downloads](https://cranlogs.r-pkg.org/badges/last-month/ffp?color=blue)](https://r-pkg.org/pkg/ffp) 
+[![CRAN RStudio mirror downloads](https://cranlogs.r-pkg.org/badges/grand-total/ffp?color=blue)](https://r-pkg.org/pkg/ffp)
 
 <!-- badges: end -->
 
-The `ffp` package provides a framework for incorporating user expectations, commonly known as *views*, into scenario-based models. It uses Entropy Pooling to update existing probability distributions, explore alternative market conditions and evaluate their implications for risk management and portfolio allocation.
+`ffp` is an R package for incorporating investment views into scenario-based probability distributions. It allows you to explore how changes in market expectations affect asset returns, portfolio risk and investment decisions. 
 
-Rather than generating new scenarios, the approach adjusts their probabilities to reflect user's assumptions while preserving as much information as possible from the original distribution.
-
-<!-- Suppose you expect stock returns to decline and inflation to remain stubbornly high. How can you incorporate these expectations into a model based on historical data? -->
-
-<!-- The `ffp` package provides a framework for doing exactly that. Using Fully Flexible Probabilities and entropy pooling, you can incorporate your views into an existing distribution, explore alternative market conditions, and evaluate their implications for risk and portfolio allocation. -->
-
-<!-- Rather than generating new scenarios, the approach adjusts their probabilities to reflect your assumptions while preserving as much information as possible from the original distribution. -->
-
-<!-- Empirical distributions are often built from historical scenarios -->
-
-<!-- that receive equal probability. This is a natural starting point when there is -->
-
-<!-- no reason to consider some scenarios more plausible than others. -->
-
-<!-- In practice, an expert may have an additional information. Fully Flexible Probabilities  -->
-
-<!-- provide a way to incorporate this information without touching in the scenarios.  -->
-
-<!-- Only probabilities are allowed to change. -->
-
-<!-- `ffp` organizes this process into a model workflow. You define the scenario -->
-
-<!-- support, choose prior probabilities, express views about the distribution, and -->
-
-<!-- use Entropy Pooling to obtain posterior probabilities that satisfy those views -->
-
-<!-- while remaining as close as possible to the prior. -->
+To do so, `ffp` uses Entropy Pooling to adjust scenario probabilities while preserving as much information as possible from the original distribution. The scenarios themselves remain unchanged.
 
 ## Installation
 
-Install the released version from CRAN with:
+You can install the released version of `ffp` from CRAN with:
 
 ```{r eval=FALSE}
 install.packages("ffp")
@@ -70,144 +47,104 @@ You can install the development version from GitHub with:
 
 ```{r eval=FALSE}
 # install.packages("devtools")
-devtools::install_github("Reckziegel/FFP")
+devtools::install_github("Reckziegel/FFP", ref = "ffp_2.0")
 ```
 
-## A model-first workflow
+## Example
 
-Consider 500 simulated scenarios for equity returns, bond returns and inflation:
+How would a higher probability of an equity market downturn affect
+a diversified portfolio?
 
-```{r}
+Consider an investor holding 60% in equities and 40% in government
+bonds. We simulate 2,000 scenarios of annual returns for both asset
+classes and calculate the corresponding portfolio returns.
+
+```{r scenarios}
 library(ffp)
 
 set.seed(123)
 
 scenarios <- tibble::tibble(
-  equity    = rnorm(500, mean = 0.006, sd = 0.04),
-  bonds     = rnorm(500, mean = 0.002, sd = 0.012),
-  inflation = rnorm(500, mean = 0.025, sd = 0.007)
+  equity = rnorm(2000, mean = 0.07, sd = 0.16),
+  bonds = rnorm(2000, mean = 0.03, sd = 0.06),
+  portfolio = 0.60 * equity + 0.40 * bonds
 )
-scenarios
 ```
 
-Each row represents one possible scenario. We will use these data to illustrate how `ffp` incorporates market views into an empirical distribution.
+When all scenarios are equally likely, the probability of equities
+losing more than 10% over the coming year is approximately 15%.
 
-## Define the scenario support
-
-The first step is to create an `ffp` model from the scenarios:
-
-```{r}
-model <- ffp_model(scenarios)
-model
+```{r prior-probability}
+mean(scenarios$equity < -0.10)
 ```
 
-`ffp_model()` defines the support of the empirical distribution. These scenarios remain fixed throughout the Entropy Pooling workflow.
+Suppose the investor believes this probability should be 25%.
 
-## Choose a prior
+We can incorporate this view into the original distribution using
+a single modeling pipeline.
 
-The same set of scenarios can represent different distributions depending on the probabilities assigned to them. For instance, we may give more weight to recent observations.
-
-For simplicity, we start with a uniform prior, assigning equal probability to every scenario:
-
-```{r}
-model <- model |>
-  ffp_prior(
-    prior_uniform()
-  )
-model
-```
-
-## Add a view
-
-Suppose we believe that the expected equity return should be 1%. We express this directly as a view on the model:
-
-```{r}
-model <- model |>
-  ffp_view(
-    view_mean(equity, target = 0.01)
-  )
-model
-```
-
-A view describes a property that we want the posterior distribution to satisfy. Here, it concerns the posterior mean of `equity`.
-
-## Fit the model
-
-Finally, we combine the prior and the view using Entropy Pooling:
-
-```{r}
-fit <- ffp_fit(model)
-fit
-```
-
-`ffp_fit()` finds posterior scenario probabilities that satisfy the view while remaining as close as possible to the prior in relative-entropy terms. The scenario support remains unchanged; only the probabilities are updated.
-
-Once the individual steps are familiar, the same model can be written as a single pipeline:
-
-```{r eval=FALSE}
+```{r model}
 fit <- scenarios |>
   ffp_model() |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
+  ffp_prior(prior_uniform()) |>
   ffp_view(
-    view_mean(equity, target = 0.01)
+    view_probability(equity < -0.10, target = 0.25)
   ) |>
   ffp_fit()
 ```
 
-## Understanding the posterior
+Although the view concerns equities alone, the updated probabilities
+also affect the distribution of portfolio returns.
 
-Distributional changes can be inspected directly:
-
-```{r}
-stats <- ffp_stats(fit)
-stats
+```{r portfolio-distribution, fig.align='center'}
+ffp_plot_distribution(
+  fit,
+  feature = "portfolio",
+  type = "density"
+) + 
+  theme_ffp() + 
+  scale_color_ffp()
 ```
 
-To understand what happened to a particular variable:
+Scenarios involving large equity losses now receive more probability.
+As a result, the expected portfolio return declines from approximately
+5.65% to 3.83%.
 
-```{r}
-summary(stats, variable = "equity")
+We can examine how the update affects the entire set of variables.
+
+```{r statistics}
+ffp_stats(fit)
 ```
 
-Tail risk can be inspected using the usual loss convention:
+The same probabilities can be used to evaluate downside risk,
+including Value at Risk and Expected Shortfall.
 
-```{r}
-ffp_risk(fit, tail_prob = 0.99)
+```{r risk}
+ffp_risk(fit, tail_prob = 0.05)
 ```
 
-The same posterior probabilities can therefore be used to study changes in location, dispersion, shape, tail risk and the effective number of scenarios.
+## What can you do with ffp?
 
-## Priors and views
+- **Construct flexible priors** using time decay, rolling windows,
+  market conditions or custom scenario probabilities.
+- **Express investment views** on expected returns, volatility,
+  correlations, quantiles and event probabilities.
+- **Model complex dependencies** through marginal distributions,
+  joint distributions and copulas.
+- **Incorporate partial confidence** in your investment views through
+  opinion pooling.
+- **Evaluate portfolio risk** using probability-weighted statistics
+  and tail risk measures.
+- **Visualize and diagnose results** to understand how your assumptions
+  affect the distribution.
 
-A uniform prior is only the simplest starting point.
+## Learn more
 
-`ffp` can construct priors from time decay (`prior_exp_decay()`), rolling windows (`prior_rolling_window()`), market conditioning (`prior_crisp()`), custom probabilities (`prior_custom()`) or combinations of different prior specifications (`prior_product()` and `prior_mixture()`).
-
-Several views can be attached to the same model and processed jointly.
-
-## Partial confidence
-
-`ffp_fit()` computes the full-confidence Entropy Pooling posterior.
-
-When a view should influence the distribution without being imposed with full confidence, the prior and full-confidence posterior can subsequently be combined through opinion pooling:
-
-```{r eval=TRUE}
-pooled <- ffp_opinion_pooling(fit, confidence = 0.75)
-pooled
-```
-
-View confidence is a modeling choice and is distinct from numerical solver tolerances.
-
-Additional details of the final fit can be inspected with the `summary` helper:
-
-```{r}
-summary(pooled)
-```
-
-## ffp 1.0.0
-
-`ffp` 1.0.0 introduces a higher-level, model-first interface built around `ffp_model()`, `ffp_prior()`, `ffp_view()`, and `ffp_fit()`.
-
-Lower-level probability, view and Entropy Pooling functions remain available, but the model workflow is the recommended starting point for new analyses.
+- [Getting started](https://reckziegel.github.io/FFP/articles/getting-started.html)
+  — Build your first model and explore the resulting distribution.
+- [Working with views](https://reckziegel.github.io/FFP/articles/Working-with-Views.html)
+  — Translate investment expectations into probability constraints.
+- [Diagnosing Entropy Pooling fits](https://reckziegel.github.io/FFP/articles/diagnosing-entropy-pooling-fits.html)
+  — Evaluate numerical accuracy and constraint satisfaction.
+- [Function reference](https://reckziegel.github.io/FFP/reference/index.html)
+  — Explore the complete API.

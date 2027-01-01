@@ -1,1239 +1,1097 @@
 ---
 title: "Working with Views"
-author: "Bernardo Reckziegel"
-date: "`r Sys.Date()`"
 output:
   rmarkdown::html_vignette:
-    toc: true
+    toc: false
     toc_depth: 1
 vignette: >
   %\VignetteIndexEntry{Working with Views}
-  %\VignetteEncoding{UTF-8}
   %\VignetteEngine{knitr::rmarkdown}
-editor_options: 
-  markdown: 
-    wrap: 72
+  %\VignetteEncoding{UTF-8}
 ---
 
-```{r, include = FALSE}
+```{r setup, include = FALSE}
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
-  message = FALSE,
-  warning = FALSE
+  fig.width = 7,
+  fig.height = 4.5,
+  fig.align = "center"
 )
 ```
 
-```{r setup}
+Investment decisions at asset management firms, banks and other financial 
+institutions often draw on the expertise of professionals with different 
+perspectives on financial markets.
+
+An economist may expect inflation to rise to 4%. A credit analyst may assign
+a 25% probability to corporate credit spreads exceeding 300 basis points.
+A portfolio manager may believe government bonds will outperform equities
+but is unwilling to specify the magnitude of that outperformance.
+
+These expectations differ in both their economic interpretation and
+the amount of information they convey. Some describe expected values,
+others concern the likelihood of specific events or the relative
+performance of different investments.
+
+What the Fully Flexible Views (Meucci, 2008) does is to provide a common framework for
+incorporating these expectations into a probability distribution.
+
+In this vignette, we will explore how to express investment views with
+`ffp`, examine their implications and combine information from different
+sources.
+
+```{r packages}
 library(ffp)
 ```
 
-## What is a view?
+## Market scenarios
 
-Fully Flexible Probabilities represent a distribution through a fixed
-set of scenarios and a probability vector. While this representation
-provides a starting point for the analysis, an investor may have
-additional expectations about markets behavior.
-
-A **view** is one way of expressing these expectations.
-
-Rather than specifying which scenarios should receive more or less
-probability, a view describes a property of the desired distribution.
-Entropy Pooling then adjust the probabilities to satisfy the views while
-keeping the resulting distribution as close as possible to the original
-probabilities.
-
-The Entropy Pooling problem can be written generically as:
-
-$$
-\begin{aligned}
-\min_p
-&\quad
-\sum_{t=1}^{T}
-p_t
-\log\left(
-\frac{p_t}{q_t}
-\right)
-\\[4pt]
-\text{subject to}
-&\quad
-A_{\mathrm{eq}}p = b_{\mathrm{eq}}
-\\
-&\quad
-A_{\mathrm{ineq}}p \leq b_{\mathrm{ineq}}
-\\
-&\quad
-p_t \geq 0,
-\qquad t=1, 2, \ldots
-\\
-&\quad
-\sum_{t=1}^{T}p_t = 1
-\end{aligned}
-$$
-
-The role of the `view_*()` functions is therefore to translate
-economically meaningful statements into rows of $A_{\mathrm{eq}}$,
-$b_{\mathrm{eq}}$, $A_{\mathrm{ineq}}$, and $b_{\mathrm{ineq}}$.
-
-Most users do not need to construct these matrices directly. The
-`view_*` interface exists precisely so that the analysis can be
-expressed in terms of means, probabilities, quantiles, rankings,
-dispersion and dependence rather than low-level matrices.
-
-This vignette develops these ideas using a common set of simulated
-scenarios.
-
-## Scenario data
-
-We use 1000 joint scenarios for equity returns, bonds and inflation. The
-variables are deliberately dependent so that views can act on both
-marginal and joint properties of the distribution:
+We will use `market_scenarios`, a simulated dataset containing 360
+monthly observations of equity, government bond and crude oil returns,
+along with inflation and corporate credit spreads.
 
 ```{r scenarios}
-set.seed(123)
-
-n_scenarios <- 1000
-
-growth_shock    <- rnorm(n_scenarios)
-inflation_shock <- rnorm(n_scenarios)
-market_shock    <- rnorm(n_scenarios)
-
-scenarios <- tibble::tibble(
-  equity    = 0.006 + 0.030 * growth_shock - 0.010 * inflation_shock + 0.025 * market_shock,
-  bonds     = 0.002 - 0.006 * growth_shock - 0.012 * inflation_shock + 0.008 * market_shock,
-  inflation = 0.025 + 0.006 * growth_shock + 0.008 * inflation_shock
-)
-
-scenarios
+market_scenarios
 ```
 
-We then define the scenario support and assign uniform prior
-probabilities:
+Asset returns are monthly simple returns, inflation is measured over
+the preceding twelve months and credit spreads are expressed in basis
+points.
+
+The scenarios capture different economic environments. Deteriorating
+credit conditions tend to favor government bonds over equities, while
+oil supply shocks can adversely affect both asset classes.
+
+We begin by assigning equal probability to each scenario.
 
 ```{r model}
-model <- scenarios |>
-  ffp_model() |>
+model <- ffp_model(market_scenarios) |>
   ffp_prior(
     prior_uniform()
   )
 model
 ```
 
-Views can only be attached after a prior has been specified. This
-ordering is important because some views, particularly those involving
-second moments, use reference quantities computed under the current
-model prior.
+Throughout this article, we will use this model as a common starting
+point for evaluating different investment views.
 
-## Views on location
+## Specifying investment views
 
-### Mean views
+Suppose an economist expects year-over-year inflation to average 4%.
 
-A mean view is the most direct example of a linear constraint on
-scenario probabilities.
+We can express this expectation using `view_mean()`.
 
-Suppose the posterior expected equity return should be 1.5%:
-
-```{r mean-view}
-mean_view <- view_mean(equity, target = 0.015)
-mean_view
-```
-
-Mathematically, the statement is:
-
-$$
-E_p[X]
-=
-\sum_{t=1}^{T}p_tX_t
-=
-m
-$$
-
-where $m$ is the target value. In this example:
-
-$$
-\sum_{t=1}^{T}
-p_t x_{t,\mathrm{equity}}
-=
-0.015
-$$
-
-Because the scenario values are fixed, this expression is linear in the
-unknown probabilities $p_t$.
-
-The view can easily then be attached to the model:
-
-```{r attach-mean}
-model_mean <- model |>
-  ffp_view(mean_view)
-model_mean
-```
-
-`view_mean()` is not restricted to a single raw column. The `x` argument
-may also be an expression evaluated from the scenario data. For example,
-a view on the positive equity risk premium of 1% can be written directly
-as:
-
-```{r mean-expression}
-view_mean(equity - bonds, target = 0.01)
-```
-
-The expression is evaluated scenario by scenario before the view is
-compiled, so the resulting mathematical condition is:
-
-$$
-E_p[
-\text{equity} - \text{bonds}
-]
-=
-0.01
-$$
-
-Multiple features can also be targeted in one view. In that case, there
-must be exactly one target per feature. Targets are matched by position
-and are not silently recycled:
-
-```{r mean-panel}
-returns <- scenarios |>
-  dplyr::select(equity, bonds)
-
-view_mean(returns, target = c(0.015, 0.003))
-```
-
-This creates two mean constraints, one for `equity` and one for `bonds`.
-
-### Ranking views
-
-A ranking view is also a statement about posterior means, but it does
-not require the user to specify their numerical values. Instead, it
-imposes an ordering.
-
-Suppose we believe equity to have a posterior expected return at least
-as high as bonds:
-
-```{r rank-view}
-view_rank(returns, order = c("equity", "bonds"))
-```
-
-For two variables, the view means:
-
-$$
-E_p[\text{equity}]
-\geq
-E_p[\text{bonds}]
-$$
-
-which can be rewritten as the linear inequality:
-
-$$
-E_p[
-\text{bonds} - \text{equity}
-]
-\leq
-0
-$$
-
-More generally, if $K$ variables are ordered as:
-
-$$
-E_p[X_1]
-\geq
-E_p[X_2]
-\geq
-\cdots
-\geq
-E_p[X_K]
-$$
-
-`ffp` only needs to impose the adjacent comparisons:
-
-$$
-E_p[X_2-X_1] \leq 0,
-$$
-
-$$
-E_p[X_3-X_2] \leq 0,
-$$
-
-and so forth. A ranking of $K$ features therefore generates $K-1$
-mathematical inequalities.
-
-The inequalities are weak inequalities. Ties are allowed; `ffp` does not
-add an arbitrary epsilon or numerical margin to force strict ordering.
-
-Ranking views are useful when the analyst has a strong relative opinion
-but does not want to commit to exact expected-return target.
-
-## Views on events
-
-### Unconditional probability views
-
-Many economic opinions are naturally expressed as probabilities rather
-than moments. Suppose we believe that inflation above 4% should occur
-with posterior probability 10%:
-
-```{r probability-view}
-view_probability(inflation > 0.04, target = 0.10)
-```
-
-The logical expression `inflation > 0.04` creates an indicator for each
-scenario. If $A_t$ equals one when the event occurs and zero otherwise,
-the view becomes:
-
-$$
-P_p(A)
-=
-\sum_{t=1}^{T}
-p_t A_t
-=
-0.10
-$$
-
-The constraint remains linear because the scenario-level event
-indicators are known before the optimization begins.
-
-The same interface can express more complex events using ordinary
-logical operators. For example:
-
-```{r complex-events}
-view_probability(
-  equity < 0 & inflation > 0.04,
-  target = 0.08
+```{r inflation-view}
+inflation_view <- view_mean(
+  inflation,
+  target = 0.04
 )
 
-view_probability(
-  equity < -0.05 | inflation > 0.05,
-  target = 0.12
-)
+inflation_view
 ```
 
-The first view describes a joint event, whereas the second describes a
-union of events. No special probability syntax is required beyond the
-logical expressions used in R.
-
-### Conditional probability views
-
-`view_probability()` can also express conditional probabilities through
-the `given` argument.
-
-Suppose we define a high-inflation regime and believe that equity losses
-should occur with probability 70% conditional on that regime:
-
-```{r conditional-probability}
-view_probability(
-  equity < 0,
-  target = 0.70,
-  given  = inflation > 0.035
-)
-```
-
-Let $A$ denote the event of interest (`equity < 0`) and $G$ the
-conditioning event (`inflation > 0.035`), specified through the `given`
-argument. The conditional probability view can then be written as:
-
-$$
-P_p(A \mid G)
-=
-\pi
-$$
-
-Which, assuming $P_p(G) > 0$, is equivalent to:
-
-$$
-P_p(A \cap G)
--
-\pi P_p(G)
-=
-0
-$$
-
-In scenario form:
-
-$$
-\sum_{t=1}^{T}
-p_t
-\left[
-\mathbb{1}(A_t \cap G_t)
--
-\pi
-\mathbb{1}(G_t)
-\right]
-=
-0
-$$
-
-This formulation allows conditional probability views to be expressed as
-linear constraints on the posterior probabilities.
-
-## Views on quantiles and medians
-
-### Quantile views
-
-Quantiles require attention because flexible distributions are discrete.
-The scenario support is fixed and `ffp` does not interpolate between
-scenario values to create sample quantiles.
-
-Suppose we want -6% to be a posterior 5% quantile of equity returns:
-
-```{r quantile-view}
-view_quantile(equity, target = -0.06, level = 0.05)
-```
-
-For a target $q$ and quantile level $u$, the view means that $q$ belongs
-to the set of posterior $u$-quantiles. This requires:
-
-$$
-P_p(X < q)
-\leq
-u
-$$
-
-and
-
-$$
-P_p(X > q)
-\leq
-1-u
-$$
-
-Equivalently, using the posterior cumulative distribution function:
-
-$$
-F_p(q^-)
-\leq
-u
-\leq
-F_p(q)
-$$
-
-For the example above, `ffp` therefore compiles the two inequalities:
-
-$$
-\sum_{t=1}^{T}
-p_t
-\mathbb{1}
-(x_{t,\mathrm{equity}} < -0.06)
-\leq
-0.05
-$$
-
-and
-
-$$
-\sum_{t=1}^{T}
-p_t
-\mathbb{1}
-(x_{t,\mathrm{equity}} > -0.06)
-\leq
-0.95
-$$
-
-This is an important example of the distinction between a **semantic
-view** and a **mathematical constraint**. The user expresses one
-quantile view, but the compiler needs two inequalities to represent it.
-
-The formulation also handles probability mass located exactly at the
-target. No interpolation rule from `stats::quantile()` is involved.
-
-A scalar `level` can be shared across multiple features:
-
-```{r quantile-panel}
-view_quantile(
-  returns, 
-  target = c(-0.06, -0.025), 
-  level  = 0.05
-)
-```
-
-Different features can also use different levels when one level is
-supplied for each target:
-
-```{r quantile-mixed-levels}
-view_quantile(
-  returns,
-  target = c(-0.06, 0.03),
-  level  = c(0.05, 0.95)
-)
-```
-
-### Median views
-
-`view_median()` is the median-specific counterpart to `view_quantile()`.
-It uses exactly the same discrete-distribution logic with $u=0.5$:
-
-```{r median-view}
-view_median(equity, target = 0.005)
-```
-
-The target $m$ is a posterior median when:
-
-$$
-P_p(X < m)
-\leq
-0.5
-$$
-
-and
-
-$$
-P_p(X > m)
-\leq
-0.5
-$$
-
-A median view therefore also generates two inequalities per target. The
-dedicated function is mainly a convenience for a common special case of
-a quantile view.
-
-## Views on dispersion
-
-Views on variance and volatility introduce an additional idea. A literal
-posterior variance:
-
-$$
-E_p[X^2] - E_p[X]^2
-$$
-
-is nonlinear in the probability vector because the posterior mean itself
-depends on $p$.
-
-The Fully Flexible Views formulation keeps the Entropy Pooling
-constraints linear by anchoring the second-moment representation to a
-reference mean computed under the model prior.
-
-Let:
-
-$$
-\hat m_q
-=
-E_q[X]
-$$
-
-denote this prior reference mean.
-
-### Volatility views
-
-For a volatility target, $\sigma^\star$, `view_volatility()` uses:
-
-$$
-E_p[X^2]
-=
-\hat m_q^2
-+
-(\sigma^\star)^2
-$$
-
-In scenario form:
-
-$$
-\sum_{t=1}^{T}
-p_t X_t^2
-=
-\hat m_q^2
-+
-(\sigma^\star)^2
-$$
-
-The target is supplied directly in standard-deviation units:
-
-```{r volatility-view}
-equity_sd <- stats::sd(scenarios$equity)
-
-view_volatility(
-  equity,
-  target = equity_sd * 1.10
-)
-```
-
-The reference mean is not another user parameter. It is calculated
-internally from the feature values and the model prior when the view is
-compiled.
-
-This distinction matters when interpreting the result. The function uses
-the linear second-moment representation of a volatility view rather than
-inserting the nonlinear expression:
-
-$$
-E_p[X^2] - E_p[X]^2
-$$
-
-directly into the optimization problem.
-
-### Variance views
-
-`view_variance()` uses the same representation, but its target is
-expressed in variance units rather than standard-deviation units.
-
-For variance target $v^\star$:
-
-$$
-E_p[X^2]
-=
-\hat m_q^2
-+
-v^\star
-$$
-
-For example:
-
-```{r variance-view}
-view_variance(
-  equity,
-  target = (equity_sd / 0.9) ^ 2
-)
-```
-
-The distinction between `view_volatility()` and `view_variance()` is
-therefore primarily one of parameterization. The former accepts
-standard-deviation units, while the latter accepts squared units.
-
-## Views on dependence
-
-The same linear second-moment approach extends from individual variables
-to the dependence structure of several variables.
-
-For the examples below, we work with the two return series:
-
-```{r return-panel}
-returns <- scenarios |>
-  dplyr::select(equity, bonds)
-```
-
-### Covariance views
-
-Suppose $X_k$ and $X_l$ are two scenario features and $C^\star_{kl}$ is
-the target covariance between them. Let $\hat m_{q,k}$ and
-$\hat m_{q,l}$ denote their means under the prior.
-
-The covariance view is represented through
-
-$$
-E_p[X_kX_l]
-=
-\hat m_{q,k}\hat m_{q,l}
-+
-C^\star_{kl}
-$$
-
-For $K$ features, the user supplies a complete $K\times K$ target
-covariance matrix:
-
-```{r covariance-target}
-# shrink covariance matrix
-sigma <- stats::cov(returns)
-delta <- 0.2 # shrinkage intensity
-target_cov <- (1 - delta) * sigma + delta * diag(diag(sigma))
-```
-
-The view is then written as:
-
-```{r covariance-view}
-view_covariance(returns, target = target_cov)
-```
-
-Because a covariance matrix is symmetric, `ffp` only needs to compile
-one triangular portion. A covariance view on $K$ features therefore
-produces:
-
-$$
-\frac{K(K+1)}{2}
-$$
-
-equality constraints.
-
-The diagonal deserves attention. A complete covariance-matrix view does
-not only constrain pairwise covariances; its diagonal also contains
-variance targets. In that sense, `view_covariance()` jointly describes
-marginal dispersion and cross-variable dependence.
-
-The target must be a valid covariance matrix: numeric, square, finite,
-symmetric and positive semidefinite. When the features and the target
-matrix are both named, their order must already agree. `ffp` does not
-silently reorder the matrix to match the scenario data.
-
-### Correlation views
-
-Correlation views are represented in a similar way, but they use both
-prior reference means and prior reference standard deviations.
-
-Let $R^\star_{kl}$ denote the desired correlation between features $k$
-and $l$. The linear constraint is:
-
-$$
-E_p[X_kX_l]
-=
-\hat m_{q,k}\hat m_{q,l}
-+
-\hat\sigma_{q,k}
-\hat\sigma_{q,l}
-R^\star_{kl}
-$$
-
-where $\hat\sigma_{q,k}$ and $\hat\sigma_{q,l}$ are standard deviations
-computed under the model prior.
-
-For two assets, a target correlation matrix might be:
-
-```{r correlation-target}
-target_cor <- matrix(
-  c(
-    1.00, 0.20,
-    0.20, 1.00
-  ),
-  nrow = 2,
-  byrow = TRUE,
-  dimnames = list(
-    c("equity", "bonds"),
-    c("equity", "bonds")
-  )
-)
-target_cor
-```
-
-and the corresponding view is:
-
-```{r correlation-view}
-view_correlation(returns, target = target_cor)
-```
-
-The target must be a valid correlation matrix: it must be symmetric,
-positive semidefinite, have unit diagonal, and contain entries between
--1 and 1.
-
-A correlation view requires positive reference dispersion for every
-feature under the prior. Correlation is undefined when a variable has
-zero prior variance.
-
-As with covariance, the full target matrix is meaningful. Since the
-diagonal of a valid correlation matrix is one, the diagonal constraints
-also anchor the second moments of the individual variables through their
-prior reference standard deviations. `view_correlation()` should
-therefore not be interpreted as modifying only the off-diagonal entries
-of a covariance structure.
-
-## Why reference moments are used
-
-The treatment of volatility, variance, covariance and correlation
-deserves a short summary because it differs from the direct constraints
-used for means and event probabilities.
-
-The key computational requirement of the Entropy Pooling interface is
-that views compile into **linear constraints in the posterior
-probabilities**. Means and probabilities are already linear in $p$, but
-standard deviations, covariances and correlations would generally become
-nonlinear if all posterior moments inside their usual definitions were
-allowed to move simultaneously.
-
-The Fully Flexible Views formulation avoids this problem by expressing
-these views through second moments while keeping selected reference
-moments *fixed under the prior*. The resulting constraints remain linear
-and can therefore be combined with the other views in the same Entropy
-Pooling problem.
-
-This also means that a user should distinguish between a conventional
-statistical identity computed entirely under posterior probabilities and
-the linear view representation used to obtain those probabilities.
-Functions such as `ffp_moments()` can later be used to calculate the
-actual probability-weighted posterior moments implied by the fitted
-distribution.
-
-## Views on distributions
-
-The views introduced so far target specific properties of the posterior
-distribution: a mean, a probability, a quantile, a dispersion or a
-dependence measure. Sometimes, however, the analyst has a richer
-description of the distribution they would like the posterior to
-resemble.
-
-`ffp` supports this through **moment-based distribution views**. Instead
-of requiring the posterior to reproduce every observation of a target
-sample, these views summarize that sample through moments and impose the
-corresponding moment conditions on the posterior scenario probabilities.
-
-The target sample does not become part of the model scenario support.
-The scenarios remain fixed; the target observations are only used to
-determine the right-hand side of the Entropy Pooling constraints. For
-this reason, the target may contain a different number of observations
-from the model scenarios.
-
-To illustrate the distinction between marginal, joint and copula views,
-we construct a target distribution from the high-inflation region of our
-simulated sample:
-
-```{r distribution-target}
-high_inflation_threshold <- stats::quantile(scenarios$inflation, 0.70)
-
-distribution_target <- scenarios |>
-  dplyr::filter(inflation >= high_inflation_threshold) |>
-  dplyr::select(equity, bonds)
-distribution_target
-```
-
-The target therefore represents the empirical distribution of equity and
-bond returns observed in the upper 30% of inflation scenarios. It
-contains fewer observations than the original scenario set, which is
-completely valid for a distribution view.
-
-### Marginal distribution views
-
-`view_marginal_distribution()` focuses on the marginal distribution of
-each feature separately.
-
-Suppose $Y_{j,k}$, for $j=1,\ldots,J^\star$, denotes the observations of
-feature $k$ in the target sample. For moment degree $d$, the empirical
-target moment is
-
-$$
-m^\star_{k,d}
-=
-\frac{1}{J^\star}
-\sum_{j=1}^{J^\star}
-Y_{j,k}^{d}
-$$
-
-The corresponding posterior constraint is
-
-$$
-\sum_{t=1}^{T}
-p_t X_{t,k}^{d}
-=
-m^\star_{k,d}
-$$
-
-With the default `order = 2L`, `ffp` therefore matches the first and
-second raw moments of every marginal distribution:
-
-```{r marginal-distribution-view}
-marginal_distribution_view <- view_marginal_distribution(
-  x = returns,
-  target = distribution_target,
-  order = 2L
-)
-
-marginal_distribution_view
-```
-
-For two features, this generates four equalities:
-
-$$
-E_p[X_1],
-\qquad
-E_p[X_2],
-\qquad
-E_p[X_1^2],
-\qquad
-E_p[X_2^2]
-$$
-
-What is deliberately absent is a cross-moment such as $E_p[X_1X_2]$. A
-marginal distribution view says how each variable should behave
-individually; it does not attempt to reproduce the dependence structure
-in the target sample.
-
-Increasing `order` to `3L` or `4L` adds the corresponding third and
-fourth raw moments. A higher order supplies more information about the
-target distribution, but it also adds constraints and can make the
-Entropy Pooling problem more restrictive. `order = 2L` is therefore a
-useful starting point rather than merely a computational shortcut.
-
-### Joint distribution views
-
-`view_joint_distribution()` extends the same idea to the joint
-distribution. It matches not only marginal raw moments but also their
-cross-moments.
-
-Using the same target sample:
-
-```{r joint-distribution-view}
-joint_distribution_view <- view_joint_distribution(
-  x = returns,
-  target = distribution_target,
-  order = 2L
-)
-
-joint_distribution_view
-```
-
-For two variables $X_1$ and $X_2$, an order-two joint distribution view
-generates the five conditions:
-
-$$
-E_p[X_1],
-\qquad
-E_p[X_2],
-\qquad
-E_p[X_1^2],
-\qquad
-E_p[X_1X_2],
-\qquad
-E_p[X_2^2]
-$$
-
-The additional term
-
-$$
-E_p[X_1X_2]
-$$
-
-is what distinguishes the joint view from two marginal views of the same
-order. It carries information about how the two variables move together.
-
-More generally, `view_joint_distribution()` includes every unique raw
-cross-moment with total degree up to `order`. If there are $K$ features,
-the number of equality constraints is
-
-$$
-\sum_{d=1}^{m}
-{K+d-1 \choose d},
-$$
-
-where $m$ is the selected moment order.
-
-This growth is worth keeping in mind. Higher-order joint views can
-describe a target distribution more richly, but the amount of
-information imposed on the posterior grows quickly with both the number
-of variables and the moment order.
-
-### Copula views
-
-A joint distribution combines two types of information: the behavior of
-each marginal distribution and the dependence between them. A copula
-separates these components and describes only the dependence structure.
-
-`view_copula()` works with copula observations, or pseudo-observations,
-in the unit interval. We can construct empirical pseudo-observations
-from ranks:
-
-```{r copula-features}
-pseudo_observation <- function(x) {
-  rank(x, ties.method = "average") / (length(x) + 1)
-}
-
-copula_scenarios <- tibble::tibble(
-  equity = pseudo_observation(returns$equity),
-  bonds  = pseudo_observation(returns$bonds)
-)
-
-target_copula <- tibble::tibble(
-  equity = pseudo_observation(distribution_target$equity),
-  bonds  = pseudo_observation(distribution_target$bonds)
-)
-
-target_copula
-```
-
-We can then express a view on the dependence structure observed in the
-high-inflation target sample:
-
-```{r copula-view}
-copula_view <- view_copula(
-  x = copula_scenarios,
-  target = target_copula,
-  order = 2L
-)
-
-copula_view
-```
-
-A genuine copula has uniform marginal distributions on $[0,1]$. `ffp`
-therefore does not estimate pure marginal moments from `target`. For a
-pure moment of degree $d$, it uses the theoretical uniform value:
-
-$$
-E[U_k^d]
-=
-\frac{1}{d+1}.
-$$
-
-For example,
-
-$$
-E[U_k]
-=
-\frac{1}{2}
-$$
-
-and
-
-$$
-E[U_k^2]
-=
-\frac{1}{3}.
-$$
-
-The empirical target sample is instead used to determine the **mixed**
-cross-moments that contain the dependence information. For two variables
-and `order = 2L`, the constraints are therefore based on:
-
-$$
-E_p[U_1]
-=
-\frac{1}{2},
-\qquad
-E_p[U_2]
-=
-\frac{1}{2},
-$$
-
-$$
-E_p[U_1^2]
-=
-\frac{1}{3},
-\qquad
-E_p[U_2^2]
-=
-\frac{1}{3},
-$$
-
-together with the empirical target condition:
-
-$$
-E_p[U_1U_2]
-=
-\frac{1}{J^\star}
-\sum_{j=1}^{J^\star}
-U^\star_{j,1}U^\star_{j,2}.
-$$
-
-This distinction is useful in practice. `view_joint_distribution()`
-describes marginal behavior and dependence together, whereas
-`view_copula()` targets dependence after the marginal scales have been
-removed.
-
-For all three distribution views, `target` may contain a different
-number of observations from `x`, but it must contain one target variable
-for each feature. When both sides are named, names and order must agree;
-`ffp` does not silently reorder variables. A single `Date` or `POSIXt`
-column may be used as an observation index and is not treated as a
-distribution variable.
-
-## Combining views
-
-The real flexibility of the interface appears when several pieces of
-information are expressed together.
-
-Consider a modest increase in expected equity returns, a lower
-probability of very high inflation and a negative equity risk premium.
-
-We can add those views in one call:
-
-```{r combined-views}
-equity_target  <- mean(scenarios$equity) + 0.002
-high_inflation <- scenarios$inflation > 0.04
-inflation_probability_target <- mean(high_inflation) * 0.80
-
-model_views <- model |>
-  ffp_view(
-    view_mean(equity, target = equity_target),
-    view_probability(inflation > 0.04, target = inflation_probability_target), 
-    view_rank(returns, order = c("bonds", "equity"))
-  )
-model_views
-```
-
-The same model could also have been built incrementally:
-
-```{r combined-incremental}
-model_views_incremental <- model |>
-  ffp_view(
-    view_mean(equity, target = equity_target)
-  ) |>
-  ffp_view(
-    view_probability(inflation > 0.04, target = inflation_probability_target)
-  ) |> 
-  ffp_view(
-    view_rank(returns, order = c("bonds", "equity"))
-  )
-model_views_incremental
-```
-
-Views accumulate in the model. All attached views are compiled and
-solved jointly against the same original model prior.
-
-The optimization problem is therefore:
-
-$$
-\begin{aligned}
-\min_p
-&\quad
-\sum_{t=1}^{T}
-p_t
-\log\left(
-\frac{p_t}{q_t}
-\right)
-\\[4pt]
-\text{subject to}
-&\quad
-\sum_{t=1}^{T}
-p_t
-x_{t,\mathrm{equity}}
-=
-m^\star,
-\\
-&\quad
-\sum_{t=1}^{T}
-p_t
-\mathbb{1}
-(x_{t,\mathrm{inflation}}>0.04)
-=
-\pi^\star,
-\\
-&\quad
-\sum_{t=1}^{T}
-p_t
-\left(
-x_{t,\mathrm{equity}}-x_{t,\mathrm{bonds}}
-\right)
-\leq 0,
-\\
-&\quad
-p_t \geq 0,
-\\
-&\quad
-\sum_{t=1}^{T}p_t = 1,
-\end{aligned}
-$$
-
-where $m^\star$ and $\pi^\star$ are the two targets supplied above.
-
-We can solve the model as usual:
-
-```{r combined-fit}
-fit <- ffp_fit(model_views)
+A view describes a property of the distribution we would like to obtain.
+We add it to the model with `ffp_view()` and estimate the corresponding
+scenario probabilities with `ffp_fit()`.
+
+```{r inflation-fit}
+fit <- model |>
+  ffp_view(inflation_view) |>
+  ffp_fit()
 fit
 ```
 
-This joint treatment is central to interpreting `ffp_view()`. A model
-with many views represents one coherent set of statements about a single
-posterior distribution.
+We can verify the result using `ffp_mean()`.
 
-## Semantic views and mathematical constraints
-
-The examples above show that the number of `view_*()` calls is not
-necessarily the number of rows that enter the optimization problem.
-
-A useful summary is:
-
-| View | Mathematical representation |
-|----|----|
-| `view_mean()` | one equality per target |
-| `view_probability()` | one equality per event |
-| `view_quantile()` | two inequalities per target |
-| `view_median()` | two inequalities per target |
-| `view_rank()` | $K-1$ inequalities for $K$ ranked features |
-| `view_volatility()` | one second-moment equality per target |
-| `view_variance()` | one second-moment equality per target |
-| `view_covariance()` | $K(K+1)/2$ equalities |
-| `view_correlation()` | $K(K+1)/2$ equalities |
-| `view_marginal_distribution()` | $K m$ equalities for $K$ features and moment order $m$ |
-| `view_joint_distribution()` | $\sum_{d=1}^{m}{K+d-1 \choose d}$ raw-moment equalities |
-| `view_copula()` | the same moment count, with theoretical uniform pure moments and target mixed moments |
-
-The user-facing API is deliberately semantic: it records what the
-analyst means. The compiler handles the mathematical expansion needed by
-Entropy Pooling.
-
-This separation is especially useful for quantiles and matrix views,
-where writing the corresponding constraint matrices manually would
-quickly become cumbersome and error-prone.
-
-## Scenario support and feasibility
-
-A view can only redistribute probability over scenarios that already
-exist in the model. This creates an important relationship between the
-scenario support and the views that can be imposed.
-
-For example, if every equity return in the support is below 5%, then a
-full-confidence view requiring an expected return of 10% cannot be
-satisfied simply by changing probabilities.
-
-Similarly, if no scenario satisfies an event, its posterior probability
-can only be zero. Entropy Pooling cannot assign positive probability to
-an outcome that does not exist in the support.
-
-This limitation is not a defect of Entropy Pooling. It is a direct
-consequence of the modeling principle that the scenarios remain fixed
-while only their probabilities change.
-
-For this reason, scenario design becomes especially important when
-working with extreme views or stress scenarios. If an economically
-relevant state of the world is absent from the support, probability
-reweighting alone cannot create it.
-
-Detailed numerical assessment of the fitted problem belongs to
-`ffp_diagnostics()`.
-
-## Full confidence and partial confidence
-
-Every view attached to a model and passed to `ffp_fit()` is treated with
-**full confidence**. The posterior probabilities are chosen so that the
-compiled view constraints are satisfied, subject to numerical precision.
-
-This is different from saying that the analyst is completely certain
-about the economic opinion itself.
-
-When views should influence the distribution without being imposed with
-full confidence, `ffp_opinion_pooling()` provides a separate step after
-fitting. If $p_{\mathrm{full}}$ is the full-confidence posterior and $c$
-is a global confidence level, the partially confident distribution is:
-
-$$
-p_c
-=
-(1-c)q
-+
-c p_{\mathrm{full}}
-$$
-
-For example:
-
-```{r partial-confidence}
-pooled <- ffp_opinion_pooling(fit, confidence = 0.75)
-pooled
+```{r inflation-mean}
+ffp_mean(fit, inflation)
 ```
 
-The distinction between these layers is important. `view_*()` specifies
-what the posterior should say. `ffp_fit()` solves that problem under
-full confidence. `ffp_opinion_pooling()` subsequently expresses how
-strongly the analyst believes the collection of views.
+Expected inflation increases from approximately 2.55% to 4%. How does this revision affect financial markets?
 
-## A compact view workflow
+```{r inflation-implications}
+ffp_mean(fit, stocks, bonds, oil)
+```
 
-Once the meaning of the individual view types is understood, a
-relatively rich model can still be expressed compactly. For example:
+Scenarios associated with higher inflation receive greater weight.
+In our sample, these scenarios tend to exhibit higher oil returns
+and lower equity and government bond returns.
 
-```{r compact-workflow, eval = FALSE}
-fit <- scenarios |>
-  ffp_model() |>
-  ffp_prior(
-    prior_uniform()
-  ) |>
+We can also examine how the distribution of inflation has changed.
+
+```{r inflation-distribution}
+ffp_plot_distribution(
+  fit,
+  feature = "inflation",
+  type = "density"
+) + 
+  theme_ffp() + 
+  scale_color_ffp()
+```
+
+The view specifies the expected inflation rate while leaving other
+properties of its distribution free to change.
+
+Unless otherwise stated, we will evaluate investment views under
+full confidence. Incorporating partial confidence with
+`ffp_opinion_pooling()` may move the resulting statistics away from
+their original targets.
+
+## Means and relative performance
+
+Investment views often concern the performance of one asset relative
+to another.
+
+Suppose a portfolio manager expects government bonds to outperform
+equities by 30 basis points per month.
+
+We can express this view directly on the return differential.
+
+```{r relative-mean}
+fit <- model |>
   ffp_view(
-    view_mean(equity, target = 0.015),
-    view_probability(inflation > 0.04, target = 0.10),
-    view_rank(returns, order = c("bonds", "equity"))
+    view_mean(bonds - stocks, target = 0.003)
+  ) |>
+  ffp_fit()
+
+ffp_mean(
+  fit,
+  stocks,
+  bonds,
+  excess_return = bonds - stocks
+)
+```
+
+The manager has specified the expected return differential without
+having to forecast the individual returns of either asset.
+
+More generally, `view_mean()` accepts expressions involving multiple
+scenario variables, including portfolio returns, investment spreads
+and nonlinear payoffs.
+
+## Ranking expected returns
+
+What if the manager expects government bonds to perform at least as
+well as equities but has no estimate of the return differential?
+
+We can express this weaker assumption using `view_rank()`.
+
+First, we collect the two return series in a single object.
+
+```{r returns}
+returns <- market_scenarios |>
+  dplyr::select(stocks, bonds)
+```
+
+```{r ranking}
+fit <- model |>
+  ffp_view(
+    view_rank(
+      returns,
+      order = c("bonds", "stocks")
+    )
+  ) |>
+  ffp_fit()
+
+ffp_mean(
+  fit,
+  stocks,
+  bonds,
+  excess_return = bonds - stocks
+)
+```
+
+The ranking requires:
+
+$$
+\mathbb{E}_{\widetilde{p}}[R_{\mathrm{bonds}}]
+\geq
+\mathbb{E}_{\widetilde{p}}[R_{\mathrm{stocks}}]
+$$
+
+In this example, the two expected returns coincide after fitting.
+
+Ranking views allow ties. Since the prior favors equities, bringing
+the expected returns to the same level is sufficient to satisfy the
+view.
+
+If the prior already satisfies a ranking and no other views are
+imposed, the original probabilities remain unchanged.
+
+## Event probabilities
+
+A credit analyst believes there is a 25% probability that corporate
+credit spreads will exceed 300 basis points.
+
+Under the prior distribution, this event occurs in approximately
+9.44% of scenarios.
+
+```{r credit-prior}
+ffp_probability(
+  model,
+  financial_distress = credit_spread > 300
+)
+```
+
+We can revise this probability using `view_probability()`.
+
+```{r credit-view}
+fit <- model |>
+  ffp_view(
+    view_probability(
+      credit_spread > 300,
+      target = 0.25
+    )
+  ) |>
+  ffp_fit()
+
+ffp_probability(
+  fit,
+  financial_distress = credit_spread > 300
+)
+```
+
+The analyst's assessment also has implications for the relative
+attractiveness of equities and government bonds.
+
+```{r credit-returns}
+ffp_mean(fit, stocks, bonds)
+```
+
+Equities initially offer a higher expected return. Increasing the
+probability of financial distress reverses this relationship.
+
+
+## Joint events
+
+Events can involve several variables and be combined using ordinary
+logical operators in R.
+
+For example, a risk manager may be concerned about simultaneous losses
+in equities and government bonds.
+
+```{r joint-loss-prior}
+ffp_probability(
+  model,
+  joint_loss = stocks < 0 & bonds < 0
+)
+```
+
+Suppose the manager assigns a 30% probability to both asset classes
+experiencing negative monthly returns.
+
+```{r joint-loss-view}
+fit <- model |>
+  ffp_view(
+    view_probability(
+      stocks < 0 & bonds < 0,
+      target = 0.30
+    )
+  ) |>
+  ffp_fit()
+
+ffp_probability(
+  fit,
+  stock_loss = stocks < 0,
+  bond_loss = bonds < 0,
+  joint_loss = stocks < 0 & bonds < 0
+)
+```
+
+The probability of a joint loss is explicitly constrained. The
+individual loss probabilities are determined by the resulting
+distribution.
+
+## Conditional probabilities
+
+Government bonds are often held for their ability to provide protection
+during periods of financial distress.
+
+Suppose a portfolio manager believes government bonds have an 85%
+probability of generating positive returns when credit spreads exceed
+300 basis points.
+
+We can specify the conditioning event through the `given` argument.
+
+```{r conditional-view}
+fit <- model |>
+  ffp_view(
+    view_probability(
+      bonds > 0,
+      target = 0.85,
+      given = credit_spread > 300
+    )
   ) |>
   ffp_fit()
 ```
 
-The purpose of the view interface is therefore not merely to shorten
-code. It creates a separation between the analyst's economic statements
-and the numerical representation required to enforce them.
+Let $A$ denote a positive government bond return and $B$ denote a
+credit spread above 300 basis points.
 
-## Where to go next
+The conditional probability is:
 
-Views are only one component of a Fully Flexible Probabilities model.
-The prior determines how scenario probabilities are distributed before
-subjective information is introduced, while the views describe the
-properties that the full-confidence posterior should satisfy.
+$$
+\mathbb{P}(A \mid B)
+=
+\frac{\mathbb{P}(A \cap B)}{\mathbb{P}(B)}
+$$
 
-After fitting, `ffp_stats()`, `ffp_risk()`, and `ffp_moments()` can be
-used to study the economic consequences of the probability update.
-`ffp_diagnostics()` provides the complementary numerical perspective by
-showing how the compiled constraints behave and whether the Entropy
-Pooling problem is regular, on the boundary, or infeasible.
+We can evaluate both quantities with `ffp_probability()`.
 
-When views are economically uncertain, `ffp_opinion_pooling()` keeps
-that question separate from both view specification and numerical
-solution. This separation between **prior information**, **view
-content**, **numerical feasibility**, and **view confidence** is one of
-the central organizing ideas of the `ffp` 2.0 workflow.
+```{r conditional-events}
+events <- ffp_probability(
+  fit,
+  financial_distress = credit_spread > 300,
+  flight_to_quality = bonds > 0 & credit_spread > 300
+)
+
+events
+```
+
+```{r conditional-check}
+c(
+  prior = events$prior[2] / events$prior[1],
+  full_confidence = events$full_confidence[2] /
+    events$full_confidence[1]
+)
+```
+
+The probability of positive government bond returns during financial
+distress increases from approximately 73.53% to 85%.
+
+The view says nothing about how frequently financial distress occurs.
+To incorporate an assessment of that probability, we need an additional
+view.
+
+## Volatility and variance
+
+A portfolio's risk depends on the volatility of its constituents
+and how their returns move together. Investment views can address
+either source of risk.
+
+Suppose an energy analyst expects monthly crude oil volatility to
+increase to 12%.
+
+```{r oil-volatility}
+fit <- model |>
+  ffp_view(
+    view_volatility(oil, target = 0.12)
+  ) |>
+  ffp_fit()
+
+ffp_volatility(fit, oil)
+```
+
+The resulting volatility is close to 12%, although it differs
+slightly from the specified target.
+
+Why does this happen?
+
+Variance depends on both the first and second moments of a distribution.
+To keep the constraint linear in scenario probabilities,
+`view_volatility()` uses the prior mean as a reference.
+
+For a volatility target $\sigma^\star$ and prior mean $\mu_p$, the
+view imposes:
+
+$$
+\mathbb{E}_{\widetilde{p}}[X^2]
+=
+(\sigma^\star)^2 + \mu_p^2
+$$
+
+The expected return on crude oil remains free to change.
+
+If the analyst wishes to revise volatility while preserving the
+original expected return, we can specify both views simultaneously.
+
+```{r oil-fixed-mean}
+oil_mean <- ffp_mean(model, oil)$prior
+
+fit <- model |>
+  ffp_view(
+    view_mean(oil, target = oil_mean),
+    view_volatility(oil, target = 0.12)
+  ) |>
+  ffp_fit()
+
+ffp_mean(fit, oil)
+ffp_volatility(fit, oil)
+```
+
+The resulting distribution now has the original expected return and
+a monthly volatility of 12%.
+
+The same opinion can be expressed in variance units using
+`view_variance()`.
+
+```{r oil-variance}
+fit <- model |>
+  ffp_view(
+    view_mean(oil, target = oil_mean),
+    view_variance(oil, target = 0.12^2)
+  ) |>
+  ffp_fit()
+
+ffp_variance(fit, oil)
+```
+
+## Covariance and correlation
+
+Consider a balanced portfolio invested 60% in equities and 40% in
+government bonds.
+
+How would its risk change if the correlation between the two asset
+classes increased to 0.40?
+
+```{r prior-correlation}
+ffp_correlation(model, stocks, bonds)
+```
+
+We begin by specifying the target correlation matrix.
+
+```{r target-correlation}
+target_cor <- matrix(
+  c(
+    1.00, 0.40,
+    0.40, 1.00
+  ),
+  nrow = 2,
+  byrow = TRUE
+)
+```
+
+To isolate the effect of changing the correlation, we preserve the
+prior expected returns of both assets.
+
+```{r correlation-view}
+prior_means <- ffp_mean(model, stocks, bonds)$prior
+
+fit <- model |>
+  ffp_view(
+    view_mean(returns, target = prior_means),
+    view_correlation(returns, target = target_cor)
+  ) |>
+  ffp_fit()
+
+ffp_correlation(fit, stocks, bonds)
+```
+
+`view_correlation()` uses prior means and standard deviations as
+references. Preserving the prior means also preserves the individual
+variances under this specification.
+
+```{r correlation-risk}
+ffp_volatility(
+  fit,
+  stocks,
+  bonds,
+  balanced = 0.60 * stocks + 0.40 * bonds
+)
+```
+
+Although individual asset volatilities remain unchanged, monthly
+portfolio volatility increases from approximately 2.92% to 3.17%.
+
+The increase in risk reflects the reduction in diversification
+benefits.
+
+### Revising the covariance matrix
+
+A risk department may also have estimates of how individual asset
+volatilities would change under the same stress scenario.
+
+Suppose monthly equity volatility increases to 5% and government
+bond volatility increases to 2.5%, with a correlation of 0.40.
+
+We can combine these estimates into a covariance matrix.
+
+```{r target-covariance}
+target_vol <- c(0.05, 0.025)
+
+target_cov <- diag(target_vol) %*% target_cor %*% diag(target_vol)
+target_cov
+```
+
+We incorporate the entire matrix using `view_covariance()`.
+
+```{r covariance-view}
+fit <- model |>
+  ffp_view(
+    view_mean(returns, target = prior_means),
+    view_covariance(returns, target = target_cov)
+  ) |>
+  ffp_fit()
+
+ffp_covariance(fit, stocks, bonds)
+```
+
+```{r covariance-risk}
+ffp_volatility(
+  fit,
+  stocks,
+  bonds,
+  balanced = 0.60 * stocks + 0.40 * bonds
+)
+```
+
+The combined revision in volatility and correlation raises monthly
+portfolio volatility to approximately 3.52%.
+
+## Quantiles and medians
+
+An investor may have information about a particular region of a
+distribution without having an estimate of its mean or variance.
+
+For example, a credit analyst may expect the 95th percentile of
+corporate credit spreads to decline to approximately 300 basis points.
+
+```{r spread-quantile-prior}
+ffp_quantile(
+  model,
+  credit_spread,
+  level = 0.95
+)
+```
+
+Since our distribution consists of a finite set of scenarios, we
+select the observed spread closest to 300 basis points.
+
+```{r spread-target}
+spreads <- market_scenarios$credit_spread
+
+target_spread <- spreads[which.min(abs(spreads - 300))]
+target_spread
+```
+
+We can express this assessment using `view_quantile()`.
+
+```{r spread-quantile}
+fit <- model |>
+  ffp_view(
+    view_quantile(
+      credit_spread,
+      target = target_spread,
+      level = 0.95
+    )
+  ) |>
+  ffp_fit()
+
+ffp_quantile(fit, credit_spread, level = 0.95)
+```
+
+For a discrete distribution, a value $z$ is an $\alpha$-quantile
+when:
+
+$$
+\mathbb{P}(X < z)
+\leq
+\alpha
+\leq
+\mathbb{P}(X \leq z)
+$$
+
+We can inspect both probabilities directly.
+
+```{r spread-quantile-check}
+ffp_probability(
+  fit,
+  below       = credit_spread < target_spread,
+  at_or_below = credit_spread <= target_spread
+)
+```
+
+`ffp_quantile()` reports the smallest observed value whose cumulative
+probability reaches the requested level. When several values satisfy
+the quantile conditions, the reported value may differ from the
+specified target.
+
+## Median views
+
+A median view is a quantile view with a probability level of 0.50.
+
+Suppose an economist expects median inflation to be approximately
+2.25%.
+
+```{r inflation-median}
+fit <- model |>
+  ffp_view(
+    view_median(inflation, target = 0.0225)
+  ) |>
+  ffp_fit()
+
+ffp_median(fit, inflation)
+ffp_mean(fit, inflation)
+```
+
+The median describes the center of the distribution in terms of
+cumulative probability. Expected inflation also depends on the
+magnitude of observations on either side of the median.
+
+## Distributional views
+
+So far, we have expressed investment views using individual statistics
+or event probabilities.
+
+An investment team may instead have access to an entire sample of
+alternative scenarios generated by an economic model, a stress test
+or a particular market environment.
+
+Suppose the team wants to investigate how equities and government bonds
+might behave under persistently high inflation.
+
+We will use observations with year-over-year inflation above 4% as a
+reference sample.
+
+```{r distribution-target}
+target_returns <- market_scenarios |>
+  dplyr::filter(inflation > 0.04) |>
+  dplyr::select(stocks, bonds)
+target_returns
+```
+
+The reference sample contains information about individual asset
+returns and their dependence. We can incorporate these sources of
+information separately or jointly.
+
+## Marginal distributions
+
+Suppose we want each asset to exhibit the expected return and
+volatility observed in the high-inflation sample.
+
+We can incorporate these properties using
+`view_marginal_distribution()`.
+
+```{r marginal-view}
+marginal_fit <- model |>
+  ffp_view(
+    view_marginal_distribution(
+      returns,
+      target = target_returns,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+```
+
+The `order` argument determines the highest degree of the raw moments
+to match.
+
+With `order = 2L`, the view matches the first two moments of each
+asset, determining its mean and variance.
+
+```{r marginal-moments}
+ffp_mean(marginal_fit, stocks, bonds)
+ffp_volatility(marginal_fit, stocks, bonds)
+```
+
+What happens to the correlation between the two assets?
+
+```{r marginal-correlation}
+ffp_correlation(marginal_fit, stocks, bonds)
+```
+
+The correlation changes as scenario probabilities are reassigned,
+even though the view imposes no restriction on how the two assets
+move together.
+
+## Joint distributions
+
+Suppose we also want to incorporate the dependence observed during
+periods of high inflation.
+
+We can use the same reference sample with
+`view_joint_distribution()`.
+
+```{r joint-view}
+joint_fit <- model |>
+  ffp_view(
+    view_joint_distribution(
+      returns,
+      target = target_returns,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+```
+
+In addition to the individual first and second moments, the joint
+view matches the cross-moment:
+
+$$
+\mathbb{E}_{\widetilde{p}}
+[R_{\mathrm{stocks}}R_{\mathrm{bonds}}]
+$$
+
+Together, these conditions determine the covariance between the two
+assets.
+
+We can compare the correlations implied by the two specifications
+with the correlation in the reference sample.
+
+```{r distribution-comparison}
+tibble::tibble(
+  distribution = c(
+    "Prior",
+    "Marginal view",
+    "Joint view",
+    "High-inflation sample"
+  ),
+  correlation = c(
+    ffp_correlation(model, stocks, bonds)$prior,
+    ffp_correlation(marginal_fit, stocks, bonds)$full_confidence,
+    ffp_correlation(joint_fit, stocks, bonds)$full_confidence,
+    cor(target_returns$stocks, target_returns$bonds)
+  )
+)
+```
+
+Both views reproduce the same individual means and volatilities.
+The marginal view produces a correlation of approximately 0.15,
+while the joint view reproduces the reference correlation of
+approximately 0.29.
+
+This distinction matters for portfolio construction.
+
+```{r distribution-portfolio}
+ffp_volatility(
+  marginal_fit,
+  balanced = 0.60 * stocks + 0.40 * bonds
+)
+
+ffp_volatility(
+  joint_fit,
+  balanced = 0.60 * stocks + 0.40 * bonds
+)
+```
+
+The joint view implies greater portfolio risk despite identical
+individual asset volatilities.
+
+Higher-order views allow us to incorporate additional information
+about the shape of the reference distribution.
+
+- `order = 2L` matches moments through degree two.
+- `order = 3L` additionally matches third-order moments.
+- `order = 4L` additionally matches fourth-order moments.
+
+Joint distribution views also include cross-moments up to the
+specified total degree.
+
+Increasing the order makes the problem more restrictive. The original
+scenarios must support all the requested moment conditions
+simultaneously.
+
+## Copulas
+
+Suppose a portfolio manager is concerned about equities and government
+bonds experiencing unusually poor returns at the same time.
+
+What constitutes a poor return, however, depends on the asset.
+
+A monthly loss of 2% may be relatively common for equities but unusual
+for government bonds.
+
+```{r copula-loss-probabilities}
+ffp_probability(
+  model,
+  stock_loss = stocks < -0.02,
+  bond_loss = bonds < -0.02
+)
+```
+
+One way to make these observations comparable is to express each
+return in terms of its position within its own distribution.
+
+For example, an observation at the 10th percentile represents a
+relatively poor outcome for either asset, regardless of the magnitude
+of the return.
+
+A *copula* describes how these relative positions are distributed
+jointly.
+
+This allows us to study the dependence between asset returns
+separately from the characteristics of their individual distributions.
+
+### From returns to ranks
+
+We can approximate the percentile associated with each observation
+using its rank within the sample.
+
+```{r pseudo-observations}
+pseudo_observations <- function(x) {
+  rank(x, ties.method = "average") / (length(x) + 1)
+}
+
+uniform_returns <- returns |>
+  dplyr::mutate(
+    dplyr::across(dplyr::everything(), pseudo_observations)
+  )
+```
+
+The resulting values are known as *pseudo-observations* and lie
+between zero and one.
+
+We can compare them with the original returns.
+
+```{r copula-transformation}
+tibble::tibble(
+  stocks   = returns$stocks,
+  bonds    = returns$bonds,
+  u_stocks = uniform_returns$stocks,
+  u_bonds  = uniform_returns$bonds
+) 
+```
+
+Values close to zero correspond to relatively poor returns, while
+values close to one correspond to relatively strong returns.
+
+If both pseudo-observations are below 0.25, both assets have
+experienced returns in the bottom quarter of their respective
+distributions.
+
+```{r copula-prior}
+ffp_probability(
+  model,
+  joint_underperformance =
+    uniform_returns$stocks <= 0.25 &
+    uniform_returns$bonds <= 0.25
+)
+```
+
+Under the prior distribution, this occurs in approximately 8.33%
+of scenarios.
+
+### Expressing a copula view
+
+Suppose the portfolio manager believes the dependence between equities
+and government bonds will resemble that observed during periods of
+high inflation.
+
+We begin by applying the same transformation to our high-inflation
+sample.
+
+```{r target-copula}
+target_copula <- target_returns |>
+  dplyr::mutate(
+    dplyr::across(dplyr::everything(), pseudo_observations)
+  )
+```
+
+We can now incorporate this information using `view_copula()`.
+
+```{r copula-view}
+copula_fit <- model |>
+  ffp_view(
+    view_copula(
+      uniform_returns,
+      target = target_copula,
+      order = 2L
+    )
+  ) |>
+  ffp_fit()
+```
+
+How does this change the likelihood of both assets experiencing
+relatively poor returns?
+
+```{r copula-joint-loss}
+ffp_probability(
+  copula_fit,
+  joint_underperformance =
+    uniform_returns$stocks <= 0.25 &
+    uniform_returns$bonds <= 0.25
+)
+```
+
+The probability increases from approximately 8.33% to 11.41%.
+
+Although we have expressed no direct opinion about the probability
+of joint underperformance, the revised dependence structure makes
+these scenarios more likely.
+
+### What does the copula view impose?
+
+A copula has uniform marginal distributions on $[0, 1]$.
+
+`view_copula()` uses the theoretical moments of the uniform distribution
+for each individual variable and obtains the cross-moments from the
+reference sample.
+
+For a uniform random variable $U$:
+
+$$
+\mathbb{E}[U^k] = \frac{1}{k+1}
+$$
+
+With `order = 2L`, the first two marginal moments are therefore
+$1/2$ and $1/3$, respectively.
+
+For two assets, the dependence information is contained in the
+expected product of their pseudo-observations.
+
+```{r copula-cross-moment}
+target_cross_moment <- mean(
+  target_copula$stocks * target_copula$bonds
+)
+target_cross_moment
+
+ffp_mean(
+  copula_fit,
+  cross_moment = uniform_returns$stocks * uniform_returns$bonds
+)
+```
+
+Unlike `view_correlation()`, which operates on the original asset
+returns, `view_copula()` specifies dependence through moments on
+the uniform scale.
+
+We can examine the implications for the original asset returns.
+
+```{r copula-returns}
+ffp_mean(copula_fit, stocks, bonds)
+ffp_volatility(copula_fit, stocks, bonds)
+ffp_correlation(copula_fit, stocks, bonds)
+```
+
+Matching a finite number of uniform marginal moments does not
+guarantee that the original marginal return distributions remain
+unchanged.
+
+If particular expected returns or volatilities must be preserved,
+we can incorporate those requirements through additional views.
+
+## Combining investment views
+
+Consider an investment committee reviewing the role of government
+bonds in a balanced portfolio.
+
+The credit research team assigns a 25% probability to corporate
+credit spreads exceeding 300 basis points. The fixed income team
+believes government bonds have an 85% probability of generating
+positive returns under those conditions.
+
+How do these assessments affect the portfolio?
+
+We can incorporate both views in a single call to `ffp_view()`.
+
+```{r combined-views}
+fit <- model |>
+  ffp_view(
+    view_probability(
+      credit_spread > 300,
+      target = 0.25
+    ),
+    view_probability(
+      bonds > 0,
+      target = 0.85,
+      given = credit_spread > 300
+    )
+  ) |>
+  ffp_fit()
+```
+
+Views are cumulative. We could equivalently add each opinion in a
+separate call to `ffp_view()` before fitting the model.
+
+We begin by inspecting the probabilities of financial distress and
+positive government bond returns during financial distress.
+
+```{r combined-events}
+ffp_probability(
+  fit,
+  financial_distress = credit_spread > 300,
+  flight_to_quality = bonds > 0 & credit_spread > 300
+)
+```
+
+The two views jointly imply a 21.25% probability of observing both
+events:
+
+$$
+\mathbb{P}(A \cap B)
+=
+\mathbb{P}(A \mid B)\mathbb{P}(B)
+=
+0.85 \times 0.25
+=
+0.2125
+$$
+
+We can now evaluate the implications for asset allocation.
+
+```{r combined-returns}
+ffp_mean(
+  fit,
+  stocks,
+  bonds,
+  balanced = 0.60 * stocks + 0.40 * bonds
+)
+```
+
+```{r combined-correlation}
+ffp_correlation(fit, stocks, bonds)
+```
+
+Government bonds now offer a higher expected return than equities,
+and the correlation between the two asset classes becomes negative.
+
+Does the improvement in diversification offset the increased
+probability of financial distress?
+
+```{r combined-risk}
+ffp_volatility(
+  fit,
+  balanced = 0.60 * stocks + 0.40 * bonds
+)
+
+ffp_probability(
+  fit,
+  portfolio_loss = 0.60 * stocks + 0.40 * bonds < -0.05
+)
+```
+
+Despite the improvement in diversification, the probability of losing
+more than 5% in a month increases from approximately 3.61% to 4.42%.
+
+Government bonds provide protection in a larger proportion of
+distressed scenarios, but the increased likelihood of financial
+distress leaves the portfolio more exposed to large losses.
+
+Neither the portfolio's expected return nor its downside risk was
+specified by the investment committee. Both emerge from incorporating
+the two teams' assessments into the joint distribution of market
+scenarios.
+
+## From investment views to portfolio construction
+
+One of the main challenges in portfolio construction is estimating
+expected returns, volatilities and covariances that are consistent
+with both the available market information and the investor's
+expectations.
+
+From a Bayesian perspective, the prior distribution represents our
+initial assessment of market conditions. By incorporating investment
+views, we obtain a posterior distribution from which we can estimate
+a consistent set of portfolio inputs.
+
+```{r portfolio-inputs}
+ffp_moments(fit, cols = c(stocks, bonds))
+```
+
+These estimates can be used in a mean-variance optimization to
+construct an efficient frontier conditional on the investment
+committee's outlook. As new information becomes available, we can
+revise our investment views, update the scenario probabilities and
+reassess the trade-off between risk and expected return.
+
+## References
+
+Meucci, A. (2008).
+[Fully Flexible Views: Theory and Practice](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1213325).
+*Risk*, 21(10), 97–102.
+
+Meucci, A. (2010).
+[Historical Scenarios with Fully Flexible Probabilities](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1696802).
+*GARP Risk Professional*, 47–51.
